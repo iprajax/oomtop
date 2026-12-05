@@ -69,7 +69,7 @@ jobs:
             | python3 -c 'import json,sys; d=json.load(sys.stdin); print("schema", d.get("schema_version"), "groups", len(d.get("groups", [])))'
           docker run -d --name oomtop --pid=host -p 127.0.0.1:9469:9469 oomtop:test
           for _ in $(seq 1 30); do curl -fsS http://127.0.0.1:9469/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:9469/metrics | head -20
+          curl -fsS -o /tmp/metrics http://127.0.0.1:9469/metrics && head -20 /tmp/metrics   # no pipe: head closing early made curl exit 23
           docker logs oomtop
           docker rm -f oomtop
       - name: login to GHCR
