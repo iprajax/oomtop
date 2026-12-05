@@ -22,7 +22,7 @@ or [`help wanted`](https://github.com/iprajax/oomtop/labels/help%20wanted), or a
 
 ## Development setup
 
-You need Rust **stable** (the workspace's MSRV is 1.88; see `rust-version` in `Cargo.toml`). No root, no
+You need Rust **stable** (the workspace's MSRV is 1.89; see `rust-version` in `Cargo.toml`). No root, no
 kernel modules, no GPU.
 
 ```console

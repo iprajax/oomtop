@@ -27,7 +27,7 @@ that up (see [Maintainers](#maintainers-publishing-a-release)).
 
 | Channel | Command | Ships | Status |
 |---|---|---|---|
-| Source | `cargo build --release -p oomtop-cli` | build from the repo (Rust ≥ 1.88) | **live** |
+| Source | `cargo build --release -p oomtop-cli` | build from the repo (Rust ≥ 1.89) | **live** |
 | Nix flake | `nix run github:iprajax/oomtop`, `nix profile install github:iprajax/oomtop` | builds the tagged source with `rustPlatform.buildRustPackage`; `nix develop` gives the dev shell | **live** once `flake.nix` is on `main` |
 | GitHub Releases | [releases page](https://github.com/iprajax/oomtop/releases) | `oomtop-<v>-<target>.tar.gz`, `.deb`, `.rpm`, `SHA256SUMS` | with the GitHub Release |
 | install script | `curl -fsSL …/install.sh \| sh` | picks gnu/musl, verifies SHA-256, installs to `~/.local/bin` (no sudo) | with the GitHub Release |

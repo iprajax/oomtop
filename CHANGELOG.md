@@ -44,6 +44,7 @@ Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and U
 - The lineage journal is bounded (30 days, 100 000 rows); the learning log follows
   `personalization.retention_days` and `log_max_mb`.
 - All dependencies in `Cargo.lock` updated to their latest compatible versions.
+- The minimum Rust version is now 1.89 (was 1.88), required by rusqlite 0.41.
 
 ### Added
 
@@ -70,6 +71,8 @@ Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and U
 
 ### Security
 
+- rusqlite 0.41 bundles SQLite 3.54, which fixes RUSTSEC-2026-0459 (CVE-2026-119375): a crafted database and
+  `-wal` pair could make queries return stale process memory. oomtop only opens its own state database.
 - Redaction also covers bare secret keys (`password=…`, `token=…`), comma lists (`-o username=u,password=…`),
   `--pass` / `--pwd` / `--key` flags, `sshpass -p`, and URL passwords that contain `@` or `/`.
 - Group ids that embed a redacted label, a UUID or a long hex string are exported as `redacted-<8 hex>`; MCP

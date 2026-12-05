@@ -13,7 +13,7 @@ attributed to the agent, app, sandbox or model server that owns it, and a straig
 [![CI](https://github.com/iprajax/oomtop/actions/workflows/ci.yml/badge.svg)](https://github.com/iprajax/oomtop/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-informational)
 ![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
-![Rust](https://img.shields.io/badge/rust-1.88%2B-orange)
+![Rust](https://img.shields.io/badge/rust-1.89%2B-orange)
 ![No root](https://img.shields.io/badge/root-not%20required-success)
 
 **[Website](https://iprajax.github.io/oomtop/) · [Install](docs/INSTALL.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)**
@@ -161,7 +161,7 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ```console
 $ git clone https://github.com/iprajax/oomtop && cd oomtop
-$ cargo build --release -p oomtop-cli          # Rust 1.88+; binary at target/release/oomtop
+$ cargo build --release -p oomtop-cli          # Rust 1.89+; binary at target/release/oomtop
 $ ./target/release/oomtop                      # or: cargo install --path crates/oomtop-cli --locked
 ```
 

@@ -854,9 +854,9 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   swap ceiling is hundreds of GB away and steady swap growth honestly gives no ETA; the compressor-segment limit
   (jetsam's "compressor space shortage") is not forecast. Showing #7 live here would mean filling this Mac's
   memory on purpose, which the build does not do on a shared machine.
-- `rust-toolchain.toml` pins `channel = "stable"` rather than the MSRV: MSRV 1.88 (ratatui 0.30's floor) is
+- `rust-toolchain.toml` pins `channel = "stable"` rather than the MSRV: MSRV 1.89 (rusqlite 0.41's floor; ratatui 0.30 needs 1.88) is
   declared in `Cargo.toml` `rust-version` and enforced by the CI `msrv` job, while contributors build with
-  current stable (pinning 1.88 locally would make every build download and use an old compiler).
+  current stable (pinning 1.89 locally would make every build download and use an old compiler).
 
 **§19 open questions touched**
 - Q3 (per-process Metal split) is **deferred past M1** (not attempted): host GPU memory in use comes from
