@@ -250,6 +250,27 @@
     update();
   }
 
+  /* shared with scene.js (the 3D machine uses the same rule and the same sentences) */
+  window.oomtop = { fmt: fmt, snapshot: snapshot, answer: headroomAnswer, sentence: sentence };
+
+  /* ── small-screen menu closes after a choice or an outside click ── */
+  var menu = document.getElementById("nav-menu");
+  if (menu) {
+    document.addEventListener("click", function (e) {
+      if (!menu.open) return;
+      if (!menu.contains(e.target) || (e.target.closest && e.target.closest("a"))) menu.open = false;
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape") menu.open = false; });
+  }
+
+  /* ── FAQ: one open at a time ── */
+  var faqs = document.querySelectorAll(".faq details");
+  faqs.forEach(function (dt) {
+    dt.addEventListener("toggle", function () {
+      if (dt.open) faqs.forEach(function (o) { if (o !== dt) o.open = false; });
+    });
+  });
+
   /* ── keyboard map ── */
   var FKEYS = [
     ["F1", "Help", "Help: the key reference (also ?). The bar's labels come from the active keymap, so a remapped key shows its new action.", "Help"],

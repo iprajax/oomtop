@@ -6,6 +6,8 @@ extend-exclude = [
     "target/",
     "Cargo.lock",
     "docs/media/",
+    # Vendored, minified three.js for the site (see site/vendor/README.md).
+    "site/vendor/*.js",
     # Recorded process tables: macOS truncates `comm` to 16 bytes ("com.apple.acces", "SafariLinkExtens",
     # "Discove…"), so a fixture must keep those names byte for byte.
     "fixtures/**/*.json",
@@ -13,6 +15,8 @@ extend-exclude = [
 ]
 
 [default.extend-words]
+thm = "thm"             # site: CSS grid area / class for the themes tile
+metalness = "metalness" # three.js material property (site/scene.js)
 # --- names and terms ---
 ratatui = "ratatui"     # the TUI crate (ratatui.rs)
 ANE = "ANE"             # Apple Neural Engine (IOReport energy channel, process names)

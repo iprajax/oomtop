@@ -40,7 +40,7 @@ jobs:
           rm -f _site/.gitignore _site/data/make-snapshot.sh
           touch _site/.nojekyll
           # fail fast if something the page references is missing
-          for f in index.html styles.css app.js favicon.svg og.png data/snapshot.json \
+          for f in index.html styles.css app.js scene.js vendor/three.module.min.js favicon.svg og.png data/snapshot.json \
                    media/hero.gif media/tui-replay.gif media/headroom.gif media/reclaim.gif \
                    media/mcp.gif media/doctor.gif media/themes.gif; do
             test -s "_site/$f" || { echo "::error::missing _site/$f"; exit 1; }

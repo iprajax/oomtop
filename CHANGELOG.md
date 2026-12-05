@@ -13,6 +13,13 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and UX.md §14.
 
+### Added
+
+- Site: a scroll-driven 3D tour of the recorded 24 GB machine (memory by class, by owner, what is reclaimable,
+  and whether a model fits), drawn with a vendored three.js that loads only when the section is near. Falls back
+  to plain cards without WebGL and stops animating with reduced motion. New sections: how it works, what is
+  measured per OS, MCP tools with descriptions, FAQ. Small-screen menu.
+
 ### Changed
 
 - A session's group id is now `agent:<rule-id>:<root pid>` and stays the same for the life of the session.
@@ -36,6 +43,7 @@ Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and U
 - Ollama's `/api/tags` is no longer probed on every sample; installed models come from the on-disk index.
 - The lineage journal is bounded (30 days, 100 000 rows); the learning log follows
   `personalization.retention_days` and `log_max_mb`.
+- All dependencies in `Cargo.lock` updated to their latest compatible versions.
 
 ### Added
 

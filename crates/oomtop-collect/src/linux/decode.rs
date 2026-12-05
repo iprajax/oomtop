@@ -1421,7 +1421,7 @@ mod tests {
         assert!(!amd_is_apu(None, Some(gib), None));
         assert!(!amd_is_apu(None, Some(8 * gib), Some("0000:00:01.0")));
         assert!(!amd_is_apu(None, None, Some("0000:00:01.0")));
-        // An unparseable table decides nothing.
+        // An unparsable table decides nothing.
         assert!(!amd_is_apu(Some(None), Some(gib), Some("0000:01:00.0")));
         assert!(amd_is_apu(Some(None), Some(gib), Some("0000:00:01.0")));
         // A parsed table is authoritative either way.

@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://iprajax.github.io/oomtop/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="See the OOM coming. A stack of memory groups from a recorded 24 GB machine under its RAM ceiling, with the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable.">
+<meta property="og:image:alt" content="See the OOM coming. A 3D tank of a recorded 24 GB machine's memory: apps, compressed and wired memory, the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable, 4.5 GiB of headroom under a safety margin.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="oomtop: see the OOM coming">
 <meta name="twitter:description" content="The memory monitor for local AI on macOS and Linux.">
@@ -48,9 +48,12 @@
     </a>
     <nav aria-label="Primary">
       <ul class="nav-links">
+        <li><a href="#machine">Tour</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#headroom">Headroom</a></li>
         <li><a href="#agents">Agents</a></li>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#faq">FAQ</a></li>
         <li><a href="#install">Install</a></li>
       </ul>
     </nav>
@@ -59,6 +62,18 @@
       <a class="nav-gh" href="https://github.com/iprajax/oomtop" aria-label="oomtop on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       </a>
+      <details class="nav-menu" id="nav-menu">
+        <summary class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
+        <ul>
+          <li><a href="#machine">Tour</a></li>
+          <li><a href="#features">Features</a></li>
+          <li><a href="#headroom">Headroom</a></li>
+          <li><a href="#agents">Agents</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="#install">Install</a></li>
+        </ul>
+      </details>
       <button class="icon-btn" id="theme-toggle" type="button" aria-label="Switch color theme">
         <svg class="i-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
         <svg class="i-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg>
@@ -94,6 +109,73 @@
           alt="The oomtop terminal UI: per-core meters tagged E and P, a memory bar split into apps, GPU, compressed, wired and cache, the one-line verdict “All good, 9.2 GiB free”, processes grouped by owner, and a “Why is this here?” panel on a Claude Code session.">
       </div>
     </figure>
+  </div>
+</section>
+
+<!-- ───────────── The machine (3D, scroll-driven) ───────────── -->
+<section class="machine" id="machine" aria-labelledby="machine-title">
+  <div class="wrap machine-head reveal">
+    <p class="eyebrow">A recorded machine, in 3D</p>
+    <h2 id="machine-title">One laptop. <span data-m="total">24 GB</span>.<br>Where it all went.</h2>
+    <p class="lede">A real snapshot of a MacBook Air running four agent sessions. Scroll through it, drag to turn it, tap a block to read it.</p>
+  </div>
+  <div class="wrap machine-grid">
+    <div class="stage" id="stage" data-step="0">
+      <p class="sr">Interactive 3D model of the recorded machine's memory: a 24 gigabyte tank stacked with wired memory, apps, two idle build daemons, compressed memory, and the cache and free space on top. The same numbers are in the text beside it and in the memory bar below.</p>
+      <p class="m-hint mono" aria-hidden="true">drag to turn · tap a block</p>
+      <div class="m-dots" role="group" aria-label="Jump to a view">
+        <button type="button" aria-label="By memory class" aria-current="step"></button>
+        <button type="button" aria-label="By owner" aria-current="false"></button>
+        <button type="button" aria-label="What could be reclaimed" aria-current="false"></button>
+        <button type="button" aria-label="Will a model fit" aria-current="false"></button>
+      </div>
+    </div>
+    <ol class="steps">
+      <li class="step on">
+        <p class="eyebrow">1 · True memory</p>
+        <h3>Every gigabyte, by what holds it.</h3>
+        <p>Wired, apps, compressed, cache. On macOS that is physical footprint, Metal included. On Linux it is PSS and SwapPss. Never RSS alone.</p>
+        <ul class="m-key" aria-label="Legend">
+          <li><i class="k-apps"></i>apps</li><li><i class="k-comp"></i>compressed</li><li><i class="k-wired"></i>wired</li><li><i class="k-cache"></i>cache + free</li>
+        </ul>
+      </li>
+      <li class="step">
+        <p class="eyebrow">2 · Attribution</p>
+        <h3>Things, not PIDs.</h3>
+        <p>The same memory, by owner: <b data-m="groups">218</b> groups instead of hundreds of processes. Agent sessions, apps, model servers, sandboxes, build daemons.</p>
+        <p>The two tallest towers are build daemons nobody is using.</p>
+        <ul class="m-key" aria-label="Legend">
+          <li><i class="k-rec"></i>reclaimable</li><li><i class="k-agent"></i>agent session</li><li><i class="k-apps"></i>app</li><li><i class="k-wired"></i>system</li>
+        </ul>
+      </li>
+      <li class="step">
+        <p class="eyebrow">3 · Reclaim</p>
+        <h3><span data-m="reclaim">≈5.8 GiB</span> is doing nothing.</h3>
+        <p><span data-m="daemons">GradleDaemon and KotlinCompileDaemon</span> are idle. Stopping them gives that memory back. oomtop lists them largest first, and always asks before it stops anything.</p>
+        <p>Headroom right now: <b data-m="headroom">4.5 GiB</b>. That is what the OS can hand out (<span data-m="available">6.4 GiB</span>) minus a safety margin (<span data-m="margin">1.9 GiB</span>).</p>
+      </li>
+      <li class="step">
+        <p class="eyebrow">4 · Headroom</p>
+        <h3>Will it fit?</h3>
+        <p>Drop a model into the tank. Same rule as <code>oomtop headroom</code>: yes, yes after reclaim, or no.</p>
+        <div class="m-ctl">
+          <div class="calc-top">
+            <label for="need3d" class="calc-label">I need</label>
+            <output id="need3d-out" for="need3d" class="mono calc-val">8.0 GiB</output>
+          </div>
+          <input type="range" id="need3d" min="0.5" max="16" step="0.1" value="8">
+          <div class="m-presets" role="group" aria-label="Try a size">
+            <button type="button" data-need="2">2 GiB</button>
+            <button type="button" data-need="8">8 GiB</button>
+            <button type="button" data-need="13">13 GiB</button>
+          </div>
+          <div class="term" aria-live="polite">
+            <div class="term-out mono" id="m-say"></div>
+            <div class="term-exit mono"><span class="verdict" id="m-verdict"></span><span class="exit">exit <b id="m-exit">3</b></span></div>
+          </div>
+        </div>
+      </li>
+    </ol>
   </div>
 </section>
 
@@ -355,10 +437,17 @@
           alt="An MCP client calls can_fit for 13 GB and gets a structured answer: no, short by 1.8 GiB even after reclaiming 5.8 GiB. Then suggest_reclaim lists GradleDaemon and KotlinCompileDaemon.">
       </div>
     </figure>
-    <ul class="chips mono" aria-label="MCP tools">
-      <li>get_headroom</li><li>can_fit</li><li>top_consumers</li><li>list_groups</li><li>list_model_servers</li>
-      <li>list_sandboxes</li><li>explain_slowdown</li><li>suggest_reclaim</li>
-    </ul>
+    <dl class="tools" aria-label="MCP tools">
+      <div><dt class="mono">get_headroom</dt><dd>Available memory, safety margin, headroom, GPU budget, pressure, swap trend, OOM forecast.</dd></div>
+      <div><dt class="mono">can_fit</dt><dd>Bytes, a size like <code>13G</code> or a model path in. Yes, yes after reclaim, or no with the shortfall out.</dd></div>
+      <div><dt class="mono">top_consumers</dt><dd>The largest groups by footprint, GPU or CPU.</dd></div>
+      <div><dt class="mono">list_groups</dt><dd>Agent sessions, apps, model servers, sandboxes and build daemons, with totals.</dd></div>
+      <div><dt class="mono">list_model_servers</dt><dd>Detected servers and the models they have loaded.</dd></div>
+      <div><dt class="mono">list_sandboxes</dt><dd>Containers and VMs with their cost on the host.</dd></div>
+      <div><dt class="mono">explain_slowdown</dt><dd>Ranked causes with evidence: swap storm, pressure, thermal throttling, low power.</dd></div>
+      <div><dt class="mono">suggest_reclaim</dt><dd>What is idle and what stopping it would free. No side effects.</dd></div>
+      <div class="gated"><dt class="mono">reclaim</dt><dd>Only with <code>--allow-actions</code>. oomtop asks you, through the client, before it stops anything.</dd></div>
+    </dl>
   </div>
 </section>
 
@@ -398,6 +487,36 @@
   </div>
 </section>
 
+<!-- ───────────── How it works ───────────── -->
+<section class="case" id="how" aria-labelledby="how-title">
+  <div class="wrap case-head reveal">
+    <p class="eyebrow">How it works</p>
+    <h2 id="how-title">Read, decode, attribute, answer.</h2>
+    <p class="lede">No daemon and no root. Every reading is recorded as a raw sample and decoded by pure code, so the whole pipeline replays on any machine.</p>
+  </div>
+  <div class="wrap reveal">
+    <ol class="pipe" aria-label="Pipeline">
+      <li><b>Sources</b><span>One read per source, 50 ms budget each. No root, no kernel module.</span><em class="mono">proc_pid_rusage · sysctl · IOReport<br>/proc · smaps_rollup · cgroup v2 · PSI · NVML</em></li>
+      <li><b>Raw sample</b><span>Exactly what was read. This is what fixtures record and what <code>--replay</code> plays back.</span><em class="mono">RawSample → decode()</em></li>
+      <li><b>Attribution</b><span>Rules, session markers, ancestry and lineage decide the owner. Model-server and sandbox adapters talk to 127.0.0.1 only.</span><em class="mono">agent · app · model server · sandbox · daemon</em></li>
+      <li><b>Core</b><span>Pure logic, no I/O: headroom, can-it-fit, OOM forecast, why-slow, ranking.</span><em class="mono">every value: source + quality</em></li>
+      <li><b>Frontends</b><span>The same snapshot, four ways out.</span><em class="mono">TUI · json / ndjson · serve · MCP</em></li>
+    </ol>
+  </div>
+  <div class="wrap reveal">
+    <div class="matrix" role="table" aria-label="What is measured on each platform">
+      <div class="mx-row mx-head" role="row"><span role="columnheader">What</span><span role="columnheader">macOS</span><span role="columnheader">Linux</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Per-process memory</span><span role="cell" data-os="macOS">Physical footprint, Metal included</span><span role="cell" data-os="Linux">PSS and SwapPss from <code>smaps_rollup</code></span></div>
+      <div class="mx-row" role="row"><span role="rowheader">GPU memory</span><span role="cell" data-os="macOS">Metal budget and GPU load via IOReport</span><span role="cell" data-os="Linux">NVIDIA via NVML, AMD and Intel via DRM fdinfo</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Compressed and swap</span><span role="cell" data-os="macOS">Host level (per process needs privileges, so it is marked n/a)</span><span role="cell" data-os="Linux">Per process swap, zswap and zram at host level</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Pressure</span><span role="cell" data-os="macOS">Memory pressure level</span><span role="cell" data-os="Linux">PSI, cgroup v2 limits</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">OOM forecast</span><span role="cell" data-os="macOS">jetsam, swap ceiling</span><span role="cell" data-os="Linux">Kernel OOM, systemd-oomd, earlyoom</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Throttling</span><span role="cell" data-os="macOS">Thermal pressure, Low Power Mode, battery, cluster frequency</span><span role="cell" data-os="Linux">CPU frequency per cluster, GPU clocks</span></div>
+    </div>
+    <p class="mx-note">Anything that can't be read is shown as n/a with the reason. <code>oomtop doctor</code> lists every source.</p>
+  </div>
+</section>
+
 <!-- ───────────── Specs band ───────────── -->
 <section class="specs" aria-label="At a glance">
   <ul class="wrap specs-row" role="list">
@@ -421,6 +540,26 @@
       <div class="fbar" role="group" aria-label="Function keys" id="fbar"></div>
       <div class="key-detail" id="key-detail" aria-live="polite"></div>
       <div class="key-groups" id="key-groups"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────── FAQ ───────────── -->
+<section class="case" id="faq" aria-labelledby="faq-title">
+  <div class="wrap case-head reveal">
+    <p class="eyebrow">FAQ</p>
+    <h2 id="faq-title">Fair questions.</h2>
+  </div>
+  <div class="wrap narrow reveal">
+    <div class="faq">
+      <details open><summary>Does it need root?</summary><p>No. No sudo, no kernel module, no eBPF. Where the OS only gives a number to privileged tools (per-process compressed memory on macOS, for example), oomtop shows the host-level figure and marks the rest n/a with the reason.</p></details>
+      <details><summary>Will it ever stop something on its own?</summary><p>No. Every stop is a confirmation that names the target and the estimated gain. Model servers are asked to unload through their own API first, then SIGTERM. SIGKILL needs a second, explicit yes. System processes, your terminal, other users' processes and the agent session that is asking are protected.</p></details>
+      <details><summary>Why not RSS?</summary><p>RSS counts shared pages once per process and leaves out GPU memory, compressed pages and swap. A model server holding 10 GB of Metal memory can look small. oomtop reports physical footprint on macOS and PSS plus SwapPss on Linux, and every number carries its source and whether it is exact or an estimate.</p></details>
+      <details><summary>Does anything leave my machine?</summary><p>No. There is no telemetry. Adapters only talk to model servers and container engines on 127.0.0.1. <code>serve</code> binds 127.0.0.1 by default. What it learns about your habits stays in a local SQLite file, and command lines are redacted in every export.</p></details>
+      <details><summary>How accurate is it?</summary><p>On the M5 MacBook Air it is developed on, per-process footprint matches <code>top</code> within 0.2 %. Reclaim gains and model sizes are estimates and are labeled as estimates.</p></details>
+      <details><summary>How heavy is it?</summary><p>Measured over 11 minutes on that machine: the TUI uses 0.91 % of one core and 30 MB of memory at a 2 second refresh. There is no daemon: the MCP server samples only when an agent calls it.</p></details>
+      <details><summary>Does it track tokens or cost?</summary><p>No, on purpose. oomtop is the resource layer: memory, attribution, headroom and throttling.</p></details>
+      <details><summary>Windows?</summary><p>Not in this version. macOS and Linux only.</p></details>
     </div>
   </div>
 </section>
@@ -492,6 +631,9 @@ cargo build --release -p oomtop-cli
       <div><dt>oomtop headroom --need 13G</dt><dd>will it fit?</dd></div>
       <div><dt>oomtop reclaim --dry-run</dt><dd>what's idle, and what it frees</dd></div>
       <div><dt>oomtop why</dt><dd>why it's slow</dd></div>
+      <div><dt>oomtop models</dt><dd>model files on disk, and who has them loaded</dd></div>
+      <div><dt>oomtop json | ndjson</dt><dd>redacted, versioned snapshots for scripts</dd></div>
+      <div><dt>oomtop serve</dt><dd>HTTP JSON and Prometheus on 127.0.0.1</dd></div>
       <div><dt>oomtop mcp</dt><dd>MCP server for agents</dd></div>
       <div><dt>oomtop doctor</dt><dd>what it can and can't see</dd></div>
     </dl>
@@ -562,10 +704,11 @@ cargo build --release -p oomtop-cli
     </nav>
   </div>
   <div class="wrap foot-base small muted">
-    <span>Memory bar and headroom calculator use <code>data/snapshot.json</code>, from <code>oomtop --replay fixtures/macos/m5-air-agents.json json</code> (groups only, redacted).</span>
+    <span>The 3D machine, memory bar and headroom calculator use <code>data/snapshot.json</code>, from <code>oomtop --replay fixtures/macos/m5-air-agents.json json</code> (groups only, redacted).</span>
   </div>
 </footer>
 
 <script src="app.js" defer></script>
+<script type="module" src="scene.js"></script>
 </body>
 </html>
