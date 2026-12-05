@@ -13,6 +13,7 @@
 //! | [`keymap`] | §7, §12.7 | presets default/vim/emacs/htop, remapping, conflict detection |
 //! | [`layout`], [`expr`] | §12.6 | layouts, columns, sandboxed custom-column expressions |
 //! | [`views`] | §12.7 | aliases and saved views |
+//! | [`semantic`] | §12.9 | the one set of range/name/format rules shared by the loader, `config set`, `config validate` and the schema |
 //! | [`validate`] | §12.9 | `config validate` over all files |
 
 pub mod docs;
@@ -24,6 +25,7 @@ pub mod layout;
 pub mod model;
 pub mod paths;
 pub mod schema;
+pub mod semantic;
 pub mod template;
 pub mod theme;
 pub mod validate;

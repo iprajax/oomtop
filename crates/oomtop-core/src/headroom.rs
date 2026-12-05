@@ -2,18 +2,23 @@
 //!
 //! ```text
 //! available_now  Linux: MemAvailable, capped by (memory.max − memory.current) of oomtop's own cgroup
-//!                macOS: free + speculative + purgeable + external (file-backed) pages, cross-checked
-//!                       against kern.memorystatus_level; anonymous inactive pages are NOT counted
-//! safety_margin  max(1.5 GiB, 8 % of RAM); +50 % when pressure ≥ warn or swap is growing
+//!                macOS: (free − speculative) + external/file-backed (⊇ speculative) + purgeable pages —
+//!                       speculative pages are counted once — cross-checked against
+//!                       kern.memorystatus_level; anonymous inactive pages are NOT counted
+//! safety_margin  max(1.5 GiB, 8 % of the effective RAM); +50 % when pressure ≥ warn or swap is growing.
+//!                Effective RAM = physical RAM, or oomtop's own cgroup `memory.max` when that is smaller
+//!                (a 16 GiB container on a 256 GiB host keeps a 1.5 GiB margin, not 20 GiB)
 //! headroom       available_now − safety_margin
 //! reclaim_gain   per group: private resident (+ compressed share when known); swap separate; estimate
 //! reclaimable    Σ reclaim_gain of groups oomtop may suggest (build daemons, orphans, idle model servers)
 //! ```
 //!
-//! The per-OS `available_now` formulas are exposed as pure helpers ([`macos_available_now`],
-//! [`linux_available_now`]) so collectors compute `HostMemory::available` the same way everywhere;
-//! [`compute`] then applies the conservative cross-checks that only need the snapshot (cgroup cap,
-//! memorystatus, fallbacks). Everything here is pure (no I/O).
+//! The per-OS `available_now` formulas are exposed as pure helpers. The macOS collector calls
+//! [`macos_available_now`]; [`linux_available_now`] is the reference formula for one cgroup level — the
+//! Linux collector applies the same rule itself over every ancestor cgroup (`oomtop-collect`,
+//! `linux/decode.rs` `apply_cgroup`) and does not call it. [`compute`] then applies the conservative
+//! cross-checks that only need the snapshot (cgroup cap, memorystatus, fallbacks). Everything here is pure
+//! (no I/O).
 
 use crate::history::History;
 use crate::measured::sum_bytes;
@@ -106,7 +111,8 @@ pub struct Headroom {
     pub reclaimable_swap: Measured<u64>,
     pub gpu: Vec<GpuHeadroom>,
     pub as_of_ms: u64,
-    /// Physical RAM used for the margin.
+    /// Physical RAM. The margin is computed from it, or from oomtop's own cgroup `memory.max` when that is
+    /// smaller (then a note says so).
     pub total: Option<u64>,
     /// macOS: `kern.memorystatus_level` × RAM, for the cross-check.
     pub memorystatus_available: Option<u64>,
@@ -114,8 +120,10 @@ pub struct Headroom {
     pub margin_boosted: bool,
     /// Human-readable notes about adjustments (cgroup cap, memorystatus, fallbacks).
     pub notes: Vec<String>,
-    /// GPU memory is host RAM (Apple Silicon / iGPU): a GPU-resident need also counts against host RAM,
-    /// even when no accelerator data was collected.
+    /// GPU memory is host RAM on this host (Apple Silicon, or every accelerator is an iGPU/APU): a
+    /// GPU-resident need also counts against host RAM, even when no accelerator data was collected. False on
+    /// a hybrid host (iGPU + discrete GPU): there the device a need is checked against decides
+    /// ([`GpuHeadroom::unified`]).
     pub unified_memory: bool,
 }
 
@@ -137,8 +145,8 @@ pub struct MacVmPages {
     pub external_page_count: u64,
 }
 
-/// macOS `available_now` = free + speculative + purgeable + file-backed (SPEC §8.1), computed without
-/// double counting: `(free_count − speculative) + external (⊇ speculative) + purgeable`.
+/// macOS `available_now` (SPEC §8.1) = `(free_count − speculative) + external (⊇ speculative) + purgeable`:
+/// free, file-backed and purgeable pages with speculative pages counted once.
 /// Anonymous inactive pages are not counted (reclaiming them means compression).
 pub fn macos_available_now(p: &MacVmPages, page_size: u64) -> Measured<u64> {
     if page_size == 0 {
@@ -354,6 +362,10 @@ pub struct ReclaimModel {
 impl ReclaimModel {
     /// Derives the model from host memory: ratio = compressed / compressed_logical,
     /// fraction = compressed_logical / (compressed_logical + swap_used).
+    ///
+    /// Assumption (not verified against XNU): `swap_used` is compared as if it were logical bytes. macOS
+    /// swaps compressed segments, so the logical content of swap may be `swap_used ÷ ratio` and the
+    /// fraction lower; the effect on the gain is small because the share is multiplied by the ratio again.
     pub fn from_snapshot(s: &Snapshot) -> Self {
         let ratio = compressor_ratio(s);
         let logical = s.memory.compressed_logical.usable().unwrap_or(0) as f64;
@@ -368,9 +380,16 @@ impl ReclaimModel {
         ReclaimModel {
             compressor_ratio: ratio,
             compressed_fraction: fraction.clamp(0.0, 1.0),
-            unified_gpu: s.host.unified_memory || s.accelerators.iter().any(|a| a.unified),
+            unified_gpu: host_is_unified(s),
         }
     }
+}
+
+/// GPU memory is host RAM for the whole host: the host says so (Apple Silicon), or every accelerator found is
+/// an iGPU/APU. One iGPU next to a discrete GPU (a hybrid laptop or desktop) does **not** make the host
+/// unified: a need placed on the discrete device lives in VRAM.
+pub fn host_is_unified(s: &Snapshot) -> bool {
+    s.host.unified_memory || (!s.accelerators.is_empty() && s.accelerators.iter().all(|a| a.unified))
 }
 
 /// RAM freed if a process stops: resident + non-resident × compressor ratio (compressed share), capped by
@@ -411,6 +430,10 @@ pub fn reclaim_gain_with(p: &Process, model: &ReclaimModel) -> Measured<u64> {
         (None, None) => return Measured::unavailable("reclaim_gain", "no memory data"),
     };
     // Unified GPU buffers inside the footprint but outside resident are wired, not compressed.
+    // Only Linux collectors fill `mem.gpu` today (NVML / drm fdinfo). On macOS the per-process Metal split
+    // is unknown (SPEC §19 Q3), so this branch does not run there and a Metal-heavy process is valued at
+    // `min(resident, footprint)` + compressed share — an under-estimate if resident excludes IOAccelerator
+    // memory, which is the conservative side for `can_fit`.
     if model.unified_gpu {
         if let Some(gpu) = avail(&p.mem.gpu) {
             let extra = gpu.min(non_res);
@@ -537,20 +560,29 @@ pub fn discrete_gpu_margin(vram: u64) -> u64 {
 }
 
 /// GPU headroom for one accelerator (SPEC §8.1 "GPU budget").
-/// Unified: budget = Metal working-set limit (estimated from RAM when unreadable); discrete: VRAM total
-/// (or a lower configured budget), minus a VRAM safety margin.
+/// Unified: budget = the configured working-set limit; without one, Apple GPUs get the default Metal working
+/// set estimated from RAM, and Linux iGPUs/APUs their reported total (shared host memory has no fixed budget
+/// otherwise → unavailable). Discrete: VRAM total (or a lower configured budget), minus a VRAM safety margin.
 pub fn gpu_headroom(a: &Accelerator, total_ram: Option<u64>) -> GpuHeadroom {
     // A budget of 0 is never a real limit: `iogpu.wired_limit_mb = 0` means "OS default", so a collector that
     // passes it through must not make every GPU need fail.
     let configured = avail(&a.gpu_budget).filter(|b| *b > 0);
     let budget = if a.unified {
+        // The 2/3–3/4 rule is Metal's `recommendedMaxWorkingSetSize` default: it applies to Apple GPUs (and
+        // to accelerators of unknown vendor, worded neutrally), never to a Linux iGPU/APU.
+        let ram_rule = match a.vendor {
+            GpuVendor::Apple => Some("default Metal working set (≈2/3–3/4 of RAM)"),
+            GpuVendor::Other => Some("default unified GPU budget (≈2/3–3/4 of RAM)"),
+            GpuVendor::Intel | GpuVendor::Amd | GpuVendor::Nvidia => None,
+        };
         if configured.is_some() {
             a.gpu_budget.clone()
-        } else if let Some(t) = total_ram.filter(|t| *t > 0) {
-            Measured::estimate(
-                unified_budget_estimate(t),
-                "default Metal working set (≈2/3–3/4 of RAM)",
-            )
+        } else if let (Some(source), Some(t)) = (ram_rule, total_ram.filter(|t| *t > 0)) {
+            Measured::estimate(unified_budget_estimate(t), source)
+        } else if ram_rule.is_none() && avail(&a.mem_total).is_some_and(|t| t > 0) {
+            a.mem_total.clone()
+        } else if ram_rule.is_none() {
+            Measured::unavailable("gpu", "shared host memory: no fixed GPU budget")
         } else {
             a.gpu_budget.clone()
         }
@@ -602,12 +634,27 @@ pub fn compute(snapshot: &Snapshot, cfg: &HeadroomConfig) -> Headroom {
     let pressure = mem.pressure.value.filter(|_| mem.pressure.quality.is_available());
     let growing = swap_growing(snapshot);
     let pressured = growing || pressure.map(|p| p >= PressureLevel::Warn).unwrap_or(false);
-    let margin = safety_margin(total.unwrap_or(0), pressured, cfg);
+    // The margin scales with the memory oomtop can actually use: inside a memory-limited cgroup that is
+    // `memory.max`, not the host's RAM (8 % of a 256 GiB host would exceed a 16 GiB container).
+    let cgroup_limit = avail(&mem.own_cgroup_limit).filter(|l| *l > 0);
+    let margin_total = match (total, cgroup_limit) {
+        (Some(t), Some(l)) => Some(t.min(l)),
+        (t, l) => t.or(l),
+    };
+    let margin = safety_margin(margin_total.unwrap_or(0), pressured, cfg);
     let Available {
         value: available_now,
         memorystatus,
         mut notes,
     } = resolve_available(snapshot, total);
+    if let Some(l) = cgroup_limit.filter(|l| total.is_none_or(|t| *l < t)) {
+        if cfg.margin_override.is_none() {
+            notes.push(format!(
+                "safety margin based on own cgroup memory.max ({}), not host RAM",
+                note_bytes(l)
+            ));
+        }
+    }
     let headroom = available_now.usable().map(|a| sub_i64(a, margin));
     if pressured {
         notes.push(format!(
@@ -675,7 +722,7 @@ pub fn compute(snapshot: &Snapshot, cfg: &HeadroomConfig) -> Headroom {
         memorystatus_available: memorystatus,
         margin_boosted: pressured,
         notes,
-        unified_memory: snapshot.host.unified_memory || snapshot.accelerators.iter().any(|a| a.unified),
+        unified_memory: host_is_unified(snapshot),
     }
 }
 
@@ -978,6 +1025,7 @@ mod tests {
         // iogpu.wired_limit_mb = 0 ("OS default") passed through as an exact 0 must not zero the budget.
         let apple = Accelerator {
             id: "gpu0".into(),
+            vendor: GpuVendor::Apple,
             unified: true,
             mem_used: Measured::exact(GIB, "ioaccel"),
             gpu_budget: Measured::exact(0, "iogpu.wired_limit_mb"),
@@ -1041,6 +1089,80 @@ mod tests {
         assert_eq!(compute(&s, &HeadroomConfig::default()).headroom, Some(i64::MAX));
         s.host.unified_memory = true;
         assert!(compute(&s, &HeadroomConfig::default()).unified_memory);
+    }
+
+    #[test]
+    fn margin_uses_the_cgroup_limit_when_it_is_smaller_than_ram() {
+        // A 16 GiB container on a 256 GiB host: 8 % of the host (20.5 GiB) would exceed the container.
+        let mut s = Snapshot::default();
+        s.host.os = OsKind::Linux;
+        s.memory.total = Measured::exact(256 * GIB, "/proc/meminfo:MemTotal");
+        s.memory.available = Measured::estimate(15 * GIB, "min(MemAvailable, memory.max − memory.current)");
+        s.memory.own_cgroup_limit = Measured::exact(16 * GIB, "cgroup memory.max");
+        let cfg = HeadroomConfig::default();
+        let h = compute(&s, &cfg);
+        assert_eq!(h.safety_margin, 3 * GIB / 2);
+        assert_eq!(h.headroom, Some((15 * GIB - 3 * GIB / 2) as i64));
+        assert_eq!(h.total, Some(256 * GIB));
+        assert_eq!(
+            h.notes,
+            ["safety margin based on own cgroup memory.max (16.0 GiB), not host RAM"]
+        );
+        // A 64 GiB container: 8 % of the limit, not of the host.
+        s.memory.own_cgroup_limit = Measured::exact(64 * GIB, "cgroup memory.max");
+        assert_eq!(
+            compute(&s, &cfg).safety_margin,
+            safety_margin(64 * GIB, false, &cfg)
+        );
+        // A limit above RAM (or none) changes nothing.
+        s.memory.own_cgroup_limit = Measured::exact(1024 * GIB, "cgroup memory.max");
+        let h = compute(&s, &cfg);
+        assert_eq!(h.safety_margin, safety_margin(256 * GIB, false, &cfg));
+        assert!(h.notes.is_empty(), "{:?}", h.notes);
+    }
+
+    #[test]
+    fn unified_is_per_device_on_a_hybrid_host() {
+        let igpu = Accelerator {
+            id: "gpu0".into(),
+            vendor: GpuVendor::Intel,
+            unified: true,
+            ..Default::default()
+        };
+        let dgpu = Accelerator {
+            id: "gpu1".into(),
+            vendor: GpuVendor::Nvidia,
+            unified: false,
+            mem_total: Measured::exact(24 * GIB, "nvml"),
+            mem_used: Measured::exact(GIB, "nvml"),
+            ..Default::default()
+        };
+        let mut s = Snapshot::default();
+        s.host.os = OsKind::Linux;
+        s.memory.total = Measured::exact(16 * GIB, "t");
+        s.memory.available = Measured::exact(10 * GIB, "a");
+        s.accelerators = vec![igpu.clone(), dgpu];
+        // iGPU + discrete GPU: the host is not unified.
+        assert!(!host_is_unified(&s));
+        assert!(!compute(&s, &HeadroomConfig::default()).unified_memory);
+        assert!(!ReclaimModel::from_snapshot(&s).unified_gpu);
+        // A Linux iGPU never gets a Metal budget; shared host memory has no fixed budget.
+        let h = gpu_headroom(&igpu, Some(16 * GIB));
+        assert!(!h.budget.is_available());
+        assert!(!h.budget.source.contains("Metal"));
+        assert_eq!(h.headroom, None);
+        // Only iGPUs/APUs: GPU memory is host RAM.
+        s.accelerators.truncate(1);
+        assert!(host_is_unified(&s));
+        // An APU reporting its total (carve-out + GTT) uses it as the budget.
+        let apu = Accelerator {
+            vendor: GpuVendor::Amd,
+            unified: true,
+            mem_total: Measured::exact(8 * GIB, "APU"),
+            mem_used: Measured::exact(GIB, "APU"),
+            ..Default::default()
+        };
+        assert_eq!(gpu_headroom(&apu, Some(16 * GIB)).free.value, Some(7 * GIB));
     }
 
     #[test]

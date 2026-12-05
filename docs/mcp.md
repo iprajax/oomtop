@@ -64,6 +64,11 @@ All tools return `structuredContent` (with an `outputSchema`) plus a JSON text c
 `as_of_ms`, `valid_for_s` (10) and `expires_at_ms`; call again right before loading. The calling agent's own
 session is never proposed for reclaim.
 
+Group ids in every tool result are *exported* ids. A group whose label carries a redacted value, or whose id has
+a UUID or long hex part, appears as `…redacted-<8 hex>…`. `reclaim.group_ids` accepts those ids and raw ids; the
+same group named in both forms is one target. `targets`, `refused`, `outcomes`, `command`, `excluded` and the
+confirmation text always use the exported form. `suggest_reclaim.total_swap_gain` can be `null` (swap gain unknown), never a made-up 0.
+
 Every `summary` and `reason` uses the configured `format.memory_units` (IEC by default, one decimal) — the same
 sentence `oomtop headroom` prints: `size: "13G"` is echoed as "13.0 GiB", never "14 GB", and a sentence never mixes
 "GiB" with a short "4.5G". `get_headroom`'s summary is the TUI headline (available now, e.g. "All good — 4.8 GiB
@@ -86,6 +91,10 @@ refused with a reason. Model servers with an unload API are unloaded gently (no 
 running is refused, and "idle not confirmed" is spelled out in the confirmation. Protected processes, other
 users' processes, oomtop itself and the calling agent's session are never targets.
 
+After an accepted `reclaim`, oomtop re-samples every 250 ms for up to 2 s and reports each target in
+`outcomes[]` with a `state` — `exited`, `exiting` (still listed, but a zombie or visibly shrinking),
+`still_running`, `unloaded` (gentle unload; the server keeps running) or `failed` — and `waited_ms`.
+
 ## Try it by hand
 
 ```console
@@ -100,7 +109,7 @@ Add `--replay fixtures/macos/m5-air-agents.json` to try it against a recorded ma
 
 ## HTTP instead of MCP
 
-For dashboards and scripts, `oomtop serve` exposes the same data over HTTP on 127.0.0.1:9469: `/snapshot`
-(redacted JSON), `/headroom`, `/metrics` (Prometheus; host series plus per-group series labelled by `kind` and
-`label`, no per-pid series) and `/healthz`. For shell scripts, `oomtop headroom --need 13G` answers with its exit
+For dashboards and scripts, `oomtop serve` exposes the same data over HTTP on 127.0.0.1:9469: `/api/snapshot`
+(redacted JSON), `/api/headroom`, `/api/why`, `/api` (the route list), `/metrics` (Prometheus; host series plus
+per-group series labelled by `kind` and `label`, no per-pid series) and `/healthz`. For shell scripts, `oomtop headroom --need 13G` answers with its exit
 code: 0 yes · 3 yes after reclaim · 4 no · 1 couldn't measure.

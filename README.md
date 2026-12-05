@@ -155,8 +155,9 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ## Install
 
-> **Pre-release (v0.1.0).** Build from source today. The release archives, Homebrew tap and install script go
-> live with the first tagged release.
+> **v0.1.0** was tagged and released on GitHub on 2026-10-02 (pre-1.0). Building from source always works. The
+> other channels depend on the release assets and on registry accounts: status per channel in
+> [docs/INSTALL.md](docs/INSTALL.md).
 
 ```console
 $ git clone https://github.com/iprajax/oomtop && cd oomtop
@@ -164,7 +165,7 @@ $ cargo build --release -p oomtop-cli          # Rust 1.88+; binary at target/re
 $ ./target/release/oomtop                      # or: cargo install --path crates/oomtop-cli --locked
 ```
 
-After the first release:
+From the release:
 
 ```console
 $ brew install iprajax/oomtop/oomtop
@@ -177,7 +178,7 @@ Every other channel (cargo-binstall, npm, PyPI, AUR, Nix, Docker/GHCR, mise, ege
 
 | Platform | Notes |
 |---|---|
-| macOS 13+ on Apple Silicon (primary) | GPU/power via IOReport (resolved at runtime; degrades cleanly). Intel Macs: best effort |
+| macOS 11+, Apple Silicon first | GPU/power via IOReport (resolved at runtime; degrades cleanly). Intel Macs: best effort. Release binaries target macOS 11.0; development and measurements are on macOS 26 |
 | Linux x86_64 / aarch64, glibc ≥ 2.28 | NVIDIA via NVML (loaded at runtime), AMD/Intel via DRM fdinfo, PSI, cgroup v2 |
 | Linux, fully static (musl) | everything except NVML |
 
@@ -225,10 +226,10 @@ flowchart LR
   C --> T["TUI"] & J["json / ndjson"] & H["serve: HTTP + Prometheus"] & X["MCP (stdio)"]
 ```
 
-- **No daemon.** The TUI and `serve` sample while they run. MCP samples per call (two samples 250 ms apart).
+- **No daemon.** The TUI and `serve` sample while they run. MCP samples per call (two samples 150 ms apart, or one when the previous call is under 30 s old).
 - **Pure core, replayable collectors.** Every OS reading is recorded as a `RawSample` and decoded by pure code, so
   the whole pipeline replays on any OS in CI. `--replay` lets you run oomtop against someone else's machine.
-- **Cheap.** Measured on the M5 Air over 11 minutes: TUI **0.96 % of one core, 31 MB RSS**; headless 0.8 %, 24 MB.
+- **Cheap.** Measured on the M5 Air over 11 minutes: TUI **0.91 % of one core, 30.3 MB RSS**; headless 0.76 %, 24.0 MB (SPEC §21).
 
 ## How it compares
 
@@ -255,10 +256,11 @@ flowchart LR
 
 ## Status
 
-**v0.1.0, pre-release.** 737 tests pass on macOS. On Linux (aarch64, in a local VM), 689 tests pass and 1 is skipped. Footprint
-matches `top` within 0.2 % on the M5 Air. Not yet done: the first CI run on GitHub, signed/notarized release
-builds, and live tests of throttling on an NVIDIA box and of the 10 GB model-server scenario (both covered by
-recorded fixtures today). Details: [SPEC.md](SPEC.md) (system design, §17 acceptance, §18 milestones) and
+**v0.1.0** (tagged and released on GitHub 2026-10-02; pre-1.0). 866 tests pass on macOS (3 ignored). On Linux
+(aarch64, in a local VM), 832 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
+yet done: signed/notarized release builds, the registry channels that need the owner's accounts
+([docs/INSTALL.md](docs/INSTALL.md)), and live tests of throttling on an NVIDIA box and of the 10 GB model-server
+scenario (both covered by recorded fixtures today). Details: [SPEC.md](SPEC.md) (system design, §17 acceptance, §18 milestones) and
 [UX.md](UX.md) (terminal UX).
 
 ## Contributing

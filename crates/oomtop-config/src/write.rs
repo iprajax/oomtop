@@ -142,17 +142,43 @@ pub fn set_in_text(text: &str, key: &str, raw_value: &str) -> Result<String, Con
         // e.g. `appearance.color 256` is the string "256", not an integer
         candidates.push(Value::from(raw_value));
     }
+    let mut rule_err = None;
     for v in candidates {
         match set_value_in_text(text, key, v) {
             Ok(out) => return Ok(out),
+            // a value of the right type that breaks a rule ("general.refresh_ms: must be ≥ 250 ms") says
+            // more than the type error of the string fallback
+            Err(e) if e.message.starts_with(&format!("{key}: ")) => rule_err = rule_err.or(Some(e)),
             Err(e) => last_err = Some(e),
         }
     }
-    Err(last_err.unwrap_or_else(|| plain("no value")))
+    Err(rule_err.or(last_err).unwrap_or_else(|| plain("no value")))
 }
 
-fn set_value_in_text(text: &str, key: &str, mut v: Value) -> Result<String, ConfigError> {
-    let mut doc = parse_doc(text)?;
+/// True when the document ends in a comment block that belongs to no table: the whole `config init` template
+/// while nothing is uncommented yet, or its commented-out remainder after the last real table.
+fn has_trailing_comments(doc: &DocumentMut) -> bool {
+    doc.trailing().as_str().is_some_and(|t| !t.trim().is_empty())
+}
+
+fn set_value_in_text(text: &str, key: &str, v: Value) -> Result<String, ConfigError> {
+    let doc = parse_doc(text)?;
+    let parts = split_key(key)?;
+    // A brand-new section in a file that ends in comments: `toml_edit` would print the new table *before*
+    // that trailing block (on a fresh `config init` file: above the header, glued to it). Append it after
+    // the comments instead, separated by a blank line, so the file keeps its order.
+    if parts.len() >= 2 && !text.is_empty() && has_trailing_comments(&doc) && !doc.contains_key(parts[0]) {
+        let section = set_value_in_doc(DocumentMut::new(), key, v)?;
+        let out = format!("{}\n\n{section}", text.trim_end());
+        validate_text(&out)?;
+        return Ok(out);
+    }
+    let out = set_value_in_doc(doc, key, v)?;
+    validate_text(&out)?;
+    Ok(out)
+}
+
+fn set_value_in_doc(mut doc: DocumentMut, key: &str, mut v: Value) -> Result<String, ConfigError> {
     let parts = split_key(key)?;
     let (leaf, sections) = parts.split_last().ok_or_else(|| plain("empty key"))?;
     let target = descend(Target::Table(doc.as_table_mut()), sections)?;
@@ -181,9 +207,7 @@ fn set_value_in_text(text: &str, key: &str, mut v: Value) -> Result<String, Conf
             }
         },
     }
-    let out = doc.to_string();
-    validate_text(&out)?;
-    Ok(out)
+    Ok(doc.to_string())
 }
 
 /// Removes `key` from TOML `text` (comments elsewhere are kept). Returns `Ok(None)` when the key is not set.
@@ -215,7 +239,9 @@ pub fn known_keys() -> Vec<String> {
     crate::layered::leaves(&t).into_iter().map(|(k, _)| k).collect()
 }
 
-/// Validates a single layer's text against the schema (merged over defaults), with file:line on errors.
+/// Validates a single layer's text — syntax, types and the [`crate::semantic`] rules (ranges, names, formats)
+/// — with file:line on errors. Every write goes through this, so `oomtop config set` and the settings screen
+/// can never store a value that `oomtop config validate` would reject.
 pub fn validate_text(text: &str) -> Result<(), ConfigError> {
     crate::layered::parse_layer(Path::new(""), text)
         .map(|_| ())
@@ -306,6 +332,34 @@ pub fn unset_value(path: &Path, key: &str) -> Result<bool, ConfigError> {
     }
 }
 
+/// [`set_value`] plus the checks that need the config directory: a theme or layout that does not exist is
+/// refused before anything is written (`oomtop config set appearance.theme nope`).
+pub fn set_value_checked(
+    paths: &ConfigPaths,
+    path: &Path,
+    key: &str,
+    raw_value: &str,
+) -> Result<(), ConfigError> {
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(ConfigError::io(path, &e)),
+    };
+    let out = set_in_text(&text, key, raw_value).map_err(|e| with_path(path, suggest(key, e)))?;
+    let cfg: Config = toml::from_str(&out).map_err(|e| with_path(path, plain(e.message())))?;
+    if let Some(p) = crate::semantic::fs_problems(&cfg, paths)
+        .into_iter()
+        .find(|p| p.key == key || key.starts_with(&format!("{}.", p.key)))
+    {
+        return Err(ConfigError {
+            path: Some(path.to_path_buf()),
+            line: crate::layered::find_line(&out, &p.key),
+            message: p.message,
+        });
+    }
+    write_atomic(path, &out)
+}
+
 /// Sets `key` in a layer, returning the file written.
 pub fn set_in_layer(
     paths: &ConfigPaths,
@@ -315,7 +369,7 @@ pub fn set_in_layer(
     raw_value: &str,
 ) -> Result<PathBuf, ConfigError> {
     let path = layer.path(paths, hostname);
-    set_value(&path, key, raw_value)?;
+    set_value_checked(paths, &path, key, raw_value)?;
     Ok(path)
 }
 
@@ -436,6 +490,119 @@ mod tests {
         // no temp files anywhere
         assert_eq!(std::fs::read_dir(&repo).unwrap().count(), 1);
         assert_eq!(std::fs::read_dir(&cfg).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn new_section_goes_after_the_template_comments() {
+        // regression: on a fresh `config init` file the new table was printed above the header comment,
+        // glued to it
+        let template = crate::template::init_template();
+        let out = set_in_text(&template, "appearance.theme", "ember").unwrap();
+        assert!(
+            out.starts_with(&template),
+            "the template is untouched and stays first"
+        );
+        assert_eq!(&out[template.len()..], "\n[appearance]\ntheme = \"ember\"\n");
+        // a second new section follows the first; an existing one is edited in place
+        let out2 = set_in_text(&out, "general.mouse", "false").unwrap();
+        assert!(
+            out2.ends_with("\n[appearance]\ntheme = \"ember\"\n\n[general]\nmouse = false\n"),
+            "{}",
+            &out2[template.len()..]
+        );
+        let out3 = set_in_text(&out2, "appearance.density", "compact").unwrap();
+        assert!(
+            out3.ends_with(
+                "[appearance]\ntheme = \"ember\"\ndensity = \"compact\"\n\n[general]\nmouse = false\n"
+            ),
+            "{}",
+            &out3[template.len()..]
+        );
+        assert!(out3.starts_with(&template));
+        // a real table followed by commented-out template text: the new table goes after the comments
+        let text = "[general]\nmouse = false\n\n## Theme and look\n# [appearance]\n# theme = \"terminal\"\n";
+        let out = set_in_text(text, "personalization.weights.affinity", "0.8").unwrap();
+        assert_eq!(
+            out,
+            format!("{text}\n[personalization.weights]\naffinity = 0.8\n")
+        );
+        // comment-only file without a final newline
+        let out = set_in_text("# mine", "format.decimals", "2").unwrap();
+        assert_eq!(out, "# mine\n\n[format]\ndecimals = 2\n");
+    }
+
+    #[test]
+    fn writes_are_validated_semantically() {
+        // regression: `config set` only type-checked ("validated before writing"); all of these were written
+        let d = tempfile::tempdir().unwrap();
+        let paths = ConfigPaths::new(d.path());
+        let p = &paths.config_toml;
+        for (key, value, want) in [
+            ("general.refresh_ms", "0", "general.refresh_ms: must be ≥ 250 ms"),
+            (
+                "headroom.min_margin",
+                "banana",
+                "headroom.min_margin: must be a size",
+            ),
+            (
+                "headroom.margin_pct",
+                "nan",
+                "headroom.margin_pct: must be between 0 and 100",
+            ),
+            (
+                "headroom.margin_pct",
+                "-50",
+                "headroom.margin_pct: must be between 0 and 100",
+            ),
+            (
+                "format.decimals",
+                "200",
+                "format.decimals: must be between 0 and 3",
+            ),
+            (
+                "keys.preset",
+                "bogus",
+                "keys.preset: unknown key preset \"bogus\"",
+            ),
+            (
+                "appearance.header",
+                "[\"meter\",\"headline\"]",
+                "did you mean \"meters\"?",
+            ),
+            (
+                "adapters.timeout_ms",
+                "60000",
+                "adapters.timeout_ms: must be between 10 and 2000 ms",
+            ),
+            ("serve.listen", "localhost", "serve.listen: must be host:port"),
+            ("layout.name", "../x", "is not a layout name"),
+        ] {
+            let e = set_value(p, key, value).unwrap_err();
+            assert!(e.message.contains(want), "{key} = {value}: {e}");
+            assert!(e.line.is_some(), "{key}: {e}");
+        }
+        assert!(!p.exists(), "invalid edits never write");
+        // the settings screen and the CLI both end up in `set_value`; valid values still go through
+        set_value(p, "serve.listen", "localhost:9469").unwrap();
+        set_value(p, "format.decimals", "3").unwrap();
+        set_value(p, "appearance.color", "256").unwrap();
+        // with the config directory known, a theme or layout that does not exist is refused too
+        let e = set_value_checked(&paths, p, "appearance.theme", "nonexistent").unwrap_err();
+        assert_eq!(
+            e.to_string(),
+            format!("{}:9: theme \"nonexistent\" not found", p.display())
+        );
+        let e = set_value_checked(&paths, p, "layout.name", "gone").unwrap_err();
+        assert!(e.message.contains("no layout \"gone\""), "{e}");
+        assert!(!std::fs::read_to_string(p).unwrap().contains("nonexistent"));
+        set_value_checked(&paths, p, "appearance.theme", "ember").unwrap();
+        std::fs::create_dir_all(&paths.themes).unwrap();
+        std::fs::write(paths.theme_file("mine"), "inherits = \"mono\"\n").unwrap();
+        set_in_layer(&paths, "air", &Layer::User, "appearance.theme", "mine").unwrap();
+        assert!(std::fs::read_to_string(p).unwrap().contains("theme = \"mine\""));
+        // an unrelated key is not held hostage by a theme that is already missing
+        std::fs::remove_file(paths.theme_file("mine")).unwrap();
+        set_value_checked(&paths, p, "general.mouse", "false").unwrap();
     }
 
     #[test]

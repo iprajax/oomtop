@@ -2,7 +2,8 @@
 //!
 //! Local model-server & sandbox adapters (SPEC §10, §11). Adapters probe **127.0.0.1 and local unix sockets
 //! only**, only when a matching process exists (no port scanning), with 200 ms timeouts, no proxies and no
-//! redirects. Gentle actions (Ollama unload, `lms unload`) come before signals (SPEC §13) and run only when
+//! redirects. Probing is bounded per sample ([`PROBE_BUDGET_TIMEOUTS`]) and a server whose API failed or
+//! timed out is left alone for a growing interval (4 s … 30 s) before it is asked again. Gentle actions (Ollama unload, `lms unload`) come before signals (SPEC §13) and run only when
 //! a caller executes them after explicit confirmation.
 //!
 //! | module | what |
@@ -42,6 +43,13 @@ use thiserror::Error;
 
 /// Default HTTP timeout for adapter endpoints.
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_millis(200);
+/// Bounds applied to `ProbeOptions::timeout` (config `adapters.timeout_ms`): probes run inside the sampling
+/// loop, so a mistyped value must neither disable them (0) nor stall a refresh for long.
+pub const MIN_TIMEOUT: Duration = Duration::from_millis(10);
+pub const MAX_TIMEOUT: Duration = Duration::from_secs(2);
+/// All model-server HTTP in one probe shares a budget of this many timeouts (400 ms by default); servers
+/// that do not fit are listed process-level for that sample.
+pub const PROBE_BUDGET_TIMEOUTS: u32 = 2;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ProbeOptions {
@@ -51,6 +59,13 @@ pub struct ProbeOptions {
     pub http: bool,
     /// Per-kind port overrides from config `[adapters]` (e.g. "ollama" → 11434). Host is always 127.0.0.1.
     pub ports: BTreeMap<String, u16>,
+}
+
+impl ProbeOptions {
+    /// `timeout` clamped to [`MIN_TIMEOUT`]..=[`MAX_TIMEOUT`].
+    pub fn effective_timeout(&self) -> Duration {
+        self.timeout.clamp(MIN_TIMEOUT, MAX_TIMEOUT)
+    }
 }
 
 impl Default for ProbeOptions {

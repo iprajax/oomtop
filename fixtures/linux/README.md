@@ -49,4 +49,5 @@ other pair without copying it. `maps` is parsed in flight (only model-file paths
 ## Capture
 
 `cargo run -p oomtop-collect --example capture -- fixtures/linux/<name>.json --frames 2` (same redaction as
-macOS). Record thermal/battery state in `meta.notes`.
+macOS, plus: login names in `@users` become `<user>` except system accounts, and home directories in
+`<pid>/@model_files` are scrubbed to `/home/<user>`). Record thermal/battery state in `meta.notes`.

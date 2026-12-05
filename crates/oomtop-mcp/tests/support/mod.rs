@@ -327,7 +327,19 @@ pub struct FakeClient {
 }
 
 impl FakeClient {
-    pub fn start(opts: McpOptions, cfg: IoConfig) -> Self {
+    /// Starts the server. The post-reclaim wait is shortened unless the test set it: the fixture's processes
+    /// never exit, so the default would cost every accepted reclaim its full 2 s.
+    pub fn start(opts: McpOptions, mut cfg: IoConfig) -> Self {
+        let d = IoConfig::default();
+        if cfg.remeasure_interval == d.remeasure_interval && cfg.remeasure_max == d.remeasure_max {
+            cfg.remeasure_interval = Duration::from_millis(10);
+            cfg.remeasure_max = Duration::from_millis(40);
+        }
+        Self::start_exact(opts, cfg)
+    }
+
+    /// Starts the server with exactly this configuration.
+    pub fn start_exact(opts: McpOptions, cfg: IoConfig) -> Self {
         let (srv_in_r, srv_in_w) = std::io::pipe().unwrap();
         let (srv_out_r, srv_out_w) = std::io::pipe().unwrap();
         let server = std::thread::spawn(move || serve_io(opts, BufReader::new(srv_in_r), srv_out_w, &cfg));

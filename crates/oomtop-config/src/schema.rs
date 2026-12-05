@@ -225,14 +225,109 @@ pub struct RulesDoc {
     pub group: Vec<RuleDoc>,
 }
 
+/// The `config.toml` schema: the types from [`crate::model::Config`] plus the [`crate::semantic`] rules that
+/// JSON Schema can express (minimum/maximum, enums, patterns), so an editor flags what `oomtop config
+/// validate` would.
+pub fn config_schema() -> Value {
+    use crate::semantic as sem;
+    let mut v = to_value::<crate::model::Config>();
+    let mut set = |def: &str, prop: &str, extra: Value| {
+        let target = v.pointer_mut(&format!("/$defs/{def}/properties/{prop}"));
+        if let (Some(Value::Object(t)), Value::Object(extra)) = (target, extra) {
+            for (k, val) in extra {
+                t.insert(k, val);
+            }
+        }
+    };
+    let size = "^\\s*[0-9][0-9_]*(\\.[0-9]+)?\\s*([KkMmGgTt]([Ii]?[Bb]?)?|[Bb])?\\s*$";
+    set("General", "refresh_ms", json!({"minimum": sem::MIN_REFRESH_MS}));
+    set(
+        "General",
+        "host_refresh_ms",
+        json!({"minimum": sem::MIN_REFRESH_MS}),
+    );
+    set(
+        "General",
+        "watch_poll_ms",
+        json!({"anyOf": [{"const": 0}, {"minimum": 100}]}),
+    );
+    set("Thresholds", "idle_cpu_pct", json!({"minimum": 0}));
+    set(
+        "HeadroomSection",
+        "min_margin",
+        json!({"pattern": size, "description": "Minimum safety margin, a size such as \"1.5G\"."}),
+    );
+    set(
+        "HeadroomSection",
+        "margin_override",
+        json!({"anyOf": [{"const": ""}, {"pattern": size}]}),
+    );
+    set(
+        "HeadroomSection",
+        "margin_pct",
+        json!({"minimum": 0, "maximum": sem::MAX_MARGIN_PCT}),
+    );
+    set(
+        "HeadroomSection",
+        "pressure_boost_pct",
+        json!({"minimum": 0, "maximum": sem::MAX_PRESSURE_BOOST_PCT}),
+    );
+    set(
+        "Adapters",
+        "timeout_ms",
+        json!({"minimum": sem::MIN_ADAPTER_TIMEOUT_MS, "maximum": sem::MAX_ADAPTER_TIMEOUT_MS}),
+    );
+    set(
+        "Adapters",
+        "ports",
+        json!({"additionalProperties": {"type": "integer", "minimum": 1, "maximum": 65535}}),
+    );
+    set(
+        "Appearance",
+        "theme",
+        json!({
+            "pattern": "^[^./\\\\][^/\\\\]*$",
+            "description": format!(
+                "A built-in theme ({}) or the name of a file in themes/.",
+                crate::theme::BUILTIN_THEMES.join(", ")
+            ),
+        }),
+    );
+    set(
+        "Appearance",
+        "header",
+        json!({"items": {"enum": sem::HEADER_ROWS}, "uniqueItems": true}),
+    );
+    set("Format", "decimals", json!({"maximum": sem::MAX_DECIMALS}));
+    set("Keys", "preset", json!({"enum": crate::keymap::PRESETS}));
+    set(
+        "LayoutSel",
+        "name",
+        json!({"anyOf": [{"const": ""}, {"pattern": "^[^./\\\\][^/\\\\]*$"}]}),
+    );
+    set(
+        "Personalization",
+        "half_life_days",
+        json!({"exclusiveMinimum": 0}),
+    );
+    set("Personalization", "retention_days", json!({"minimum": 1}));
+    set("Personalization", "log_max_mb", json!({"minimum": 1}));
+    set(
+        "Serve",
+        "listen",
+        json!({"pattern": "^(\\[[0-9A-Fa-f:.]+\\]|[A-Za-z0-9][A-Za-z0-9.-]*):[0-9]{1,5}$"}),
+    );
+    with_meta(
+        v,
+        SchemaKind::Config,
+        "oomtop configuration (config.toml, config.d/*.toml)",
+    )
+}
+
 /// The schema of one file kind.
 pub fn schema_for(kind: SchemaKind) -> Value {
     match kind {
-        SchemaKind::Config => with_meta(
-            to_value::<crate::model::Config>(),
-            kind,
-            "oomtop configuration (config.toml, config.d/*.toml)",
-        ),
+        SchemaKind::Config => config_schema(),
         SchemaKind::Theme => theme_schema(),
         SchemaKind::Keymap => keymap_schema(),
         SchemaKind::Layout => with_meta(
@@ -327,6 +422,34 @@ match.cmdline = ["GradleDaemon"]
         let _: RulesDoc = toml::from_str(text).unwrap();
         let core: oomtop_core::attribution::RuleSet = toml::from_str(text).unwrap();
         assert_eq!(core.rules.len(), 2);
+        // A stray top-level key (`[[groups]]`, `[[rule]]`, `version = 1`) is an error for core, so it is one
+        // for the mirror and for the published schema too — never a rules file that silently does nothing.
+        for stray in [
+            "[[groups]]\nkind = \"app\"\nlabel = \"X\"\n",
+            "[[rule]]\nkind = \"app\"\nlabel = \"X\"\n",
+            "version = 1\n[[group]]\nkind = \"app\"\nlabel = \"X\"\n",
+        ] {
+            assert!(
+                toml::from_str::<oomtop_core::attribution::RuleSet>(stray).is_err(),
+                "core: {stray}"
+            );
+            assert!(toml::from_str::<RulesDoc>(stray).is_err(), "mirror: {stray}");
+        }
+        let schema = schema_for(SchemaKind::Rules);
+        assert_eq!(schema["additionalProperties"], json!(false), "top level");
+        assert_eq!(
+            schema["properties"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .collect::<Vec<_>>(),
+            vec!["group"]
+        );
+        assert_eq!(schema["$defs"]["RuleDoc"]["additionalProperties"], json!(false));
+        assert_eq!(
+            schema["$defs"]["MatchSpecDoc"]["additionalProperties"],
+            json!(false)
+        );
         let core_rule = toml::Value::try_from(oomtop_core::attribution::Rule {
             exclude: Some(Default::default()),
             session_key: Some(String::new()),
@@ -348,6 +471,45 @@ match.cmdline = ["GradleDaemon"]
         };
         assert_eq!(keys(&core_rule), keys(&mirror_rule));
         assert_eq!(keys(&core_rule["match"]), keys(&mirror_rule["match"]));
+    }
+
+    #[test]
+    fn config_schema_carries_the_semantic_rules() {
+        // regression: the schema said `minimum: 0` where `config validate` wants ≥ 250, and so on
+        let v = config_schema();
+        let at = |p: &str| {
+            v.pointer(p)
+                .cloned()
+                .unwrap_or_else(|| panic!("{p} missing from the schema"))
+        };
+        assert_eq!(at("/$defs/General/properties/refresh_ms/minimum"), json!(250));
+        assert_eq!(
+            at("/$defs/General/properties/host_refresh_ms/minimum"),
+            json!(250)
+        );
+        assert_eq!(at("/$defs/Format/properties/decimals/maximum"), json!(3));
+        assert_eq!(at("/$defs/Adapters/properties/timeout_ms/minimum"), json!(10));
+        assert_eq!(at("/$defs/Adapters/properties/timeout_ms/maximum"), json!(2000));
+        assert_eq!(
+            at("/$defs/HeadroomSection/properties/margin_pct/maximum"),
+            json!(100.0)
+        );
+        assert_eq!(
+            at("/$defs/Keys/properties/preset/enum"),
+            json!(["default", "vim", "emacs", "htop"])
+        );
+        assert_eq!(
+            at("/$defs/Appearance/properties/header/items/enum"),
+            json!(crate::semantic::HEADER_ROWS)
+        );
+        assert!(at("/$defs/Serve/properties/listen/pattern").is_string());
+        assert!(at("/$defs/HeadroomSection/properties/min_margin/pattern").is_string());
+        // every default still satisfies what was added
+        assert_eq!(at("/$defs/General/properties/refresh_ms/default"), json!(2000));
+        assert_eq!(
+            schema_text(SchemaKind::Config),
+            crate::template::json_schema() + "\n"
+        );
     }
 
     #[test]

@@ -11,7 +11,8 @@
 //! Otherwise nothing is executed and the `oomtop reclaim --groups …` command is returned for the user. The
 //! calling agent's own session (the MCP process's parent chain) and oomtop itself are never targets.
 //!
-//! The server samples **on each call** (the CLI's provider takes two samples 250 ms apart) and blocks on
+//! The server samples **on each call** (the CLI's provider takes two samples 150 ms apart, or one
+//! when the previous call's sample is recent enough to be the CPU baseline) and blocks on
 //! stdin between calls, so an idle MCP server costs no CPU (SPEC §6.2, §14).
 
 pub mod elicit;
@@ -26,9 +27,9 @@ use oomtop_core::actions::{Actuator, ProtectContext};
 use oomtop_core::provider::SnapshotProvider;
 use thiserror::Error;
 
-pub use export::export_snapshot;
+pub use export::{export_snapshot, exported_group_id, resolve_group_id};
 pub use peer::{ClientPeer, NoPeer, PeerError};
-pub use server::Server;
+pub use server::{Server, REMEASURE_INTERVAL, REMEASURE_MAX};
 pub use tools::tool_definitions;
 pub use transport::{serve_io, serve_stdio, IoConfig, ELICITATION_TIMEOUT, MAX_LINE_BYTES};
 

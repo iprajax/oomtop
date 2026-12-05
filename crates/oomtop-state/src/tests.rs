@@ -686,3 +686,193 @@ fn prune_converges_quickly_far_over_cap() {
     );
     assert!(start.elapsed() < Duration::from_secs(2), "{:?}", start.elapsed());
 }
+
+// ----- regression tests for the 2026-12 audit ---------------------------------------------------------------
+
+/// Config `personalization.retention_days` / `log_max_mb` reach the prune and `profile show` (they used to
+/// be ignored: the hourly prune and the summary used the built-in 30 days / 5 MB).
+#[test]
+fn configured_limits_drive_prune_and_summary() {
+    let mut db = StateDb::open_in_memory().unwrap();
+    db.set_batch_interval(Duration::ZERO);
+    let now = 100 * DAY;
+    db.record_event("old", EventKind::Select, now - 3 * DAY, None)
+        .unwrap();
+    db.record_event("new", EventKind::Select, now - DAY / 2, None)
+        .unwrap();
+    db.prune(now).unwrap();
+    assert_eq!(db.event_counts().unwrap()["select"], 2, "default: 30 days");
+    db.set_limits(1, 2);
+    assert_eq!(db.retention_ms(), DAY);
+    assert_eq!(db.log_cap_bytes(), 2 * 1024 * 1024);
+    db.prune(now).unwrap();
+    assert_eq!(
+        db.event_counts().unwrap()["select"],
+        1,
+        "1-day retention drops the 3-day-old event"
+    );
+    let sum = db.summary(now, HL).unwrap();
+    assert_eq!((sum.retention_days, sum.log_cap_bytes), (1, 2 * 1024 * 1024));
+    assert!(sum.render_text(now).contains("Ranking quality (1 d)"));
+    db.set_limits(0, 0);
+    assert_eq!(
+        (db.retention_ms(), db.log_cap_bytes()),
+        (DAY, 1024 * 1024),
+        "never zero"
+    );
+}
+
+/// Opening a current database writes nothing, so it neither waits for nor races another oomtop's write.
+#[test]
+fn opening_a_current_database_needs_no_write_lock() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("state.db");
+    drop(StateDb::open(&path).unwrap());
+    let other = rusqlite::Connection::open(&path).unwrap();
+    other
+        .execute_batch("BEGIN IMMEDIATE; INSERT INTO query(text, count, last_ms) VALUES ('x', 1, 1);")
+        .unwrap();
+    let t = Instant::now();
+    let db = StateDb::open(&path).expect("open while another process holds the write lock");
+    assert!(t.elapsed() < Duration::from_millis(1500), "{:?}", t.elapsed());
+    assert_eq!(db.schema_version().unwrap(), SCHEMA_VERSION);
+    other.execute_batch("COMMIT;").unwrap();
+    // A database that lost a table is repaired on open (the write path still runs when needed).
+    drop(db);
+    other.execute_batch("DROP TABLE impression;").unwrap();
+    let mut db = StateDb::open(&path).unwrap();
+    db.set_batch_interval(Duration::ZERO);
+    db.log_impression(&Impression::default()).unwrap();
+}
+
+/// While writes keep failing the queue stays bounded and the batch is not retried on every call.
+#[test]
+fn pending_queue_is_bounded_while_writes_fail() {
+    let d = tempfile::tempdir().unwrap();
+    let path = d.path().join("state.db");
+    let mut db = StateDb::open(&path).unwrap();
+    rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute_batch("DROP TABLE event; DROP TABLE lineage;")
+        .unwrap();
+    let mut errors = 0;
+    for i in 0..(MAX_PENDING_ROWS as u64 + 2_000) {
+        if db
+            .record_event(&format!("fp{i}"), EventKind::Select, i, None)
+            .is_err()
+        {
+            errors += 1;
+        }
+    }
+    assert!(errors >= 1, "the failure is reported");
+    assert!(errors < 50, "not retried on every call ({errors} attempts)");
+    assert!(db.pending_len() <= MAX_PENDING_ROWS, "{}", db.pending_len());
+    // the newest rows are the ones kept
+    assert_eq!(
+        db.pending.events.last().unwrap().2,
+        MAX_PENDING_ROWS as u64 + 1_999
+    );
+    let many: Vec<LineageEntry> = (0..(MAX_PENDING_LINEAGE as u32 + 500))
+        .map(|i| {
+            let mut e = entry(i + 1, u64::from(i), false);
+            e.session_id = None;
+            e
+        })
+        .collect();
+    let _ = db.record_lineage(&many);
+    assert!(
+        db.pending.lineage.len() <= MAX_PENDING_LINEAGE,
+        "{}",
+        db.pending.lineage.len()
+    );
+    assert!(
+        db.pending.lineage.values().all(|e| e.last_seen_ms >= 500),
+        "oldest dropped first"
+    );
+    assert!(db.flush().is_err(), "an explicit flush still tries");
+}
+
+/// The journal is counted and filtered in SQL and capped by rows.
+#[test]
+fn lineage_is_counted_in_sql_and_capped() {
+    let mut db = StateDb::open_in_memory().unwrap();
+    let rows: Vec<LineageEntry> = (1..=50u32).map(|i| entry(i, u64::from(i) * 10, false)).collect();
+    db.record_lineage(&rows).unwrap();
+    db.flush().unwrap();
+    // queued: one new process and one update of a stored row
+    let mut upd = entry(3, 9_000, true);
+    upd.first_seen_ms = 8_000;
+    db.record_lineage(&[entry(99, 9_100, false), upd]).unwrap();
+    assert_eq!(db.lineage_count().unwrap(), 51);
+    assert_eq!(db.summary(10_000, HL).unwrap().lineage_rows, 51);
+    let since = db.lineage_since(450).unwrap();
+    let pids: Vec<u32> = since.keys().map(|id| id.pid).collect();
+    assert_eq!(pids, vec![3, 45, 46, 47, 48, 49, 50, 99]);
+    let merged = &since[&ProcId::new(3, 1000)];
+    assert_eq!(
+        merged.first_seen_ms, 10,
+        "queued update merges with its (older) stored row"
+    );
+    assert!(merged.spawned_by_agent);
+    assert_eq!(since, {
+        let mut all = db.lineage_all().unwrap();
+        all.retain(|_, e| e.last_seen_ms >= 450);
+        all
+    });
+    db.flush().unwrap();
+    assert_eq!(db.prune_lineage_rows(10).unwrap(), 41);
+    let left: Vec<u32> = db.lineage_all().unwrap().keys().map(|id| id.pid).collect();
+    assert_eq!(
+        left,
+        vec![3, 43, 44, 45, 46, 47, 48, 49, 50, 99],
+        "least recently seen go first"
+    );
+    assert_eq!(db.prune_lineage_rows(10).unwrap(), 0);
+    // a long log retention does not extend the journal's
+    db.set_batch_interval(Duration::ZERO);
+    let rep = db
+        .prune_with(
+            LINEAGE_RETENTION_MS + 9_050,
+            10 * LINEAGE_RETENTION_MS,
+            LOG_CAP_BYTES,
+        )
+        .unwrap();
+    assert_eq!(rep.lineage, 9);
+    assert_eq!(db.lineage_count().unwrap(), 1);
+}
+
+/// With learning off, an explicit pin / mute / rename stores the entity's display name, not its fingerprint.
+#[test]
+fn explicit_actions_keep_the_display_name_with_learning_off() {
+    let mut db = StateDb::open_in_memory().unwrap();
+    db.set_learning(false);
+    db.upsert_entity("fp-studio", "sd-server · qwen-image", 10)
+        .unwrap();
+    db.upsert_entity("fp-other", "Chrome", 10).unwrap();
+    assert!(
+        db.entities().unwrap().is_empty(),
+        "sightings are not stored with learning off"
+    );
+    db.set_pinned("fp-studio", true, 20).unwrap();
+    db.rename("fp-unknown", Some("mine"), 20).unwrap();
+    let ents = db.entities().unwrap();
+    assert_eq!(ents.len(), 2, "only what the user acted on");
+    let studio = db.entity("fp-studio").unwrap().unwrap();
+    assert_eq!(studio.display_name, "sd-server · qwen-image");
+    assert!(studio.pinned);
+    let sum = db.summary(30, HL).unwrap();
+    assert_eq!(sum.pinned[0].name, "sd-server · qwen-image");
+    // a row created before the name was known takes it on the next explicit action
+    assert_eq!(
+        db.entity("fp-unknown").unwrap().unwrap().display_name,
+        "fp-unknown"
+    );
+    db.upsert_entity("fp-unknown", "llama-server", 40).unwrap();
+    db.set_muted("fp-unknown", Some(1_000), 40).unwrap();
+    let e = db.entity("fp-unknown").unwrap().unwrap();
+    assert_eq!(
+        (e.display_name.as_str(), e.alias.as_deref()),
+        ("llama-server", Some("mine"))
+    );
+    assert!(db.event_counts().unwrap().is_empty(), "still no learning events");
+}

@@ -19,7 +19,7 @@ expression: view(&s)
   footprint_mib: 3100
   members:
     - 781 rule/high
-  owner: "agent:129fecce54c8"
+  owner: "agent:builtin:claude-code:412"
   flags:
     - idle
 - id: "daemon:builtin:kotlin-daemon:782"
@@ -30,7 +30,7 @@ expression: view(&s)
   footprint_mib: 2900
   members:
     - 782 rule/high
-  owner: "agent:129fecce54c8"
+  owner: "agent:builtin:claude-code:412"
   flags:
     - idle
 - id: "app:claude"
@@ -57,7 +57,7 @@ expression: view(&s)
     - 700 heuristic/low
     - 701 responsible/high
     - 702 responsible/high
-- id: "agent:ae63aa1177d6"
+- id: "agent:builtin:claude-code:422"
   kind: agent
   label: Claude Code
   root: 422
@@ -69,7 +69,7 @@ expression: view(&s)
     - 5001 marker/high
     - 5002 marker/high
   owner: "app:iterm"
-- id: "agent:d1ead45b82dc"
+- id: "agent:builtin:claude-code:432"
   kind: agent
   label: Claude Code
   root: 432
@@ -101,7 +101,7 @@ expression: view(&s)
     - 150 rule/high
   flags:
     - protected
-- id: "agent:129fecce54c8"
+- id: "agent:builtin:claude-code:412"
   kind: agent
   label: Claude Code
   root: 412
@@ -114,7 +114,7 @@ expression: view(&s)
   owner: "app:iterm"
   flags:
     - protected
-- id: "agent:d69c0032cfd6"
+- id: "agent:builtin:claude-code:442"
   kind: agent
   label: Claude Code
   root: 442

@@ -32,10 +32,10 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  ▸ sd-server · qwen-image-studio (2)                 model                      9.9G  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    85%                 because: holds 41% of RAM
 jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmlllllllllllllllllllllllllllllllllllllllllllllllllllllll
-   Google Chrome (14)                                app                        2.9G  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     6%                 because: holds 12% of RAM
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · 3f2a (2)                            agent                      350M  ⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼⣶     4%
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   Google Chrome (14)                                app                        2.9G  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     6%                 because: holds 12% of RAM
+bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    clang                                             other                      120M  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    30%
 bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude desktop VM                                 sandbox                   ≥1.5G  ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶     2%  sandbox        because: sandbox · started by Claude

@@ -10,7 +10,7 @@ and ordering.
 ~/.config/oomtop/                 ($XDG_CONFIG_HOME/oomtop on both Linux and macOS)
   config.toml                     main settings — `oomtop config init` writes it fully commented
   config.d/*.toml                 drop-ins, applied alphabetically after config.toml
-  config.d/host-<hostname>.toml   per-machine overrides (applied last among files)
+  config.d/host-<hostname>.toml   per-machine overrides (applied last among files); <hostname> = `hostname -s`
   themes/<name>.toml              your themes (a file named like a built-in overrides it)
   keymap.toml                     key remapping on top of a preset
   layouts/<name>.toml             panel/column layouts
@@ -23,8 +23,17 @@ and ordering.
 `--config PATH` (or `OOMTOP_CONFIG=PATH`) replaces `config.toml`; drop-ins, themes, keymap and rules are then read
 from that file's directory.
 
-All files are live-reloaded on save (debounced 200 ms). An invalid file is skipped with a `file:line` message and
-the last good values stay in effect.
+Config, themes, keymap and layouts are live-reloaded on save (debounced 200 ms). Detection rules (`rules.d`)
+are read when oomtop starts: a rule change takes effect at the next start. An invalid file is skipped as a whole
+with a `file:line` message and the last good values stay in effect; that covers a wrong type, an unknown value
+and an out-of-range number alike (`format.decimals = 9` rejects the file, not just the key).
+
+A file named by `--config` / `OOMTOP_CONFIG` that does not exist is a usage error (exit 2), except for
+`config init`, `config edit` and `config set`, which create it.
+
+`host-*.toml` is reserved for per-machine files, in your `config.d` and in `/etc/oomtop/config.d`: only the
+one named after this machine is applied. `oomtop config validate` and `oomtop config print --origin` print a
+`note:` line for each one that was skipped.
 
 ## Precedence (later wins)
 
@@ -43,7 +52,8 @@ appearance.color = "auto"    # default
 ```
 
 Environment variables mirror keys with `__` for nesting: `OOMTOP_APPEARANCE__THEME=ember`,
-`OOMTOP_GENERAL__REFRESH_MS=1000`. Also `OOMTOP_CONFIG=/path/config.toml` and `OOMTOP_NO_LEARN=1`.
+`OOMTOP_GENERAL__REFRESH_MS=1000`. Also `OOMTOP_CONFIG=/path/config.toml` and `OOMTOP_NO_LEARN=1`. An empty
+`OOMTOP_*` variable is ignored. `OOMTOP_NO_LEARN=1` wins over `OOMTOP_PERSONALIZATION__LEARN`.
 Flags: `--theme NAME`, `--color auto|truecolor|256|16|none`, `--ascii`, `--no-learn`, and `--set KEY=VALUE` for
 anything (repeatable).
 
@@ -59,6 +69,11 @@ anything (repeatable).
 | `oomtop config unset KEY [--layer …]` | remove a key from a layer (lower layers / defaults apply again) |
 | `oomtop config schema [config\|theme\|keymap\|layout\|rules] [--write DIR]` | print a JSON Schema, or write them all |
 
+`config set` checks the value before writing: its type, its range, and that a named theme or layout exists.
+Limits: `general.refresh_ms` and `host_refresh_ms` ≥ 250; `general.watch_poll_ms` under 100 is raised to 100;
+`headroom.margin_pct` 0–100; `headroom.pressure_boost_pct` 0–1000; `adapters.timeout_ms` 10–2000;
+`format.decimals` 0–3. `serve.listen` takes `host:port`, with an IP address or a host name.
+
 Values are TOML literals; bare words are strings: `oomtop config set appearance.theme ember`,
 `oomtop config set headroom.min_margin 2G`, `oomtop config set protected.names '["postgres", "Xcode"]'`.
 
@@ -66,8 +81,12 @@ Values are TOML literals; bare words are strings: `oomtop config set appearance.
 
 **Bigger safety margin on a fanless laptop** (headroom answers are advisory; the margin keeps them honest):
 
+The file name must be `host-` plus this machine's short hostname (what `hostname -s` prints, for example
+`host-air.toml` when it prints `air`); a file with any other name is an ordinary drop-in that applies on every
+machine. `oomtop config edit --host` opens the right file.
+
 ```toml
-# ~/.config/oomtop/config.d/host-air.toml
+# ~/.config/oomtop/config.d/host-<hostname>.toml
 [headroom]
 min_margin = "3G"
 margin_pct = 12.0
@@ -99,35 +118,58 @@ priority = 10
 protected = false
 ```
 
-User rules get a priority boost over the built-in ones. `oomtop config validate` checks them;
-`oomtop doctor` lists any rule that failed to load.
+User rules get a priority boost over the built-in ones. `[[group]]` is the only top-level table: any other
+top-level key (a misspelt `[[groups]]`, say) is an error, reported by `oomtop config validate` and
+`oomtop doctor`. `match.exe` globs are tried against the executable path, its basename and `argv[0]`. Rules are
+read at start, so restart oomtop after editing them.
 
 ## Every setting
 
-Generated from the same source as `oomtop config init --print` (defaults shown; run that command for the full,
-commented file).
+Generated from `oomtop config init --print` (defaults shown; run that command for the full, commented file).
+
+Sections:
+
+| Section | What it holds |
+|---|---|
+| `general` | Sampling cadence and general behavior |
+| `thresholds` | When a process counts as idle or orphaned (SPEC §7) |
+| `headroom` | Safety margin for headroom and can_fit answers (SPEC §8.1) |
+| `protected` | Processes that are never offered for stop/suspend (SPEC §13) |
+| `models` | Model files on disk (SPEC §10) |
+| `adapters` | Local model-server / sandbox APIs, 127.0.0.1 only, never a port scan (SPEC §10) |
+| `adapters.ports` | Port overrides per server kind |
+| `privacy` | What is read from process environments and what is exported (SPEC §13) |
+| `appearance` | Theme and look (UX §12.5); the default theme inherits your terminal's colors |
+| `format` | Number and time formatting (UX §12.5) |
+| `keys` | Key preset; remap individual keys in keymap.toml (UX §12.7) |
+| `layout` | Panel/column layout from layouts/<name>.toml (UX §12.6) |
+| `personalization` | Local learning (UX §5); nothing leaves this machine |
+| `personalization.weights` | Ranking weights (UX §5.4); fixed defaults keep rankings explainable |
+| `serve` | `oomtop serve` HTTP endpoint (SPEC §12.2) |
+| `mcp` | `oomtop mcp` server for agents (SPEC §12.3) |
+| `aliases` | Query aliases usable in `/`, `:` and saved views (UX §12.7) |
 
 | Setting | Default | What it does |
 |---|---|---|
-| `general.refresh_ms` | `2000` | per-process refresh in ms (TUI, serve) |
-| `general.host_refresh_ms` | `1000` | host stats refresh in ms |
+| `general.refresh_ms` | `2000` | per-process refresh in ms (TUI, serve); minimum 250 |
+| `general.host_refresh_ms` | `1000` | host stats refresh in ms; minimum 250 |
 | `general.expensive_refresh_ms` | `10000` | expensive reads (smaps rotation, adapters) in ms |
 | `general.mouse` | `true` | enable mouse support in the TUI |
 | `general.live_reload` | `true` | reload config, themes, keymap and layouts on save (debounced 200 ms) |
-| `general.watch_poll_ms` | `0` | 0 = native file events; > 0 = poll every N ms (network filesystems) |
-| `general.other_users` | `true` | show other users' processes (`false` = only yours, like htop's user filter; host totals stay whole-machine) |
+| `general.watch_poll_ms` | `0` | 0 = native file events; > 0 = poll every N ms (network filesystems; values under 100 are raised to 100) |
+| `general.other_users` | `true` | show other users' processes (false = only yours; host totals stay whole-machine) |
 | `thresholds.idle_cpu_pct` | `0.5` | per-core CPU % below which a process counts as inactive |
 | `thresholds.idle_after_s` | `1800` | seconds without CPU/disk activity before a process is idle |
 | `thresholds.orphan_age_s` | `600` | minimum age in seconds before a leftover counts as an orphan |
 | `headroom.min_margin` | `"1.5G"` | minimum safety margin (e.g. "1.5G") |
-| `headroom.margin_pct` | `8.0` | safety margin as % of RAM (the larger of this and min_margin wins) |
-| `headroom.pressure_boost_pct` | `50.0` | extra margin % when under pressure or swap is growing |
+| `headroom.margin_pct` | `8.0` | safety margin as % of RAM, 0–100 (the larger of this and min_margin wins) |
+| `headroom.pressure_boost_pct` | `50.0` | extra margin % when under pressure or swap is growing, 0–1000 |
 | `headroom.margin_override` | `""` | fixed safety margin (e.g. "2G"); empty = computed |
 | `protected.names` | `[]` | extra process names never offered for stop/suspend |
 | `models.folders` | `["~/.cache/huggingface", "~/.ollama/models", "~/.lmstudio/models"]` | folders indexed for model files |
 | `adapters.enabled` | `true` | probe local model-server APIs (127.0.0.1 only) |
-| `adapters.timeout_ms` | `200` | adapter HTTP timeout in ms |
-| `adapters.ports` | `{}` | Port overrides per server kind |
+| `adapters.timeout_ms` | `200` | adapter HTTP timeout in ms, 10–2000 |
+| `adapters.ports` | `{}` | port overrides per server kind, e.g. `{ ollama = 11434 }` |
 | `privacy.marker_allowlist` | `["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT"…` | environment keys read as session markers (values hashed, never stored) |
 | `privacy.redact_exports` | `true` | redact command lines in json/ndjson output (serve and MCP always redact) |
 | `appearance.theme` | `"terminal"` | terminal (default) \| mono \| ember \| mint \| sand \| coral \| high-contrast \| colorblind \| none \| <user theme> |
@@ -139,35 +181,32 @@ commented file).
 | `appearance.density` | `"comfortable"` | comfortable \| compact |
 | `appearance.motion` | `"marks"` | marks (one-refresh change markers) \| none |
 | `appearance.sparklines` | `"braille"` | braille \| blocks \| none |
-| `appearance.header` | `["headline", "memory", "swap", "accelerators", "thermal"]` | header rows in display order |
+| `appearance.header` | `["meters", "headline", "memory", "swap", "accelerators", "thermal"]` | header rows in display order: meters (htop-style per-core CPU, Mem, Swp, tasks/load/uptime) · headline · memory · swap · accelerators · thermal |
 | `format.memory_units` | `"iec"` | iec (GiB) \| si (GB) |
-| `format.decimals` | `1` | decimals for memory values |
+| `format.decimals` | `1` | decimals for memory values, 0–3 |
 | `format.cpu` | `"per-core"` | per-core (100% = 1 core) \| total (100% = machine) |
 | `format.time` | `"relative"` | relative ("idle 5h") \| clock |
 | `keys.preset` | `"default"` | default \| vim \| emacs \| htop |
 | `layout.name` | `""` | layout from layouts/<name>.toml; empty = built-in adaptive layout |
 | `personalization.learn` | `true` | learn from what you open, pin and search (local only) |
 | `personalization.half_life_days` | `7.0` | frecency half-life in days |
-| `personalization.retention_days` | `30` | days the local impression/selection log is kept |
-| `personalization.log_max_mb` | `5` | size cap of the local impression/selection log in MB |
+| `personalization.retention_days` | `30` | days the local impression/selection log is kept (the lineage journal has its own bound: 30 days, 100 000 rows) |
+| `personalization.log_max_mb` | `5` | size cap of the local impression/selection log in MB (the lineage journal has its own bound: 30 days, 100 000 rows) |
 | `personalization.weights.salience` | `1.0` | ranking weight: share of memory/GPU/CPU |
 | `personalization.weights.affinity` | `0.6` | ranking weight: your frecency for the entity |
 | `personalization.weights.actionability` | `0.5` | ranking weight: reclaimable bytes / fixable cause |
 | `personalization.weights.query` | `3.0` | ranking weight: active query match |
 | `personalization.weights.noise` | `1.0` | ranking weight: muted / system noise penalty |
-| `serve.listen` | `"127.0.0.1:9469"` | HTTP listen address for `oomtop serve` (127.0.0.1 unless changed) |
+| `serve.listen` | `"127.0.0.1:9469"` | HTTP listen address for `oomtop serve`, host:port (127.0.0.1 unless changed) |
 | `mcp.allow_actions` | `false` | register the elicitation-gated MCP reclaim tool |
-| `aliases` | `{}` | query aliases, e.g. llm = "kind:model,agent" |
-| `views` | `[]` | saved views: [[views]] name/query/layout |
-| `general` | — | Sampling cadence and general behavior |
-| `models` | — | Model files on disk (SPEC §10) |
-| `format` | — | Number and time formatting (UX §12.5) |
-| `serve` | — | `oomtop serve` HTTP endpoint (SPEC §12.2) |
-| `mcp` | — | `oomtop mcp` server for agents (SPEC §12.3) |
+| `aliases` | `{}` | query aliases, e.g. `llm = "kind:model,agent"` |
+| `views` | `[]` | saved views: `[[views]]` name/query/layout |
 
 ## Privacy
 
-Command lines are redacted in every export (`json`, `ndjson`, `serve`, MCP): `--token=…`, `KEY=…` pairs and URLs
-with credentials become `<redacted>`. Environments are read only for the allowlisted marker keys above, are hashed,
+Command lines are redacted in every export (`json`, `ndjson`, `serve`, MCP): `--token=…`, `KEY=…` pairs
+(also bare `password=…` and comma lists such as `-o username=u,password=…`), `sshpass -p …` and URLs with
+credentials become `<redacted>`. A group id that embeds a redacted label, a UUID or a long hex string is exported
+as `…redacted-<8 hex>…`. The login name of a process's owner (`user`) is exported as is. Environments are read only for the allowlisted marker keys above, are hashed,
 and are never stored or exported. Nothing leaves the machine: no telemetry, and adapters only talk to
 127.0.0.1.

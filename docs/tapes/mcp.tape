@@ -12,6 +12,6 @@ Enter
 Type `ask can_fit '{"bytes":13000000000}'`
 Enter
 Sleep 4s
-Type `ask suggest_reclaim '{}' | jq -c '.candidates[] | {label, gain_bytes}' 2>/dev/null || ask suggest_reclaim '{}'`
+Type `ask suggest_reclaim '{}' | jq -c '.candidates[] | {label, gain}' 2>/dev/null || ask suggest_reclaim '{}'`
 Enter
 Sleep 4s

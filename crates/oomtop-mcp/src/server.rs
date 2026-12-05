@@ -1,7 +1,7 @@
 //! The MCP session state machine and tool handlers (transport-independent).
 
 use crate::elicit::{self, Answer};
-use crate::export::export_snapshot;
+use crate::export::{export_snapshot, exported_group_id, resolve_group_id};
 use crate::jsonrpc::{self, classify, Incoming, INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND};
 use crate::peer::{ClientPeer, NoPeer, PeerError};
 use crate::tools::{self, tool_definitions};
@@ -19,11 +19,18 @@ use oomtop_core::why::explain;
 use oomtop_core::{Group, GroupKind, Measured, Snapshot};
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
 
 /// Maximum ancestry depth walked when looking for the calling agent's session.
 const MAX_ANCESTRY: usize = 64;
-/// Re-samples after a reclaim while waiting for roots to exit (each live sample takes ≥ 250 ms).
-const REMEASURE_SAMPLES: usize = 4;
+/// After a reclaim, the server waits this long between re-samples while signalled roots are still there…
+pub const REMEASURE_INTERVAL: Duration = Duration::from_millis(250);
+/// …and for at most this long in total. (A live sample itself takes only ~10 ms once a baseline exists, so
+/// without the wait every re-sample ran before a JVM had even begun to shut down.)
+pub const REMEASURE_MAX: Duration = Duration::from_secs(2);
+/// A root still present after the wait counts as "exiting" when its footprint fell below this share of what
+/// it was before the signal (it is tearing down), and as "still running" otherwise.
+const EXITING_FOOTPRINT_RATIO: f64 = 0.9;
 
 #[derive(Debug, Default, Clone)]
 struct Session {
@@ -64,6 +71,8 @@ type ToolResult = Result<Value, ToolFailure>;
 pub struct Server {
     opts: McpOptions,
     session: Session,
+    /// (interval, total) of the wait for signalled roots to exit before the gain is re-measured.
+    remeasure: (Duration, Duration),
 }
 
 fn tool_result(structured: Value) -> Value {
@@ -180,7 +189,14 @@ impl Server {
         Server {
             opts,
             session: Session::default(),
+            remeasure: (REMEASURE_INTERVAL, REMEASURE_MAX),
         }
+    }
+
+    /// Changes how long `reclaim` waits for signalled roots to exit before re-measuring: one re-sample every
+    /// `interval`, for at most `max` in total (defaults [`REMEASURE_INTERVAL`], [`REMEASURE_MAX`]).
+    pub fn set_remeasure(&mut self, interval: Duration, max: Duration) {
+        self.remeasure = (interval, max);
     }
 
     /// Protocol version agreed in `initialize`, if any.
@@ -382,7 +398,8 @@ impl Server {
     // sampling & caller identification
     // -----------------------------------------------------------------------------------------------------
 
-    /// One fresh sample (the CLI's on-demand provider takes two samples 250 ms apart).
+    /// One fresh sample (the CLI's on-demand provider takes two samples 150 ms apart, or one when the previous
+    /// call's sample is recent enough to be the CPU baseline).
     fn sample(&mut self) -> Snapshot {
         self.opts.provider.snapshot()
     }
@@ -419,6 +436,15 @@ impl Server {
             out.insert(c.clone());
         }
         out
+    }
+
+    /// [`Server::caller_groups`] of a raw sample, as the ids read in the exported snapshot (an explicit
+    /// `caller_group` is a raw id and would not match a redacted one).
+    fn exported_caller_groups(&self, raw: &Snapshot) -> BTreeSet<String> {
+        self.caller_groups(raw)
+            .iter()
+            .map(|id| exported_group_id(raw, id))
+            .collect()
     }
 
     fn candidates(&self, s: &Snapshot, caller: &BTreeSet<String>) -> Vec<ReclaimCandidate> {
@@ -517,8 +543,9 @@ impl Server {
             gpu_bytes: gpu_resident.then_some(bytes),
             label,
         };
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let h = self.headroom(&s);
         let cands = self.candidates(&s, &caller);
         let mut a = can_fit(&need, &h, &cands);
@@ -553,8 +580,9 @@ impl Server {
                 _ => return Err(format!("n must be an integer 1..=100 (got {v})").into()),
             },
         };
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let mut g: Vec<&Group> = s.groups.iter().collect();
         match by {
             "gpu" => g.sort_by_key(|x| std::cmp::Reverse(bytes_opt(&x.totals.gpu).unwrap_or(0))),
@@ -611,8 +639,9 @@ impl Server {
                 _ => return Err(format!("limit must be an integer 1..=500 (got {v})").into()),
             },
         };
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let all: Vec<&Group> = s
             .groups
             .iter()
@@ -648,8 +677,9 @@ impl Server {
     }
 
     fn list_model_servers(&mut self) -> ToolResult {
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let servers: Vec<Value> = s
             .model_servers
             .iter()
@@ -699,8 +729,9 @@ impl Server {
     }
 
     fn list_sandboxes(&mut self) -> ToolResult {
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let boxes: Vec<Value> = s
             .sandboxes
             .iter()
@@ -780,12 +811,21 @@ impl Server {
     }
 
     fn suggest_reclaim(&mut self) -> ToolResult {
-        let s = export_snapshot(&self.sample());
-        let caller = self.caller_groups(&s);
+        let raw = self.sample();
+        let caller = self.exported_caller_groups(&raw);
+        let s = export_snapshot(&raw);
         let h = self.headroom(&s);
         let c = self.candidates(&s, &caller);
         let total: u64 = c.iter().map(|x| x.gain).sum();
-        let total_swap: u64 = c.iter().filter_map(|x| x.swap_gain).sum();
+        // Unmeasured is not zero: when no candidate has a swap figure (macOS has none per process), the total
+        // is null, not 0. A partial sum covers the candidates that do report one.
+        let total_swap: Option<u64> = if c.is_empty() {
+            Some(0)
+        } else if c.iter().all(|x| x.swap_gain.is_none()) {
+            None
+        } else {
+            Some(c.iter().filter_map(|x| x.swap_gain).sum())
+        };
         let ids: Vec<String> = c.iter().map(|x| x.group_id.clone()).collect();
         let summary = if c.is_empty() {
             "Nothing to reclaim: no idle build daemons, orphans or idle model servers.".to_string()
@@ -860,7 +900,12 @@ impl Server {
         let (plan, mut refused) = self.plan(&s, &ids, &caller);
         let h = self.headroom(&s);
         let expected: u64 = plan.targets.iter().filter_map(|t| t.expected_gain).sum();
-        let target_ids: Vec<String> = plan.targets.iter().map(|t| t.group_id.clone()).collect();
+        // Ids leave in their exported form only (`oomtop reclaim --groups` accepts it).
+        let target_ids: Vec<String> = plan
+            .targets
+            .iter()
+            .map(|t| exported_group_id(&s, &t.group_id))
+            .collect();
         let command = (!target_ids.is_empty()).then(|| reclaim_command(&target_ids));
         let skeleton = json!({
             "schema_version": s.schema_version,
@@ -876,6 +921,7 @@ impl Server {
             "available_before": bytes_opt(&s.memory.available),
             "available_after": null,
             "user_action": null,
+            "waited_ms": null,
             "command": command,
         });
         let base = |status: &str, executed: bool, summary: String, refused: &[Value]| {
@@ -973,7 +1019,7 @@ impl Server {
                 .unwrap_or(false);
             if !same_root {
                 refused.push(json!({
-                    "group_id": t.group_id,
+                    "group_id": exported_group_id(&s, &t.group_id),
                     "reason": "changed since confirmation (root exited or was replaced); not signalled",
                 }));
                 continue;
@@ -985,10 +1031,13 @@ impl Server {
                     final_plan.targets.push(t2);
                 }
                 Ok(_) => refused.push(json!({
-                    "group_id": t.group_id,
+                    "group_id": exported_group_id(&s, &t.group_id),
                     "reason": "changed since confirmation (root exited or was replaced); not signalled",
                 })),
-                Err(reason) => refused.push(json!({ "group_id": t.group_id, "reason": reason })),
+                Err(reason) => refused.push(json!({
+                    "group_id": exported_group_id(&s, &t.group_id),
+                    "reason": reason,
+                })),
             }
         }
         final_plan.confirmed = true;
@@ -999,38 +1048,88 @@ impl Server {
             _ => Vec::new(),
         };
 
-        // Re-measure ("freed 5.6 GB, est. 5.9"): re-sample until the signalled roots are gone (bounded).
-        let signalled: Vec<_> = outcomes.iter().filter(|o| o.ok).map(|o| o.target.root).collect();
+        // Re-measure ("freed 5.6 GB, est. 5.9"): wait for the signalled roots to exit — a real interval
+        // between re-samples, bounded in total — then say for each root whether it is gone, still tearing
+        // down, or still running.
+        let signalled: Vec<_> = outcomes
+            .iter()
+            .filter(|o| o.ok && o.target.kind != ActionKind::Graceful)
+            .map(|o| o.target.root)
+            .collect();
         let mut after = None;
+        let waited = Instant::now();
         if !outcomes.is_empty() {
-            for _ in 0..REMEASURE_SAMPLES {
+            let (interval, max) = self.remeasure;
+            let deadline = waited + max;
+            loop {
+                let left = deadline.saturating_duration_since(Instant::now());
+                std::thread::sleep(interval.min(left));
                 let snap = self.sample();
                 let done = signalled.iter().all(|r| snap.process(*r).is_none());
                 after = Some(snap);
-                if done {
+                if done || Instant::now() >= deadline {
                     break;
                 }
             }
         }
+        let waited_ms = waited.elapsed().as_millis() as u64;
         let after_avail = after.as_ref().and_then(|a| bytes_opt(&a.memory.available));
         let measured = match (before, after_avail) {
             (Some(b), Some(a)) => Some(a.saturating_sub(b)),
             _ => None,
         };
+        let footprint = |s: &Snapshot, id| {
+            s.process(id).and_then(|p| {
+                p.mem
+                    .footprint_or_pss
+                    .value
+                    .filter(|_| p.mem.footprint_or_pss.quality.is_available())
+            })
+        };
+        // "exited" · "exiting" (still listed, but a zombie or visibly shrinking) · "still_running" (no sign
+        // of exiting after the wait) · "unloaded" (graceful action, the server keeps running) · "failed".
+        let state_of = |o: &oomtop_core::actions::ActionOutcome| -> &'static str {
+            if !o.ok {
+                return "failed";
+            }
+            if o.target.kind == ActionKind::Graceful {
+                return "unloaded";
+            }
+            let Some(a) = after.as_ref() else {
+                return "still_running";
+            };
+            let Some(p) = a.process(o.target.root) else {
+                return "exited";
+            };
+            let shrinking = match (footprint(&now, o.target.root), footprint(a, o.target.root)) {
+                (Some(b), Some(x)) if b > 0 => (x as f64) < (b as f64) * EXITING_FOOTPRINT_RATIO,
+                _ => false,
+            };
+            if p.state == oomtop_core::ProcState::Zombie || shrinking {
+                "exiting"
+            } else {
+                "still_running"
+            }
+        };
+        let states: Vec<&'static str> = outcomes.iter().map(state_of).collect();
         let outcomes_json: Vec<Value> = outcomes
             .iter()
-            .map(|o| {
+            .zip(&states)
+            .map(|(o, state)| {
                 json!({
-                    "group_id": o.target.group_id,
+                    "group_id": exported_group_id(&s, &o.target.group_id),
                     "label": redact_text(&o.target.label),
                     "pid": o.target.root.pid,
                     "ok": o.ok,
                     "message": o.message,
                     "measured_gain": o.measured_gain,
-                    "exited": after.as_ref().map(|a| a.process(o.target.root).is_none()).unwrap_or(false),
+                    "exited": *state == "exited",
+                    "state": state,
                 })
             })
             .collect();
+        let exiting_n = states.iter().filter(|s| **s == "exiting").count();
+        let running_n = states.iter().filter(|s| **s == "still_running").count();
         let ok_count = outcomes.iter().filter(|o| o.ok).count();
         let status = if ok_count > 0 && ok_count == outcomes.len() && ok_count == plan.targets.len() {
             "done"
@@ -1062,10 +1161,23 @@ impl Server {
             ),
         };
         let summary = if executed {
+            let secs = format!("{:.1} s", waited_ms as f64 / 1000.0);
+            let mut tail = String::new();
+            if exiting_n > 0 {
+                tail.push_str(&format!(
+                    " {exiting_n} still exiting after {secs}: the freed figure will grow, call get_headroom again shortly."
+                ));
+            }
+            if running_n > 0 {
+                tail.push_str(&format!(
+                    " {running_n} did not exit within {secs} (SIGTERM is never escalated here): the user can \
+                     force it with `oomtop reclaim` or from the TUI."
+                ));
+            }
             format!(
-                "{verb}; {} (est. {}).",
+                "{verb}; {} (est. {}).{tail}",
                 measured
-                    .map(|m| format!("freed {}", amount(self.opts.units, m)))
+                    .map(|m| format!("freed {} so far", amount(self.opts.units, m)))
                     .unwrap_or_else(|| "gain not measurable yet".into()),
                 amount(self.opts.units, expected)
             )
@@ -1082,6 +1194,7 @@ impl Server {
         r["measured_gain"] = json!(measured);
         r["available_before"] = json!(before);
         r["available_after"] = json!(after_avail);
+        r["waited_ms"] = json!(waited_ms);
         r["command"] = Value::Null;
         Ok(r)
     }
@@ -1090,10 +1203,19 @@ impl Server {
     fn plan(&self, s: &Snapshot, ids: &[String], caller: &BTreeSet<String>) -> (ActionPlan, Vec<Value>) {
         let mut plan = ActionPlan::default();
         let mut refused = Vec::new();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
         for id in ids {
-            match self.plan_one(s, id, caller) {
+            // The agent holds exported ids (`…redacted-1a2b3c4d…`); planning works on the raw ones.
+            let raw = resolve_group_id(s, id).unwrap_or_else(|| id.clone());
+            if !seen.insert(raw.clone()) {
+                continue; // the same group named in both forms
+            }
+            match self.plan_one(s, &raw, caller) {
                 Ok(t) => plan.targets.push(t),
-                Err(reason) => refused.push(json!({ "group_id": id, "reason": reason })),
+                Err(reason) => refused.push(json!({
+                    "group_id": exported_group_id(s, &raw),
+                    "reason": reason,
+                })),
             }
         }
         (plan, refused)
@@ -1105,11 +1227,11 @@ impl Server {
     /// protected names — SPEC §13).
     fn plan_one(&self, s: &Snapshot, id: &str, caller: &BTreeSet<String>) -> Result<ActionTarget, String> {
         let Some(g) = s.group(id) else {
-            return Err(Refusal::NotFound(id.to_string()).to_string());
+            return Err(Refusal::NotFound(exported_group_id(s, id)).to_string());
         };
         let label = redact_text(&g.label);
         let name = if label.is_empty() {
-            id.to_string()
+            exported_group_id(s, id)
         } else {
             label.clone()
         };
@@ -1135,7 +1257,7 @@ impl Server {
         };
         let mut t = plan_group(g, kind, &self.opts.protect).map_err(|r| {
             match r {
-                Refusal::NotFound(_) => Refusal::NotFound(id.to_string()),
+                Refusal::NotFound(_) => Refusal::NotFound(exported_group_id(s, id)),
                 Refusal::Protected(_) => Refusal::Protected(label.clone()),
                 Refusal::NoRoot(_) => Refusal::NoRoot(label.clone()),
                 Refusal::CallerSession(_) => Refusal::CallerSession(label.clone()),
@@ -1273,7 +1395,7 @@ fn targets_json(plan: &ActionPlan, s: &Snapshot) -> Vec<Value> {
         .map(|t: &ActionTarget| {
             let g = s.group(&t.group_id);
             json!({
-                "group_id": t.group_id,
+                "group_id": exported_group_id(s, &t.group_id),
                 "label": redact_text(&t.label),
                 "kind": g.map(|g| g.kind.as_str()).unwrap_or("other"),
                 "pid": t.root.pid,

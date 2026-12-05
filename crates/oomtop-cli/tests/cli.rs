@@ -350,7 +350,11 @@ fn regex_lite_secret() -> impl Fn(&str) -> bool {
 fn ndjson_streams_one_snapshot_per_line() {
     let e = Env::new();
     let started = Instant::now();
-    let r = e.replay(&["ndjson", "--interval", "250ms", "--count", "3"]);
+    // The 16-frame fixture: a replay ends with its last frame, so the 2-frame one cannot give 3 lines.
+    let r = e.replay_with(
+        &linux_fixture(),
+        &["ndjson", "--interval", "250ms", "--count", "3"],
+    );
     assert_eq!(r.code, 0, "{}", r.err);
     let lines: Vec<&str> = r.out.lines().collect();
     assert_eq!(lines.len(), 3);
@@ -1200,4 +1204,253 @@ fn reaped_children_die_with_a_panicking_test() {
     // SAFETY: signal 0 only checks existence; the pid was reaped, so ESRCH is expected.
     let alive = unsafe { libc::kill(pid, 0) } == 0;
     assert!(!alive, "child {pid} survived the panic");
+}
+
+// ----- second audit: durations, ndjson ends, reclaim output/exit codes, dry-run state, serve hosts -------
+
+#[test]
+fn out_of_range_durations_are_usage_errors_not_aborts() {
+    let e = Env::new();
+    for args in [
+        &["ndjson", "--interval", "99999999999999999999s", "--count", "1"][..],
+        &["reclaim", "--dry-run", "--wait", "99999999999999999999s"],
+        &["reclaim", "--dry-run", "--wait", "9000000000000000000s"],
+        &["ndjson", "--interval", "367d", "--count", "1"],
+    ] {
+        let r = e.replay(args);
+        assert_eq!(r.code, 2, "{args:?}: {}", r.err);
+        assert!(r.err.contains("too long"), "{args:?}: {}", r.err);
+        assert!(r.out.is_empty());
+    }
+}
+
+#[test]
+fn ndjson_count_zero_prints_nothing() {
+    let e = Env::new();
+    let r = e.replay(&["ndjson", "--interval", "250ms", "--count", "0"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(r.out.is_empty(), "{}", r.out);
+}
+
+#[test]
+fn ndjson_replay_ends_after_the_last_frame() {
+    // The fixture has 2 frames; the stream used to repeat the last one forever (or up to --count).
+    let e = Env::new();
+    let started = Instant::now();
+    let r = e.replay(&["ndjson", "--interval", "250ms", "--count", "40"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(r.out.lines().count(), 2, "{}", r.err);
+    assert!(
+        started.elapsed() < Duration::from_secs(8),
+        "{:?}",
+        started.elapsed()
+    );
+}
+
+#[test]
+fn reclaim_json_keeps_stdout_to_one_document_on_every_path() {
+    let e = Env::new();
+    // No TTY and no --yes: refused (exit 1); the plan was still shown, on stderr.
+    let r = e.replay(&["reclaim", "--json"]);
+    assert_eq!(r.code, 1, "{}", r.err);
+    let v = r.json();
+    assert_eq!(v["status"], "needs_confirmation", "{v}");
+    assert!(v["candidates"].as_array().unwrap().len() >= 2);
+    assert!(
+        r.err.contains("Reclaim candidates") && r.err.contains("GradleDaemon"),
+        "{}",
+        r.err
+    );
+    assert!(
+        r.err.contains("refusing to stop processes without confirmation"),
+        "{}",
+        r.err
+    );
+
+    // Confirmed on a replay: nothing executed, said on stderr and in the document.
+    let r = e.replay(&["reclaim", "--json", "--yes"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let v = r.json();
+    assert_eq!(
+        (&v["status"], &v["dry_run"]),
+        (&json!("replay"), &json!(false)),
+        "{v}"
+    );
+    assert!(
+        r.err.contains("Reclaim candidates") && r.err.contains("nothing executed"),
+        "{}",
+        r.err
+    );
+
+    let v = e.replay(&["reclaim", "--json", "--dry-run"]).json();
+    assert_eq!(v["status"], "dry_run");
+
+    // Without --json nothing changes: plan and messages on stdout.
+    let r = e.replay(&["reclaim", "--yes"]);
+    assert!(
+        r.out.contains("Reclaim candidates") && r.out.contains("nothing executed"),
+        "{}",
+        r.out
+    );
+}
+
+#[test]
+fn reclaim_fails_when_no_requested_group_can_be_reclaimed() {
+    let e = Env::new();
+    for dry in [true, false] {
+        let mut args = vec!["reclaim", "--json", "--yes", "--groups", "nope,system:kernel"];
+        if dry {
+            args.push("--dry-run");
+        }
+        let r = e.replay(&args);
+        assert_eq!(r.code, 1, "dry={dry}: {}", r.err);
+        let v = r.json();
+        assert_eq!(v["status"], "refused", "{v}");
+        assert_eq!(v["skipped"].as_array().unwrap().len(), 2);
+        assert!(r.err.contains("none of the requested groups"), "{}", r.err);
+    }
+    // One usable group among the named ones is enough.
+    let r = e.replay(&["reclaim", "--dry-run", "--json", "--groups", "nope"]);
+    assert_eq!(r.code, 1);
+    let all = e.replay(&["reclaim", "--dry-run", "--json"]).json();
+    let good = all["candidates"][0]["group_id"].as_str().unwrap().to_string();
+    let r = e.replay(&[
+        "reclaim",
+        "--dry-run",
+        "--json",
+        "--groups",
+        &format!("nope,{good}"),
+    ]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(r.json()["status"], "dry_run");
+}
+
+#[test]
+fn reclaim_dry_run_never_creates_or_writes_the_state_store() {
+    let e = Env::new();
+    let db = e.dir.path().join("state/oomtop/state.db");
+    let r = e.live(&["reclaim", "--dry-run", "--json"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert_eq!(r.json()["dry_run"], true);
+    assert!(!db.exists(), "a dry run created {}", db.display());
+
+    // An existing store is read, not modified.
+    assert_eq!(e.live(&["json", "--compact"]).code, 0);
+    assert!(db.exists(), "a normal live command keeps the journal there");
+    let stamp = |p: &Path| {
+        let m = std::fs::metadata(p).unwrap();
+        (m.len(), m.modified().unwrap())
+    };
+    let before = stamp(&db);
+    std::thread::sleep(Duration::from_millis(1100));
+    assert_eq!(e.live(&["reclaim", "--dry-run"]).code, 0);
+    assert_eq!(stamp(&db), before, "the dry run wrote the state store");
+}
+
+#[test]
+fn serve_allow_host_admits_a_named_proxy() {
+    let e = Env::new();
+    let child = e
+        .cmd()
+        .args(["--replay", &mac_fixture(), "serve", "--listen", "127.0.0.1:0"])
+        .args(["--allow-host", "oomtop.proxy.example", "--max-requests", "3"])
+        .stderr(Stdio::piped())
+        .stdout(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut child = common::Reaped::new(child);
+    let mut err = BufReader::new(child.child().stderr.take().unwrap());
+    let mut line = String::new();
+    let addr = loop {
+        line.clear();
+        if err.read_line(&mut line).unwrap() == 0 {
+            panic!("serve did not start");
+        }
+        if let Some(rest) = line.split("http://").nth(1) {
+            break rest.split('/').next().unwrap().to_string();
+        }
+    };
+    let status_for = |host: &str| {
+        let mut s = std::net::TcpStream::connect(&addr).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+        write!(s, "GET /healthz HTTP/1.1\r\nHost: {host}\r\n\r\n").unwrap();
+        let mut raw = String::new();
+        s.read_to_string(&mut raw).unwrap();
+        raw.split_whitespace().nth(1).unwrap_or("").to_string()
+    };
+    assert_eq!(status_for("oomtop.proxy.example"), "200");
+    assert_eq!(status_for("OOMTOP.proxy.example:8443"), "200");
+    assert_eq!(status_for("evil.example"), "403");
+    assert!(child.wait().unwrap().success());
+}
+
+#[test]
+fn missing_explicit_config_is_fatal_except_when_creating_it() {
+    let e = Env::new();
+    let typo = e.dir.path().join("elsewhere/typo.toml");
+    let t = typo.to_str().unwrap();
+    for args in [
+        &["json", "--compact"][..],
+        &["config", "validate"],
+        &["config", "print"],
+    ] {
+        let r = e.replay_with(&mac_fixture(), &[&["--config", t], args].concat());
+        assert_eq!(r.code, 2, "{args:?}: {}", r.err);
+        assert!(
+            r.err.contains("config file not found") && r.err.contains("typo.toml"),
+            "{}",
+            r.err
+        );
+        assert!(r.out.is_empty(), "{}", r.out);
+    }
+    // OOMTOP_CONFIG is the same switch.
+    let out = e
+        .cmd()
+        .env("OOMTOP_CONFIG", t)
+        .args(["config", "print"])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(2));
+
+    // Commands that create the file: no warning about it missing.
+    let r = e.plain(&["--config", t, "config", "set", "appearance.theme", "mono"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(!r.err.contains("not found"), "{}", r.err);
+    assert!(std::fs::read_to_string(&typo).unwrap().contains("mono"));
+    let fresh = e.dir.path().join("elsewhere/fresh.toml");
+    let r = e.plain(&["--config", fresh.to_str().unwrap(), "config", "init"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    assert!(!r.err.contains("not found") && fresh.exists(), "{}", r.err);
+}
+
+#[test]
+fn config_notes_are_printed_by_validate_and_print_origin() {
+    let e = Env::new();
+    let d = e.config_dir().join("config.d");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        e.config_dir().join("config.toml"),
+        "[appearance]\ntheme = \"mono\"\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("host-some-other-machine.toml"),
+        "[appearance]\ntheme = \"sand\"\n",
+    )
+    .unwrap();
+    let r = e.plain(&["config", "validate"]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(
+        r.out.contains("note: ") && r.out.contains("host-some-other-machine.toml"),
+        "{}",
+        r.out
+    );
+    let r = e.plain(&["config", "print", "--origin", "appearance.theme"]);
+    assert!(r.out.contains("\"mono\""), "{}", r.out);
+    assert!(
+        r.err.contains("note: ") && r.err.contains("host-some-other-machine.toml"),
+        "{}",
+        r.err
+    );
+    assert!(!r.out.contains("note:"), "notes stay off stdout: {}", r.out);
 }

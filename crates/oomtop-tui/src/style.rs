@@ -86,32 +86,67 @@ pub fn parse_color(c: &str) -> Option<Color> {
     })
 }
 
+/// xterm's approximation of the 16 ANSI colors, used only to downsample hex colors. The same table and
+/// distance as `oomtop theme preview` (oomtop-cli `ansi.rs`), so the preview shows what the TUI draws.
+const ANSI16_RGB: [(u8, u8, u8); 16] = [
+    (0, 0, 0),
+    (205, 0, 0),
+    (0, 205, 0),
+    (205, 205, 0),
+    (0, 0, 238),
+    (205, 0, 205),
+    (0, 205, 205),
+    (229, 229, 229),
+    (127, 127, 127),
+    (255, 0, 0),
+    (0, 255, 0),
+    (255, 255, 0),
+    (92, 92, 255),
+    (255, 0, 255),
+    (0, 255, 255),
+    (255, 255, 255),
+];
+
+/// ratatui's names for ANSI colors 0–15.
+const ANSI16: [Color; 16] = [
+    Color::Black,
+    Color::Red,
+    Color::Green,
+    Color::Yellow,
+    Color::Blue,
+    Color::Magenta,
+    Color::Cyan,
+    Color::Gray,
+    Color::DarkGray,
+    Color::LightRed,
+    Color::LightGreen,
+    Color::LightYellow,
+    Color::LightBlue,
+    Color::LightMagenta,
+    Color::LightCyan,
+    Color::White,
+];
+
+/// Index (0–15) of the nearest ANSI color: smallest squared RGB distance, the lower index on a tie.
+pub fn rgb_to_16((r, g, b): (u8, u8, u8)) -> u8 {
+    let d = |a: u8, b: u8| (a as i32 - b as i32).pow(2) as u32;
+    ANSI16_RGB
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, c)| d(c.0, r) + d(c.1, g) + d(c.2, b))
+        .map(|(i, _)| i as u8)
+        .unwrap_or(7)
+}
+
 /// Nearest of the 16 ANSI colors for an RGB/indexed value (for 16-color terminals).
 fn to_ansi16(c: Color) -> Color {
     match c {
-        Color::Rgb(r, g, b) => {
-            let bright = (r as u16 + g as u16 + b as u16) > 382;
-            let (r, g, b) = (r > 127, g > 127, b > 127);
-            match (r, g, b, bright) {
-                (false, false, false, false) => Color::Black,
-                (false, false, false, true) => Color::DarkGray,
-                (true, false, false, _) => Color::Red,
-                (false, true, false, _) => Color::Green,
-                (true, true, false, _) => Color::Yellow,
-                (false, false, true, _) => Color::Blue,
-                (true, false, true, _) => Color::Magenta,
-                (false, true, true, _) => Color::Cyan,
-                (true, true, true, false) => Color::Gray,
-                (true, true, true, true) => Color::White,
-            }
-        }
+        Color::Rgb(r, g, b) => ANSI16[rgb_to_16((r, g, b)) as usize],
         Color::Indexed(i) if i >= 16 => {
             if (232..=255).contains(&i) {
-                if i < 244 {
-                    Color::DarkGray
-                } else {
-                    Color::Gray
-                }
+                // the 24-step gray ramp
+                let v = 8 + 10 * (i - 232);
+                to_ansi16(Color::Rgb(v, v, v))
             } else {
                 // 6×6×6 cube → rgb → nearest ANSI
                 let n = i - 16;
@@ -288,6 +323,18 @@ mod tests {
         assert_eq!(parse_color("nope"), None);
         assert_eq!(to_ansi16(Color::Rgb(255, 181, 71)), Color::Yellow);
         assert_eq!(to_ansi16(Color::Indexed(208)), Color::Yellow);
+        // Dark greys are bright-black, not black (which is invisible on a dark terminal), and every
+        // ANSI color maps to itself — the same nearest-color rule as `oomtop theme preview`.
+        assert_eq!(to_ansi16(Color::Rgb(90, 90, 90)), Color::DarkGray);
+        assert_eq!(to_ansi16(Color::Rgb(0x6c, 0x70, 0x86)), Color::DarkGray);
+        assert_eq!(to_ansi16(Color::Indexed(240)), Color::DarkGray);
+        assert_eq!(to_ansi16(Color::Indexed(250)), Color::Gray);
+        assert_eq!(to_ansi16(Color::Rgb(10, 10, 10)), Color::Black);
+        assert_eq!(to_ansi16(Color::Rgb(250, 250, 250)), Color::White);
+        assert_eq!(to_ansi16(Color::Rgb(255, 60, 60)), Color::LightRed);
+        for (i, rgb) in ANSI16_RGB.iter().enumerate() {
+            assert_eq!(rgb_to_16(*rgb) as usize, i);
+        }
         assert_eq!(to_ansi256(Color::Rgb(255, 0, 0)), Color::Indexed(196));
         assert_eq!(to_ansi256(Color::Rgb(128, 128, 128)), Color::Indexed(244));
         let mut t = terminal_theme();

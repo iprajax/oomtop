@@ -5,8 +5,35 @@
 //! OOM victim, loaded model names, job labels), and they flow into summaries, `can_fit` reclaim lists and
 //! `explain_slowdown` evidence — so they are redacted here as well before any tool reads the snapshot.
 
-use oomtop_core::redact::{redact_snapshot, redact_text};
+use oomtop_core::redact::{redact_group_id, redact_snapshot, redact_text};
 use oomtop_core::Snapshot;
+
+/// The raw id of the group a caller means by `id`. Exports hand out redacted ids ([`redact_group_id`]:
+/// `app:redacted-1a2b3c4d`), so an id that comes back — MCP `reclaim`, `oomtop reclaim --groups` — is
+/// matched against the raw snapshot by exact id first, then by its exported form; an exported form shared
+/// by several groups matches none. `None`: no such group.
+pub fn resolve_group_id(raw: &Snapshot, id: &str) -> Option<String> {
+    if let Some(g) = raw.group(id) {
+        return Some(g.id.clone());
+    }
+    let mut hits = raw
+        .groups
+        .iter()
+        .filter(|g| redact_group_id(&g.id, &g.label) == id);
+    match (hits.next(), hits.next()) {
+        (Some(g), None) => Some(g.id.clone()),
+        _ => None,
+    }
+}
+
+/// The form of a raw group id that may leave the process (unknown ids: only their own UUID / long-hex parts
+/// are hidden).
+pub fn exported_group_id(raw: &Snapshot, id: &str) -> String {
+    match raw.group(id) {
+        Some(g) => redact_group_id(&g.id, &g.label),
+        None => redact_group_id(id, ""),
+    }
+}
 
 /// A redacted copy of `s` that is safe to export. Idempotent. Ids, pids and numbers are unchanged.
 pub fn export_snapshot(s: &Snapshot) -> Snapshot {

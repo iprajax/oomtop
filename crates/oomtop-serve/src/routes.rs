@@ -93,6 +93,22 @@ pub fn why_json(s: &Snapshot, causes: &[Cause]) -> serde_json::Value {
     })
 }
 
+/// The route key of a request target: no query or fragment, no trailing slashes (`/healthz/?x=1` →
+/// `/healthz`). The router and the server's health check both use it.
+pub fn normalize_path(path: &str) -> &str {
+    let p = path.split(['?', '#']).next().unwrap_or("");
+    if p.len() > 1 {
+        let t = p.trim_end_matches('/');
+        if t.is_empty() {
+            "/"
+        } else {
+            t
+        }
+    } else {
+        p
+    }
+}
+
 /// Routes one GET request (pure given the snapshot): (status, content type, body). `/api/why` uses an
 /// empty history here; [`route_with`] takes the causes computed with the sampler's history.
 pub fn route(path: &str, s: &Snapshot, hcfg: &HeadroomConfig) -> (u16, &'static str, String) {
@@ -107,9 +123,7 @@ pub fn route_with(
     hcfg: &HeadroomConfig,
     causes: Option<&[Cause]>,
 ) -> (u16, &'static str, String) {
-    let p = path.split(['?', '#']).next().unwrap_or("");
-    let p = if p.len() > 1 { p.trim_end_matches('/') } else { p };
-    match p {
+    match normalize_path(path) {
         "/" => (200, TEXT, index_text()),
         "/healthz" => (200, TEXT, "ok\n".into()),
         "/api" => (

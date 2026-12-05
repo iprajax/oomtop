@@ -86,11 +86,21 @@ impl Ctx {
         })
     }
 
-    /// Reports config problems once on stderr (the offending layer was skipped).
-    fn warn_config_errors(&self) {
+    /// Reports config problems once on stderr (the offending layer was skipped). `creating_config`: the
+    /// command is about to create the `--config` file, so "not found" is not worth a warning.
+    fn warn_config_errors(&self, creating_config: bool) {
+        let missing = self.missing_explicit_config();
         for e in &self.loaded.errors {
+            if creating_config && missing.is_some() && e.path.as_deref() == missing {
+                continue;
+            }
             eprintln!("oomtop: config: {e}");
         }
+    }
+
+    /// The file named by `--config` / `OOMTOP_CONFIG` when it does not exist.
+    fn missing_explicit_config(&self) -> Option<&std::path::Path> {
+        self.opts.explicit_config().filter(|p| !p.exists())
     }
 
     pub fn config(&self) -> &oomtop_config::Config {
@@ -130,6 +140,8 @@ impl Ctx {
         match oomtop_state::StateDb::open_default() {
             Ok(mut db) => {
                 db.set_learning(!self.no_learn);
+                let p = &self.loaded.config.personalization;
+                db.set_limits(p.retention_days, p.log_max_mb);
                 Some(db)
             }
             Err(e) => {
@@ -139,21 +151,40 @@ impl Ctx {
         }
     }
 
-    /// The pipeline: live sampling of this machine, or `--replay FIXTURE`. `on_demand` = two samples 250 ms
+    /// The pipeline: live sampling of this machine, or `--replay FIXTURE`. `on_demand` = two samples 150 ms
     /// apart per snapshot (one-shot commands and MCP), so CPU % and rates are real.
     pub fn engine(&self, on_demand: bool) -> Result<Engine> {
+        self.build_engine(on_demand, false)
+    }
+
+    /// Like [`Ctx::engine`], for commands that must leave no trace (`reclaim --dry-run`): an existing state
+    /// store is read for the lineage journal — so the plan is the one a real run would make — and never
+    /// written; when there is none, none is created.
+    pub fn engine_read_only(&self, on_demand: bool) -> Result<Engine> {
+        self.build_engine(on_demand, true)
+    }
+
+    fn build_engine(&self, on_demand: bool, read_only: bool) -> Result<Engine> {
+        let state = if read_only && !oomtop_state::default_path().is_file() {
+            None
+        } else {
+            self.state()
+        };
         let dir = self.opts.user_dir();
         let mut e = match &self.global.replay {
             Some(p) => Engine::replay_in(&self.loaded.config, p, Some(&dir)).map_err(|e| anyhow!(e))?,
             None => Engine::live_in(
                 &self.loaded.config,
-                self.state(),
+                state,
                 on_demand,
                 self.global.offline || !self.loaded.config.adapters.enabled,
                 Some(&dir),
             ),
         };
         e.set_learning(!self.no_learn);
+        if read_only {
+            e.set_state_read_only();
+        }
         for err in &e.rule_errors {
             eprintln!("oomtop: rules: {err}");
         }
@@ -170,6 +201,13 @@ pub fn out(s: &str) {
 
 pub fn json_pretty<T: serde::Serialize>(v: &T) -> Result<String> {
     Ok(serde_json::to_string_pretty(v)? + "\n")
+}
+
+/// Writes to stderr (human text next to a machine-readable stdout).
+pub fn err_out(s: &str) {
+    let mut o = std::io::stderr().lock();
+    let _ = o.write_all(s.as_bytes());
+    let _ = o.flush();
 }
 
 /// Asks a yes/no question on the terminal. `Ok(None)` when stdin is not a terminal (no one to ask).
@@ -196,8 +234,25 @@ pub fn dispatch(cli: Cli) -> Result<i32> {
             cmd: crate::ConfigCmd::Validate
         }) | Some(Cmd::Doctor { .. })
     );
+    // `config init | edit | set` create the file `--config` names; for everything else a missing explicit
+    // config file is a usage error (a typo must not silently mean "defaults").
+    let creating_config = matches!(
+        cli.command,
+        Some(Cmd::Config {
+            cmd: crate::ConfigCmd::Init { .. } | crate::ConfigCmd::Edit { .. } | crate::ConfigCmd::Set { .. }
+        })
+    );
+    if !creating_config {
+        if let Some(p) = ctx.missing_explicit_config() {
+            return usage(format!(
+                "config file not found: {} (named by --config / OOMTOP_CONFIG; create it with `oomtop --config {} config init`)",
+                p.display(),
+                p.display()
+            ));
+        }
+    }
     if !reports_errors {
-        ctx.warn_config_errors();
+        ctx.warn_config_errors(creating_config);
     }
     match cli.command {
         None => tui::run(&ctx),
@@ -211,7 +266,11 @@ pub fn dispatch(cli: Cli) -> Result<i32> {
             count,
             discard,
         }) => export::ndjson(&ctx, interval, count, discard),
-        Some(Cmd::Serve { listen, max_requests }) => export::serve(&ctx, listen, max_requests),
+        Some(Cmd::Serve {
+            listen,
+            allow_host,
+            max_requests,
+        }) => export::serve(&ctx, listen, allow_host, max_requests),
         Some(Cmd::Mcp { allow_actions }) => export::mcp(&ctx, allow_actions),
         Some(Cmd::Doctor { json, no_probe }) => doctor::run(&ctx, json, no_probe),
         Some(Cmd::Config { cmd }) => config::run(&ctx, cmd),

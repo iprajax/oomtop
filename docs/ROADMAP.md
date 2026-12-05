@@ -6,9 +6,9 @@ questions are [SPEC.md §19](../SPEC.md#19-open-questions). Ideas go to
 [Discussions](https://github.com/iprajax/oomtop/discussions/categories/ideas); spec changes follow the RFC-lite
 process in [GOVERNANCE.md](../GOVERNANCE.md#rfc-lite-changing-specmd-or-uxmd).
 
-Last reviewed: 2026-10-01.
+Last reviewed: 2026-12-05.
 
-## Where we are: 0.1.0 (pre-release)
+## Where we are: 0.1.0 (tagged 2026-10-02, pre-1.0)
 
 Milestones **M0 to M8 are implemented**: true memory, attribution, headroom and OOM forecast, `why`, MCP and
 `serve`, model-server and sandbox adapters, personalization, themes and the settings screen. The test suite
@@ -16,8 +16,7 @@ passes on macOS (Apple Silicon) and on Linux aarch64 and x86_64 (in a local VM).
 
 | Gap | Why it matters | Status |
 |---|---|---|
-| CI has never run on GitHub | M0's exit criterion is "green in CI" | Workflows pass locally; needs the first push |
-| No published release | Homebrew, `install.sh`, `cargo install` don't work yet | Release workflow and tap tooling are ready; first tag pending |
+| Registry channels not all confirmed live | `brew`, `cargo install`, `npx`, `uvx` and the AUR need the owner's accounts or secrets | `v0.1.0` is tagged and released on GitHub; per-channel status is in [INSTALL.md](INSTALL.md#channels-and-status) |
 | macOS binaries not signed or notarized | Gatekeeper prompts on download | Needs a Developer ID and the signing secrets |
 | Acceptance #1 (a ~10 GB Metal model server shows ≈10 GB in its group) verified only on a synthetic snapshot | It is the motivating case | Capture an `m5-air-studio` fixture while the server runs |
 | Acceptance #2 (reclaim gain within 15 % of the measured gain) not measured live | Gain estimates are labeled as estimates until then | Needs a run that actually stops the idle daemons |
@@ -29,8 +28,8 @@ passes on macOS (Apple Silicon) and on Linux aarch64 and x86_64 (in a local VM).
 
 M9 is packaging, docs and 1.0. Concretely:
 
-1. **First release.** CI green on GitHub, `v0.1.0` tagged, archives with checksums and build provenance,
-   the Homebrew tap, crates.io.
+1. **Finish the first release's channels.** `v0.1.0` is tagged and on GitHub Releases (CI has run on GitHub
+   since the first push, 2026-10-01). Still to confirm or set up: the Homebrew tap, crates.io, npm, PyPI, the AUR.
 2. **Close the live acceptance gaps** above (#1, #2, #5), each with a recorded fixture so it stays covered in CI.
 3. **Signed and notarized macOS builds.**
 4. **More machines.** Fixtures and ground-truth runs from NVIDIA, AMD and Intel GPU boxes and Linux laptops.
@@ -38,7 +37,7 @@ M9 is packaging, docs and 1.0. Concretely:
    `source` strings in `Measured`); moving to `Cow<'static, str>` is the next lever but changes the frozen
    model, so it needs an RFC and belongs in a minor release.
 6. **Compressor-space forecast on macOS** (jetsam's "compressor space shortage"), not forecast today.
-7. **Channels after the first release:** `.deb`/`.rpm` repositories, AUR, Nix; homebrew-core after 1.0.
+7. **More channels:** `.deb`/`.rpm` repositories, nixpkgs; homebrew-core after 1.0.
 
 1.0 means: the public interface in [docs/RELEASING.md](RELEASING.md#what-semver-covers) is stable, every
 acceptance test in SPEC §17 has been verified on real hardware, and macOS builds are signed and notarized.

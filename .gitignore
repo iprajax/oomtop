@@ -5,4 +5,6 @@ target*/
 *.db-shm
 .DS_Store
 *.snap.new
+# captures that failed the leak check (tools/capture/capture-macos.sh): never commit them
+*.REJECTED
 CLAUDE.md

@@ -2008,8 +2008,10 @@ expression: tool_definitions(true)
           "type": "integer"
         },
         "total_swap_gain": {
-          "minimum": 0,
-          "type": "integer"
+          "type": [
+            "integer",
+            "null"
+          ]
         }
       },
       "required": [
@@ -2110,6 +2112,16 @@ expression: tool_definitions(true)
               "pid": {
                 "minimum": 0,
                 "type": "integer"
+              },
+              "state": {
+                "enum": [
+                  "exited",
+                  "exiting",
+                  "still_running",
+                  "unloaded",
+                  "failed"
+                ],
+                "type": "string"
               }
             },
             "required": [
@@ -2217,6 +2229,12 @@ expression: tool_definitions(true)
         "user_action": {
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "waited_ms": {
+          "type": [
+            "integer",
             "null"
           ]
         }

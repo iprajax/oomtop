@@ -2,11 +2,14 @@
 #
 # Semantics (oomtop_core::attribution):
 # - Within `match`, fields are OR'd and values within a field are OR'd; `exclude` vetoes a match.
-# - `exe` globs match the executable's full path AND its basename (argv[0] when the path is unreadable);
+# - `exe` globs match the executable's full path, its basename AND argv[0] with its basename (always, not
+#   only when the path is unreadable: self-updating CLIs run from a versioned file and argv[0] is the
+#   stable name — which also means a process can pick its argv[0]; rules group, they do not authenticate);
 #   `name` matches the short process name (comm); `script` matches any argv element after argv[0]
 #   (node/python scripts, JVM main classes); `cmdline` regexes match the space-joined argv.
-# - `env` is not an identity match: processes carrying those allowlisted marker keys join the session of the
-#   rule (one group per hashed `session_key` value).
+# - `env` is not an identity match: processes carrying those allowlisted marker keys join the live session
+#   of the rule whose `session_key` value (hashed) they share. The session's group id is
+#   `agent:<rule id>:<root pid>`; it does not change when such processes come and go.
 # - Globs are case-sensitive: `claude` (Claude Code) never matches `Claude` (the desktop app).
 # - A process matching a rule becomes a group root; descendants that match the same rule merge into it.
 # - User rules load after these with +100 priority, and a user rule with the same `id` replaces the built-in.

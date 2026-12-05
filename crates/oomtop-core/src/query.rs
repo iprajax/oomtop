@@ -57,7 +57,13 @@ pub enum QueryError {
     Empty,
     #[error("unterminated quote")]
     Quote,
+    #[error("expression nested too deeply (more than {MAX_DEPTH} levels)")]
+    TooDeep,
 }
+
+/// Nesting limit of an expression (parentheses and negations): the parser is recursive, and a query is
+/// typed by a person, read from a config file or sent by an MCP client.
+pub const MAX_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -212,20 +218,29 @@ fn fmt_metric_value(metric: Metric, v: f64) -> String {
                     return format!("{}{suffix}", b / unit);
                 }
             }
+            // A short decimal (`1.5G`) only when it names exactly this many bytes; else plain bytes. The
+            // canonical form must parse back to the same value (saved views are stored in it).
             for (unit, suffix) in [(TIB, "T"), (GIB, "G"), (MIB, "M")] {
                 if b >= unit {
                     let x = b as f64 / unit as f64;
-                    let s = format!("{x:.2}");
-                    let s = s.trim_end_matches('0').trim_end_matches('.');
-                    return format!("{s}{suffix}");
+                    for decimals in 1..=3 {
+                        let s = format!("{x:.decimals$}");
+                        let back = s.parse::<f64>().map(|y| (y * unit as f64).round() as u64);
+                        if back == Ok(b) {
+                            let s = s.trim_end_matches('0').trim_end_matches('.');
+                            return format!("{s}{suffix}");
+                        }
+                    }
                 }
             }
-            format!("{b}")
+            if b == 0 {
+                "0".into()
+            } else {
+                format!("{b}B")
+            }
         }
-        Metric::Cpu => {
-            let s = format!("{v:.2}");
-            s.trim_end_matches('0').trim_end_matches('.').to_string()
-        }
+        // shortest form that parses back to the same number (`12.345`, not `12.35`)
+        Metric::Cpu => format!("{v}"),
         Metric::Idle => {
             let s = v.max(0.0).round() as u64;
             for (unit, suffix) in [(86_400, "d"), (3_600, "h"), (60, "m")] {
@@ -246,6 +261,8 @@ fn quote_if_needed(v: &str, word: bool) -> String {
             .any(|c| c.is_whitespace() || matches!(c, '(' | ')' | ',' | '"' | QUOTED_COMMA))
         || v.starts_with(['-', '!'])
         || (word && v.contains([':', '<', '>', '=']))
+        // a value that starts with an operator character would read as `key:>value`
+        || (!word && v.starts_with(['<', '>', '=']))
         || ["or", "not", "and", "||", "|", "&&", "&"].contains(&v.to_ascii_lowercase().as_str())
     {
         format!("\"{}\"", v.replace('"', ""))
@@ -348,9 +365,33 @@ enum Tok {
 
 /// Stands in for a comma inside quotes while tokenizing, so `owner:"Smith, John"` stays one value.
 const QUOTED_COMMA: char = '\u{1f}';
+/// Stand-ins for a quoted `<`, `>`, `=` at the start of a value (`name:">x"`), which would otherwise read
+/// as a comparison (`name:>x`).
+const QUOTED_OPS: [(char, char); 3] = [('<', '\u{1c}'), ('>', '\u{1d}'), ('=', '\u{1e}')];
+
+fn protect_op(c: char) -> char {
+    QUOTED_OPS
+        .iter()
+        .find(|(op, _)| *op == c)
+        .map(|(_, p)| *p)
+        .unwrap_or(c)
+}
+
+fn is_protected(c: char) -> bool {
+    c == QUOTED_COMMA || QUOTED_OPS.iter().any(|(_, p)| *p == c)
+}
 
 fn unprotect(s: &str) -> String {
-    s.replace(QUOTED_COMMA, ",")
+    if !s.contains(is_protected) {
+        return s.to_string();
+    }
+    s.chars()
+        .map(|c| match QUOTED_OPS.iter().find(|(_, p)| *p == c) {
+            Some((op, _)) => *op,
+            None if c == QUOTED_COMMA => ',',
+            None => c,
+        })
+        .collect()
 }
 
 fn tokenize(input: &str) -> Result<Vec<Tok>, QueryError> {
@@ -398,14 +439,18 @@ fn tokenize(input: &str) -> Result<Vec<Tok>, QueryError> {
     let mut toks = Vec::new();
     let mut cur = Cur::default();
     let mut in_quote = false;
+    // inside the quoted value of `key:"…"`, before its first ordinary character
+    let mut value_lead = false;
     for c in input.chars() {
         if in_quote {
             match c {
                 '"' => in_quote = false,
                 ',' => cur.text.push(QUOTED_COMMA),
-                QUOTED_COMMA => {}
+                c if is_protected(c) => {}
+                c if value_lead && is_op_char(c) => cur.text.push(protect_op(c)),
                 c => cur.text.push(c),
             }
+            value_lead &= in_quote && is_op_char(c);
             continue;
         }
         match c {
@@ -419,6 +464,7 @@ fn tokenize(input: &str) -> Result<Vec<Tok>, QueryError> {
                 }
                 cur.any_quote = true;
                 in_quote = true;
+                value_lead = cur.text.ends_with(':');
             }
             '(' => {
                 if !cur.any_quote && (cur.text == "-" || cur.text == "!") {
@@ -433,7 +479,7 @@ fn tokenize(input: &str) -> Result<Vec<Tok>, QueryError> {
                 flush(&mut cur, &mut toks);
                 toks.push(Tok::RParen);
             }
-            QUOTED_COMMA => {}
+            c if is_protected(c) => {}
             c if c.is_whitespace() => flush(&mut cur, &mut toks),
             c => cur.text.push(c),
         }
@@ -466,7 +512,14 @@ fn merge_spaced_comparisons(toks: Vec<Tok>) -> Vec<Tok> {
                 }
                 // `owner: "Claude Code"`: the quoted literal is the value (commas stay protected).
                 Tok::Lit(next) if prev_open => {
-                    prev.push_str(next);
+                    // …and a leading `<`/`>`/`=` of a quoted value is text, not an operator
+                    let lead = if prev.ends_with(':') {
+                        next.find(|c| !is_op_char(c)).unwrap_or(next.len())
+                    } else {
+                        0
+                    };
+                    prev.extend(next[..lead].chars().map(protect_op));
+                    prev.push_str(&next[lead..]);
                     continue;
                 }
                 _ => {}
@@ -480,6 +533,8 @@ fn merge_spaced_comparisons(toks: Vec<Tok>) -> Vec<Tok> {
 struct Parser<'c> {
     toks: Vec<Tok>,
     pos: usize,
+    /// Current nesting of parentheses and negations (bounded by [`MAX_DEPTH`]).
+    depth: usize,
     corrections: &'c mut Vec<Correction>,
 }
 
@@ -518,11 +573,21 @@ impl Parser<'_> {
             _ => Ok(Expr::And(parts)),
         }
     }
+    fn descend(&mut self) -> Result<(), QueryError> {
+        self.depth += 1;
+        if self.depth > MAX_DEPTH {
+            return Err(QueryError::TooDeep);
+        }
+        Ok(())
+    }
     fn unary(&mut self) -> Result<Expr, QueryError> {
         match self.peek() {
             Some(Tok::Not) | Some(Tok::Neg) => {
                 self.next();
-                Ok(Expr::Not(Box::new(self.unary()?)))
+                self.descend()?;
+                let inner = self.unary()?;
+                self.depth -= 1;
+                Ok(Expr::Not(Box::new(inner)))
             }
             _ => self.atom(),
         }
@@ -530,7 +595,9 @@ impl Parser<'_> {
     fn atom(&mut self) -> Result<Expr, QueryError> {
         match self.next() {
             Some(Tok::LParen) => {
+                self.descend()?;
                 let e = self.or_expr()?;
+                self.depth -= 1;
                 if self.next() != Some(Tok::RParen) {
                     return Err(QueryError::Parens);
                 }
@@ -800,6 +867,7 @@ fn parse_tokens(toks: Vec<Tok>, corrections: &mut Vec<Correction>) -> Result<Exp
     let mut p = Parser {
         toks,
         pos: 0,
+        depth: 0,
         corrections,
     };
     let e = p.or_expr()?;
@@ -2142,6 +2210,28 @@ fn find_confidence(targets: &[(String, f64)], vocab: &Vocabulary) -> f64 {
     }
 }
 
+/// The filters the words of a query imply for an intent: "idle" / "idle for 30m" on a reclaim, kind words
+/// ("agents", "daemons") wherever a list is shown. Used for plain queries and for the word part of a mixed
+/// one (`idle daemons mem>1G`), so adding an explicit filter never drops what the words said.
+fn lexicon_filters(intent: &Intent, wa: &WordAnalysis) -> Vec<Expr> {
+    let mut parts = Vec::new();
+    if *intent == Intent::Reclaim {
+        if let Some(d) = wa.idle_for {
+            parts.push(Expr::Term(Term::Cmp {
+                metric: Metric::Idle,
+                op: CmpOp::Ge,
+                value: d,
+            }));
+        } else if wa.said_idle {
+            parts.push(state_filter("idle"));
+        }
+    }
+    if !matches!(intent, Intent::Navigate(_) | Intent::Headroom | Intent::Explain) {
+        parts.extend(kind_filter(&wa.kinds));
+    }
+    parts
+}
+
 fn plain_interpretations(
     wa: &WordAnalysis,
     extra_filter: Option<Expr>,
@@ -2152,22 +2242,7 @@ fn plain_interpretations(
     let mut interps = Vec::new();
     for (intent, score) in &wa.scores {
         let mut parts: Vec<Expr> = extra_filter.iter().cloned().collect();
-        if *intent == Intent::Reclaim {
-            if let Some(d) = wa.idle_for {
-                parts.push(Expr::Term(Term::Cmp {
-                    metric: Metric::Idle,
-                    op: CmpOp::Ge,
-                    value: d,
-                }));
-            } else if wa.said_idle {
-                parts.push(state_filter("idle"));
-            }
-        }
-        if !matches!(intent, Intent::Navigate(_) | Intent::Headroom | Intent::Explain) {
-            if let Some(k) = kind_filter(&wa.kinds) {
-                parts.push(k);
-            }
-        }
+        parts.extend(lexicon_filters(intent, wa));
         let filter = Expr::and_all(parts);
         let sort = match intent {
             Intent::RankBy(m) => Some(*m),
@@ -2530,22 +2605,34 @@ fn understand_structured(
     u.need_bytes = wa.need;
     let metrics = filter.as_ref().map(|f| f.metrics()).unwrap_or_default();
     let default_sort = (metrics.len() == 1).then(|| metrics[0]);
+    // The words keep the filters they imply (kind words, "idle", "idle for 30m"), next to the explicit ones.
+    let with_lexicon = |intent: &Intent| -> Option<Expr> {
+        let extra = lexicon_filters(intent, &wa);
+        if extra.is_empty() {
+            return filter.clone();
+        }
+        Expr::and_all(filter.iter().cloned().chain(extra).collect())
+    };
     let mut interps: Vec<Interpretation> = wa
         .scores
         .iter()
-        .map(|(intent, score)| Interpretation {
-            label: describe(intent, filter.as_ref(), wa.need, None),
-            intent: intent.clone(),
-            filter: filter.clone(),
-            sort: match intent {
-                Intent::RankBy(m) => Some(*m),
-                _ => default_sort,
-            },
-            targets: u.targets.iter().take(3).cloned().collect(),
-            need_bytes: wa.need,
-            score: *score,
+        .map(|(intent, score)| {
+            let filter = with_lexicon(intent);
+            Interpretation {
+                label: describe(intent, filter.as_ref(), wa.need, None),
+                intent: intent.clone(),
+                filter,
+                sort: match intent {
+                    Intent::RankBy(m) => Some(*m),
+                    _ => default_sort,
+                },
+                targets: u.targets.iter().take(3).cloned().collect(),
+                need_bytes: wa.need,
+                score: *score,
+            }
         })
         .collect();
+    let filter = with_lexicon(&Intent::Find);
     interps.push(Interpretation {
         label: describe(&Intent::Find, filter.as_ref(), None, None),
         intent: Intent::Find,
@@ -2803,6 +2890,106 @@ mod tests {
         let u = understand("chrome mem>1G", &v);
         assert_eq!(u.intent, Intent::Find);
         assert_eq!(u.filter.unwrap().to_string(), "mem>1G chrome");
+    }
+
+    /// Audit finding 10: the words of a mixed query keep the filters they imply.
+    #[test]
+    fn mixed_queries_keep_lexicon_filters() {
+        let v = Vocabulary::default();
+        // kind word + explicit filter
+        let u = understand("daemons mem>1G", &v);
+        assert_eq!(u.filter.unwrap().to_string(), "mem>1G kind:daemon");
+        // the same words without the explicit part
+        let plain = understand("idle daemons", &v);
+        assert_eq!(plain.intent, Intent::Reclaim);
+        let plain_filter = plain.filter.unwrap().to_string();
+        assert!(
+            plain_filter.contains("state:idle") && plain_filter.contains("kind:daemon"),
+            "{plain_filter}"
+        );
+        // …and with it: nothing the words said is dropped
+        let u = understand("idle daemons mem>1G", &v);
+        assert_eq!(u.intent, Intent::Reclaim);
+        let f = u.filter.unwrap().to_string();
+        assert!(
+            f.contains("mem>1G") && f.contains("state:idle") && f.contains("kind:daemon"),
+            "{f}"
+        );
+        let u = understand("reclaim agents idle for 30m gpu>1G", &v);
+        assert_eq!(u.intent, Intent::Reclaim);
+        let f = u.filter.unwrap().to_string();
+        assert!(
+            f.contains("gpu>1G") && f.contains("idle>=30m") && f.contains("kind:agent"),
+            "{f}"
+        );
+    }
+
+    /// Audit finding 13: a quoted value may start with an operator character, the canonical form parses
+    /// back to the same expression, and nesting is bounded.
+    #[test]
+    fn quoted_operator_values_round_trip_and_depth_limit() {
+        for q in [
+            r#"name:">x""#,
+            r#"name: ">x""#,
+            r#"name:"=a,<b""#,
+            r#"owner:">=""#,
+        ] {
+            let e = parse_filter(q).unwrap_or_else(|e| panic!("{q}: {e}"));
+            let again = parse_filter(&e.to_string()).unwrap_or_else(|err| panic!("{q} → {e}: {err}"));
+            assert_eq!(e, again, "{q} → {e}");
+        }
+        assert_eq!(
+            parse_filter(r#"name:">x""#).unwrap(),
+            Expr::Term(Term::Field {
+                key: FieldKey::Name,
+                values: vec![">x".into()]
+            })
+        );
+        // unquoted, it is still a (rejected) comparison on a text key
+        assert!(parse_filter("name:>x").is_err());
+        // values that used to print in a form the parser refuses or rounds
+        for q in [
+            "mem>1500B",
+            "mem>1B",
+            "mem>0",
+            "mem>=1.337G",
+            "gpu<1234567K",
+            "mem>1.5G",
+            "mem>2G",
+            "mem>3GB",
+            "mem>1023B",
+            "mem>1.0001G",
+            "cpu>12.345",
+            "cpu>=0.5",
+            "cpu<100",
+            "idle>90s",
+            "idle>=30m",
+        ] {
+            let e = parse_filter(q).unwrap_or_else(|e| panic!("{q}: {e}"));
+            let shown = e.to_string();
+            let again = parse_filter(&shown).unwrap_or_else(|err| panic!("{q} → {shown}: {err}"));
+            assert_eq!(e, again, "{q} → {shown}");
+        }
+        assert_eq!(parse_filter("mem>1.5G").unwrap().to_string(), "mem>1536M");
+        assert_eq!(parse_filter("mem>1500B").unwrap().to_string(), "mem>1500B");
+        assert_eq!(parse_filter("mem>0").unwrap().to_string(), "mem>0");
+        // nesting: fine up to the limit, an error (not a stack overflow) beyond it
+        let nest = |n: usize| format!("{}x{}", "(".repeat(n), ")".repeat(n));
+        assert!(parse_filter(&nest(MAX_DEPTH)).is_ok());
+        assert_eq!(parse_filter(&nest(MAX_DEPTH + 1)), Err(QueryError::TooDeep));
+        assert_eq!(parse_filter(&nest(200_000)), Err(QueryError::TooDeep));
+        assert_eq!(
+            parse_filter(&format!("{}x", "not ".repeat(200_000))),
+            Err(QueryError::TooDeep)
+        );
+        assert_eq!(
+            parse_filter(&format!("{}x", "-(".repeat(100_000))),
+            Err(QueryError::TooDeep)
+        );
+        // siblings do not count as depth
+        let wide = vec!["(a or b)"; 500].join(" ");
+        assert!(parse_filter(&wide).is_ok());
+        let _ = understand(&nest(200_000), &Vocabulary::default());
     }
 
     #[test]

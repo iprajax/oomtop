@@ -8,8 +8,8 @@ expression: h
     "source": "cgroup memory.max − memory.current (< MemAvailable)",
     "quality": "exact"
   },
-  "safety_margin": 5497558138,
-  "headroom": -1202590842,
+  "safety_margin": 1610612736,
+  "headroom": 2684354560,
   "pressure": "normal",
   "swap_growing": false,
   "reclaimable": {
@@ -51,6 +51,8 @@ expression: h
   "total": 68719476736,
   "memorystatus_available": null,
   "margin_boosted": false,
-  "notes": [],
+  "notes": [
+    "safety margin based on own cgroup memory.max (16.0 GiB), not host RAM"
+  ],
   "unified_memory": false
 }

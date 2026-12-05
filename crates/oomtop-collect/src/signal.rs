@@ -50,10 +50,9 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
     {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
         let st = crate::decode::linux::parse_stat(&stat)?;
-        let sys = std::fs::read_to_string("/proc/stat").ok()?;
-        let btime: u64 = sys
-            .lines()
-            .find_map(|l| l.strip_prefix("btime ").and_then(|v| v.trim().parse().ok()))?;
+        // The boot time the Sources pinned for this run (not a fresh read: a stepped clock moves btime,
+        // and the identity check must use the value the snapshot's ProcIds were built with).
+        let btime: u64 = crate::linux::system_btime()?;
         Some(crate::decode::linux::start_time_ms(
             btime,
             st.starttime,

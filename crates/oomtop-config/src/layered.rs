@@ -80,11 +80,23 @@ pub struct LoadOptions {
 impl LoadOptions {
     /// The user config directory these options resolve to.
     pub fn user_dir(&self) -> PathBuf {
-        self.config_path
-            .as_ref()
-            .and_then(|p| p.parent().map(Path::to_path_buf))
+        self.explicit_config()
+            .and_then(|p| p.parent())
+            // a bare relative `--config my.toml` lives in the current directory
+            .map(|d| {
+                if d.as_os_str().is_empty() {
+                    PathBuf::from(".")
+                } else {
+                    d.to_path_buf()
+                }
+            })
             .or_else(|| self.config_dir.clone())
             .unwrap_or_else(crate::paths::config_dir)
+    }
+
+    /// The explicitly named config file (`--config` / `OOMTOP_CONFIG`); an empty value counts as unset.
+    pub fn explicit_config(&self) -> Option<&Path> {
+        self.config_path.as_deref().filter(|p| !p.as_os_str().is_empty())
     }
 
     /// Paths of the user config directory.
@@ -94,8 +106,8 @@ impl LoadOptions {
 
     /// The main config file (`--config` or `config.toml`).
     pub fn main_file(&self) -> PathBuf {
-        self.config_path
-            .clone()
+        self.explicit_config()
+            .map(Path::to_path_buf)
             .unwrap_or_else(|| self.paths().config_toml)
     }
 
@@ -109,12 +121,21 @@ impl LoadOptions {
         (!sys.as_os_str().is_empty()).then_some(sys)
     }
 
-    /// Every config file in precedence order (existing or not): system, main, drop-ins, host file.
+    /// Every config file in precedence order (existing or not): system (`config.toml`, drop-ins, its host
+    /// file), then user (main file, drop-ins, host file). `host-*.toml` drop-ins are per-machine in **both**
+    /// directories: only `host-<this hostname>.toml` applies, last within its directory.
     pub fn layer_files(&self) -> Vec<PathBuf> {
+        let host = self.hostname();
         let mut v = Vec::new();
         if let Some(sys) = self.system() {
             v.push(sys.join("config.toml"));
-            v.extend(toml_files(&sys.join("config.d")));
+            let sys_paths = ConfigPaths::new(&sys);
+            v.extend(
+                toml_files(&sys_paths.config_d)
+                    .into_iter()
+                    .filter(|p| !is_host_file(p)),
+            );
+            v.push(sys_paths.host_file(&host));
         }
         v.push(self.main_file());
         let paths = self.paths();
@@ -123,8 +144,30 @@ impl LoadOptions {
                 .into_iter()
                 .filter(|p| !is_host_file(p)),
         );
-        v.push(paths.host_file(&self.hostname()));
+        v.push(paths.host_file(&host));
         v
+    }
+
+    /// `config.d/host-*.toml` files (system and user) that are **not** applied because they are for another
+    /// host name. Normal in dotfiles shared between machines, but also what a mistyped host name or a
+    /// drop-in that merely starts with `host-` looks like — so frontends show them as a note.
+    pub fn skipped_host_files(&self) -> Vec<PathBuf> {
+        let host = self.hostname();
+        let mut dirs = Vec::new();
+        if let Some(sys) = self.system() {
+            dirs.push(ConfigPaths::new(&sys));
+        }
+        dirs.push(self.paths());
+        let mut out = Vec::new();
+        for d in dirs {
+            let mine = d.host_file(&host);
+            out.extend(
+                toml_files(&d.config_d)
+                    .into_iter()
+                    .filter(|p| is_host_file(p) && *p != mine),
+            );
+        }
+        out
     }
 }
 
@@ -161,7 +204,12 @@ pub struct Loaded {
     pub files: Vec<PathBuf>,
     /// Problems found (the offending layer was skipped or kept at its last good version).
     pub errors: Vec<ConfigError>,
+    /// Informational lines that are not errors (e.g. a `host-*.toml` drop-in for another host name), for
+    /// `oomtop config validate` and `config print --origin`.
+    pub notes: Vec<String>,
     merged: Table,
+    /// Dotted key → sequence number of the layer that set it last (later = higher precedence).
+    order: BTreeMap<String, usize>,
     /// Dotted key → every non-default layer that set it, in precedence order.
     set_by: BTreeMap<String, Vec<Origin>>,
 }
@@ -351,47 +399,129 @@ pub fn parse_value(s: &str) -> Value {
     }
 }
 
-/// Parses and validates one layer's text. `Err` carries file:line.
+/// Parses and validates one layer's text (syntax, types and the [`crate::semantic`] rules). `Err` carries
+/// file:line; when several rules are broken this is the first one ([`parse_layer_all`] returns them all).
 pub fn parse_layer(path: &Path, text: &str) -> Result<Table, ConfigError> {
-    let table: Table = toml::from_str(text).map_err(|e| toml_error(path, text, &e))?;
+    parse_layer_all(path, text).map_err(|mut es| es.swap_remove(0))
+}
+
+/// [`parse_layer`] reporting every broken semantic rule (never an empty `Err`).
+pub fn parse_layer_all(path: &Path, text: &str) -> Result<Table, Vec<ConfigError>> {
+    let table: Table = toml::from_str(text).map_err(|e| vec![toml_error(path, text, &e)])?;
     // Deserializing the text directly keeps spans, so type errors point at the offending line.
-    toml::from_str::<Config>(text).map_err(|e| toml_error(path, text, &e))?;
-    Ok(table)
+    let cfg = toml::from_str::<Config>(text).map_err(|e| vec![toml_error(path, text, &e)])?;
+    // Only what this layer sets is this layer's business: the rest are (valid) defaults.
+    let set_here: Vec<String> = leaves(&table).into_iter().map(|(k, _)| k).collect();
+    let problems: Vec<crate::semantic::Problem> = crate::semantic::problems(&cfg)
+        .into_iter()
+        .filter(|p| {
+            set_here
+                .iter()
+                .any(|k| *k == p.key || k.starts_with(&format!("{}.", p.key)) || is_array_entry(&p.key, k))
+        })
+        .collect();
+    if problems.is_empty() {
+        return Ok(table);
+    }
+    let lines = key_lines(text);
+    Err(problems
+        .into_iter()
+        .map(|p| ConfigError {
+            path: Some(path.to_path_buf()),
+            line: nearest_line(&lines, &p.key),
+            message: p.message,
+        })
+        .collect())
+}
+
+/// `views.0.layout` belongs to the leaf `views` (arrays are leaves).
+fn is_array_entry(problem_key: &str, leaf: &str) -> bool {
+    problem_key
+        .strip_prefix(leaf)
+        .is_some_and(|rest| rest.starts_with('.'))
+}
+
+fn semantic_error(cfg: &Config) -> Option<String> {
+    let p = crate::semantic::problems(cfg);
+    (!p.is_empty()).then(|| p.into_iter().map(|p| p.message).collect::<Vec<_>>().join("; "))
 }
 
 struct Acc<'c> {
     merged: Table,
     origins: BTreeMap<String, Origin>,
     set_by: BTreeMap<String, Vec<Origin>>,
+    order: BTreeMap<String, usize>,
+    seq: usize,
     files: Vec<PathBuf>,
     errors: Vec<ConfigError>,
     cache: &'c mut LayerCache,
 }
 
+/// Why a layer was not merged.
+enum Rejected {
+    /// The merged result does not deserialize.
+    Type(String),
+    /// It deserializes but breaks a [`crate::semantic`] rule.
+    Rule(String),
+}
+
+impl Rejected {
+    fn message(self) -> String {
+        match self {
+            Rejected::Type(m) | Rejected::Rule(m) => m,
+        }
+    }
+}
+
+/// Records that `key` was set by a non-default layer: its children's and its (default, empty-table)
+/// ancestors' entries go, so the origin of a map-valued setting such as `adapters.ports` is the layer that
+/// filled it, not "default".
+fn claim_origin(
+    origins: &mut BTreeMap<String, Origin>,
+    order: &mut BTreeMap<String, usize>,
+    key: &str,
+    origin: Origin,
+    seq: usize,
+) {
+    let prefix = format!("{key}.");
+    origins.retain(|existing, _| !existing.starts_with(&prefix));
+    order.retain(|existing, _| !existing.starts_with(&prefix));
+    let mut k = key;
+    while let Some((parent, _)) = k.rsplit_once('.') {
+        origins.remove(parent);
+        order.remove(parent);
+        k = parent;
+    }
+    origins.insert(key.to_string(), origin);
+    order.insert(key.to_string(), seq);
+}
+
 impl Acc<'_> {
     /// Merges a layer if the result still deserializes; returns the error otherwise.
-    fn apply(&mut self, layer: &Table, origin_of: &dyn Fn(&str) -> Origin) -> Result<(), String> {
+    fn apply(&mut self, layer: &Table, origin_of: &dyn Fn(&str) -> Origin) -> Result<(), Rejected> {
         let mut candidate = self.merged.clone();
         deep_merge(&mut candidate, layer);
-        Value::Table(candidate.clone())
+        let cfg = Value::Table(candidate.clone())
             .try_into::<Config>()
-            .map_err(|e| with_hint(&e.to_string()))?;
+            .map_err(|e| Rejected::Type(with_hint(&e.to_string())))?;
+        if let Some(m) = semantic_error(&cfg) {
+            return Err(Rejected::Rule(m));
+        }
         self.merged = candidate;
+        self.seq += 1;
         for (k, v) in leaves(layer) {
             // an empty table sets nothing (see `deep_merge`), so it takes no origin either
             if matches!(&v, Value::Table(t) if t.is_empty()) {
                 continue;
             }
-            let prefix = format!("{k}.");
-            self.origins.retain(|existing, _| !existing.starts_with(&prefix));
             let o = origin_of(&k);
             self.set_by.entry(k.clone()).or_default().push(o.clone());
-            self.origins.insert(k, o);
+            claim_origin(&mut self.origins, &mut self.order, &k, o, self.seq);
         }
         Ok(())
     }
 
-    fn apply_text(&mut self, path: &Path, text: &str, table: &Table) -> Result<(), String> {
+    fn apply_text(&mut self, path: &Path, text: &str, table: &Table) -> Result<(), Rejected> {
         let lines = key_lines(text);
         let p = path.to_path_buf();
         self.apply(table, &|k| Origin::File {
@@ -400,11 +530,22 @@ impl Acc<'_> {
         })
     }
 
-    fn file(&mut self, path: &Path) {
+    /// Reads and merges one file. `explicit` = the user named this very file, so it must exist.
+    fn file(&mut self, path: &Path, explicit: bool) {
         let text = match std::fs::read_to_string(path) {
             Ok(t) => t,
             Err(e) => {
                 // a missing layer is normal; an unreadable one (permissions, not UTF-8, a directory) is reported
+                if e.kind() == std::io::ErrorKind::NotFound && explicit {
+                    // `--config` / `OOMTOP_CONFIG` named this file: a typo must not silently mean "defaults"
+                    self.errors.push(ConfigError {
+                        path: Some(path.to_path_buf()),
+                        line: None,
+                        message: "config file not found (named by --config / OOMTOP_CONFIG); using the \
+                                  other layers and built-in defaults"
+                            .into(),
+                    });
+                }
                 if e.kind() != std::io::ErrorKind::NotFound {
                     let kept = self
                         .cache
@@ -434,28 +575,30 @@ impl Acc<'_> {
             }
         };
         self.files.push(path.to_path_buf());
-        let parsed = parse_layer(path, &text).and_then(|t| {
-            self.apply_text(path, &text, &t)
-                .map(|_| t)
-                .map_err(|m| ConfigError {
+        let parsed = parse_layer_all(path, &text).and_then(|t| {
+            self.apply_text(path, &text, &t).map(|_| t).map_err(|r| {
+                vec![ConfigError {
                     path: Some(path.to_path_buf()),
                     line: None,
-                    message: m,
-                })
+                    message: r.message(),
+                }]
+            })
         });
         match parsed {
             Ok(t) => {
                 self.cache.files.insert(path.to_path_buf(), (text, t));
             }
-            Err(mut e) => {
-                match self.cache.files.get(path).cloned() {
+            Err(mut es) => {
+                let suffix = match self.cache.files.get(path).cloned() {
                     Some((old_text, old)) if self.apply_text(path, &old_text, &old).is_ok() => {
-                        e.message
-                            .push_str(" (keeping the last good version of this file)");
+                        " (keeping the last good version of this file)"
                     }
-                    _ => e.message.push_str(" (this file is ignored until fixed)"),
+                    _ => " (this file is ignored until fixed)",
+                };
+                for e in &mut es {
+                    e.message.push_str(suffix);
                 }
-                self.errors.push(e);
+                self.errors.extend(es);
             }
         }
     }
@@ -467,14 +610,18 @@ impl Acc<'_> {
             attempts.push(Value::String(raw.to_string()));
         }
         let mut last_err = String::new();
+        let mut rule_err = None;
         for v in attempts {
             let mut layer = Table::new();
             set_path(&mut layer, key, v);
             match self.apply(&layer, &|_| origin.clone()) {
                 Ok(()) => return,
-                Err(e) => last_err = e,
+                // a value of the right type that breaks a rule is the more useful message
+                Err(Rejected::Rule(m)) => rule_err = rule_err.or(Some(m)),
+                Err(Rejected::Type(m)) => last_err = m,
             }
         }
+        let last_err = rule_err.unwrap_or(last_err);
         self.errors.push(ConfigError {
             path: None,
             line: None,
@@ -526,13 +673,29 @@ pub fn load_layered_cached(opts: &LoadOptions, cache: &mut LayerCache) -> Loaded
             .collect(),
         merged: defaults,
         set_by: BTreeMap::new(),
+        order: BTreeMap::new(),
+        seq: 0,
         files: Vec::new(),
         errors: Vec::new(),
         cache,
     };
+    let explicit = opts.explicit_config().map(Path::to_path_buf);
     for f in opts.layer_files() {
-        acc.file(&f);
+        let named = explicit.as_deref() == Some(f.as_path());
+        acc.file(&f, named);
     }
+    let host = opts.hostname();
+    let notes: Vec<String> = opts
+        .skipped_host_files()
+        .iter()
+        .map(|p| {
+            format!(
+                "{}: not applied — host-*.toml drop-ins are per-machine and this host is {host:?} \
+                 (its file is host-{host}.toml)",
+                p.display()
+            )
+        })
+        .collect();
 
     let env: Vec<(String, String)> = match &opts.env {
         Some(e) => e.clone(),
@@ -542,16 +705,26 @@ pub fn load_layered_cached(opts: &LoadOptions, cache: &mut LayerCache) -> Loaded
     };
     let mut env = env;
     env.sort();
+    let mut no_learn = None;
     for (k, v) in &env {
         if k == "OOMTOP_NO_LEARN" {
             if v != "0" && !v.is_empty() && !v.eq_ignore_ascii_case("false") {
-                acc.single("personalization.learn", "false", Origin::Env(k.clone()), k);
+                no_learn = Some(k.clone());
             }
+            continue;
+        }
+        // An empty variable (`OOMTOP_APPEARANCE__THEME=`) is "not set", not the empty string.
+        if v.is_empty() {
             continue;
         }
         if let Some(key) = env_key(k) {
             acc.single(&key, v, Origin::Env(k.clone()), k);
         }
+    }
+    // The opt-out is applied after every other variable, so `OOMTOP_PERSONALIZATION__LEARN=true` in the same
+    // environment cannot switch learning back on (flags and runtime toggles, being explicit, still can).
+    if let Some(k) = no_learn {
+        acc.single("personalization.learn", "false", Origin::Env(k.clone()), &k);
     }
     for (k, v) in &opts.flags {
         acc.single(k, v, Origin::Flag, &format!("--set {k}"));
@@ -564,7 +737,9 @@ pub fn load_layered_cached(opts: &LoadOptions, cache: &mut LayerCache) -> Loaded
         origins: acc.origins,
         files: acc.files,
         errors: acc.errors,
+        notes,
         merged: acc.merged,
+        order: acc.order,
         set_by: acc.set_by,
     }
 }
@@ -598,9 +773,22 @@ impl Loaded {
         }
     }
 
-    /// Origin of one dotted key.
+    /// Origin of one dotted key. For a section or a map-valued setting (`adapters.ports`, `aliases`) this is
+    /// the highest-precedence layer that set anything inside it, `default` when none did.
     pub fn origin(&self, key: &str) -> Origin {
-        self.origin_of_leaf(key)
+        if let Some(o) = self.origins.get(key) {
+            return o.clone();
+        }
+        let prefix = format!("{key}.");
+        let inside = self
+            .origins
+            .iter()
+            .filter(|(k, o)| k.starts_with(&prefix) && **o != Origin::Default)
+            .max_by_key(|(k, _)| self.order.get(*k).copied().unwrap_or(0));
+        match inside {
+            Some((_, o)) => o.clone(),
+            None => self.origin_of_leaf(key),
+        }
     }
 
     /// Every layer that set `key` (lowest precedence first). More than one entry means the value is
@@ -646,11 +834,17 @@ impl Loaded {
             deep_merge(&mut candidate, &layer);
             match Value::Table(candidate.clone()).try_into::<Config>() {
                 Ok(cfg) => {
+                    if let Some(m) = semantic_error(&cfg) {
+                        return Err(ConfigError {
+                            path: None,
+                            line: None,
+                            message: m,
+                        });
+                    }
                     self.merged = candidate;
                     self.config = cfg;
-                    let prefix = format!("{key}.");
-                    self.origins.retain(|k, _| !k.starts_with(&prefix));
-                    self.origins.insert(key.to_string(), Origin::Runtime);
+                    let seq = self.order.values().copied().max().unwrap_or(0) + 1;
+                    claim_origin(&mut self.origins, &mut self.order, key, Origin::Runtime, seq);
                     self.set_by
                         .entry(key.to_string())
                         .or_default()
@@ -933,6 +1127,215 @@ mod tests {
         assert_eq!(l.errors.len(), 2, "{:?}", l.errors);
         assert!(l.errors.iter().all(|e| e.message.starts_with("cannot read")));
         assert_eq!(l.config, Config::default());
+    }
+
+    #[test]
+    fn missing_explicit_config_is_an_error() {
+        // regression: a typo in --config / OOMTOP_CONFIG silently meant "built-in defaults"
+        let d = tempfile::tempdir().unwrap();
+        let mut o = opts(d.path());
+        o.config_path = Some(d.path().join("nope/typo.toml"));
+        let l = load_layered(&o);
+        assert_eq!(l.errors.len(), 1, "{:?}", l.errors);
+        assert!(
+            l.errors[0].message.starts_with("config file not found"),
+            "{}",
+            l.errors[0]
+        );
+        assert_eq!(
+            l.errors[0].path.as_deref(),
+            Some(d.path().join("nope/typo.toml").as_path())
+        );
+        // the default config.toml may be missing, and an empty OOMTOP_CONFIG is "unset"
+        assert!(load_layered(&opts(d.path())).errors.is_empty());
+        let mut o = opts(d.path());
+        o.config_path = Some(PathBuf::new());
+        assert!(load_layered(&o).errors.is_empty());
+        assert_eq!(o.main_file(), d.path().join("config.toml"));
+    }
+
+    #[test]
+    fn semantic_rules_reject_a_layer_like_type_errors() {
+        // regression: `format.decimals = 200` loaded fine and printed 200 decimals
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("config.toml");
+        std::fs::write(&f, "[format]\ndecimals = 2\n").unwrap();
+        let mut cache = LayerCache::new();
+        let mut o = opts(d.path());
+        assert_eq!(load_layered_cached(&o, &mut cache).config.format.decimals, 2);
+        std::fs::write(
+            &f,
+            "[format]\ndecimals = 200\n[general]\nrefresh_ms = 0\n[keys]\npreset = \"bogus\"\n",
+        )
+        .unwrap();
+        let l = load_layered_cached(&o, &mut cache);
+        assert_eq!(l.config.format.decimals, 2, "last good value kept");
+        assert_eq!(l.config.general.refresh_ms, 2000);
+        let msgs: Vec<String> = l.errors.iter().map(|e| e.to_string()).collect();
+        assert_eq!(msgs.len(), 3, "{msgs:#?}");
+        assert!(msgs
+            .iter()
+            .any(|m| m.contains("config.toml:4: general.refresh_ms: must be ≥ 250 ms")));
+        assert!(msgs.iter().any(|m| m.contains("config.toml:2: format.decimals")));
+        assert!(msgs
+            .iter()
+            .any(|m| m.contains("config.toml:6: keys.preset: unknown key preset \"bogus\"")));
+        assert!(msgs
+            .iter()
+            .all(|m| m.ends_with("(keeping the last good version of this file)")));
+        // env vars and flags go through the same rules, one by one
+        std::fs::write(&f, "").unwrap();
+        o.env = Some(vec![
+            ("OOMTOP_GENERAL__REFRESH_MS".into(), "0".into()),
+            ("OOMTOP_HEADROOM__MIN_MARGIN".into(), "banana".into()),
+            ("OOMTOP_ADAPTERS__TIMEOUT_MS".into(), "300".into()),
+        ]);
+        o.flags = vec![("headroom.margin_pct".into(), "nan".into())];
+        let l = load_layered(&o);
+        assert_eq!(l.config.general.refresh_ms, 2000);
+        assert_eq!(l.config.headroom.min_margin, "1.5G");
+        assert_eq!(l.config.headroom.margin_pct, 8.0);
+        assert_eq!(l.config.adapters.timeout_ms, 300);
+        let msgs: Vec<String> = l.errors.iter().map(|e| e.to_string()).collect();
+        assert_eq!(msgs.len(), 3, "{msgs:#?}");
+        assert!(
+            msgs.iter()
+                .any(|m| m == "OOMTOP_GENERAL__REFRESH_MS: general.refresh_ms: must be ≥ 250 ms (perf budget, SPEC §14) (ignored)"),
+            "{msgs:#?}"
+        );
+        assert!(msgs
+            .iter()
+            .any(|m| m.starts_with("--set headroom.margin_pct: headroom.margin_pct: must be between")));
+        // runtime toggles too
+        let mut l = load_layered(&opts(d.path()));
+        let e = l.set_runtime("format.decimals", "9").unwrap_err();
+        assert!(
+            e.message.contains("format.decimals: must be between 0 and 3"),
+            "{e}"
+        );
+        assert_eq!(l.config.format.decimals, 1);
+    }
+
+    #[test]
+    fn host_files_are_per_machine_in_both_directories() {
+        let d = tempfile::tempdir().unwrap();
+        let sys = d.path().join("etc");
+        let user = d.path().join("user");
+        for dir in [&sys, &user] {
+            std::fs::create_dir_all(dir.join("config.d")).unwrap();
+        }
+        // regression: /etc/oomtop/config.d/host-*.toml applied on every machine
+        std::fs::write(sys.join("config.d/host-other.toml"), "[general]\nmouse = false\n").unwrap();
+        std::fs::write(sys.join("config.d/host-air.toml"), "[format]\ndecimals = 2\n").unwrap();
+        std::fs::write(sys.join("config.d/zz-site.toml"), "[format]\ndecimals = 3\n").unwrap();
+        std::fs::write(
+            user.join("config.d/host-limits.toml"),
+            "[appearance]\ntheme = \"mint\"\n",
+        )
+        .unwrap();
+        std::fs::write(
+            user.join("config.d/hosting.toml"),
+            "[appearance]\ndensity = \"compact\"\n",
+        )
+        .unwrap();
+        let mut o = opts(&user);
+        o.system_dir = Some(sys.clone());
+        let l = load_layered(&o);
+        assert!(l.errors.is_empty(), "{:?}", l.errors);
+        assert!(
+            l.config.general.mouse,
+            "another host's system file is not applied"
+        );
+        assert_eq!(
+            l.config.format.decimals, 2,
+            "this host's system file wins over system drop-ins"
+        );
+        assert_eq!(l.config.appearance.theme, "terminal");
+        assert_eq!(
+            l.config.appearance.density,
+            crate::model::Density::Compact,
+            "`hosting.toml` is a normal drop-in"
+        );
+        assert_eq!(
+            o.skipped_host_files(),
+            vec![
+                sys.join("config.d/host-other.toml"),
+                user.join("config.d/host-limits.toml")
+            ]
+        );
+        // regression: nothing said that host-limits.toml was being ignored
+        assert_eq!(l.notes.len(), 2, "{:?}", l.notes);
+        assert!(
+            l.notes[1].contains("host-limits.toml: not applied"),
+            "{}",
+            l.notes[1]
+        );
+        assert!(l.notes[1].contains("this host is \"air\""), "{}", l.notes[1]);
+    }
+
+    #[test]
+    fn origin_of_map_valued_settings() {
+        // regression: `config set adapters.ports '{ ollama = 11500 }'` answered "adapters.ports is still set
+        // by default, which takes precedence" because the default empty table kept its `default` origin
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("config.d")).unwrap();
+        let main = d.path().join("config.toml");
+        std::fs::write(
+            &main,
+            "[adapters]\nports = { ollama = 11500 }\n[aliases]\nllm = \"kind:model\"\n",
+        )
+        .unwrap();
+        let o = opts(d.path());
+        let l = load_layered(&o);
+        assert_eq!(l.origin("adapters.ports").to_string(), "config.toml:2");
+        assert_eq!(l.origin("adapters.ports.ollama").to_string(), "config.toml:2");
+        assert_eq!(l.origin("aliases").to_string(), "config.toml:4");
+        assert_eq!(l.origin("adapters.enabled"), Origin::Default);
+        assert_eq!(l.origin("protected.names"), Origin::Default);
+        assert_eq!(l.origin("general"), Origin::Default, "a section nobody touched");
+        // several layers fill the map: the section reports the highest-precedence one
+        let dropin = d.path().join("config.d/50-x.toml");
+        std::fs::write(&dropin, "[adapters.ports]\nvllm = 8001\n").unwrap();
+        let mut l = load_layered(&o);
+        assert_eq!(l.origin("adapters.ports").to_string(), "50-x.toml:2");
+        assert_eq!(l.origin("adapters.ports.ollama").to_string(), "config.toml:2");
+        assert_eq!(l.origin("adapters").to_string(), "50-x.toml:2");
+        l.set_runtime("adapters.ports.ollama", "11434").unwrap();
+        assert_eq!(l.origin("adapters.ports"), Origin::Runtime);
+        // every effective leaf still has exactly one origin
+        assert!(l
+            .effective()
+            .iter()
+            .any(|e| e.key == "adapters.ports.vllm" && e.origin.to_string() == "50-x.toml:2"));
+    }
+
+    #[test]
+    fn no_learn_wins_and_empty_env_values_are_unset() {
+        let d = tempfile::tempdir().unwrap();
+        let mut o = opts(d.path());
+        // regression: applied alphabetically, OOMTOP_PERSONALIZATION__LEARN=true undid the opt-out
+        o.env = Some(vec![
+            ("OOMTOP_NO_LEARN".into(), "1".into()),
+            ("OOMTOP_PERSONALIZATION__LEARN".into(), "true".into()),
+            // regression: an empty variable set the theme to ""
+            ("OOMTOP_APPEARANCE__THEME".into(), String::new()),
+            ("OOMTOP_LAYOUT__NAME".into(), String::new()),
+        ]);
+        let l = load_layered(&o);
+        assert!(l.errors.is_empty(), "{:?}", l.errors);
+        assert!(!l.config.personalization.learn);
+        assert_eq!(
+            l.origin("personalization.learn").to_string(),
+            "env OOMTOP_NO_LEARN"
+        );
+        assert_eq!(l.config.appearance.theme, "terminal");
+        assert_eq!(l.origin("appearance.theme"), Origin::Default);
+        // OOMTOP_NO_LEARN=0 is not an opt-out, and an explicit flag still outranks the environment
+        o.env = Some(vec![("OOMTOP_NO_LEARN".into(), "0".into())]);
+        assert!(load_layered(&o).config.personalization.learn);
+        o.env = Some(vec![("OOMTOP_NO_LEARN".into(), "1".into())]);
+        o.flags = vec![("personalization.learn".into(), "true".into())];
+        assert!(load_layered(&o).config.personalization.learn);
     }
 
     #[test]

@@ -5,10 +5,10 @@
 //!
 //! | value | placeholder |
 //! |---|---|
-//! | secrets (`--token x`, `KEY=…`, URL credentials, known token formats, high-entropy strings) | `<secret>` |
+//! | secrets (`--token x`, `KEY=…`, `-u user:password`, `mysql -p…`, URL credentials, known token formats, UUIDs, hex of 32+ digits, high-entropy strings) | `<secret>` |
 //! | integers, floats, sizes/durations (`7861`, `0.5`, `4g`, `30s`) | `<n>` |
 //! | versions (`9.8.0`, `v1.2.3-rc1`) | `<ver>` |
-//! | UUIDs / long hex ids | `<uuid>` / `<hex>` |
+//! | hex ids of 16–31 digits (shorter than what redaction treats as a secret) | `<hex>` |
 //! | URLs, `host:port`, IP addresses | `<url>`, `<addr>`, `<ip>` |
 //! | paths | project-relative when under the project root, else `<file>` (has an extension) / `<path>` |
 //! | free text (prompts, contains whitespace) | `<text>` |
@@ -19,7 +19,7 @@
 //! never stored.
 
 use crate::model::{GroupKind, Process};
-use crate::redact::{is_secret_flag, looks_like_secret, redact_text, REDACTED};
+use crate::redact::{looks_like_secret, redact_cmdline, redact_text, REDACTED};
 use regex::Regex;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -361,20 +361,20 @@ pub fn cmdline_template(argv: &[String], project_root: Option<&str>) -> String {
     let argv = argv.as_ref();
     let (head, rest_start) = head_of(argv, project_root);
     let mut out = vec![head];
-    let mut next_secret = false;
-    for a in argv.iter().skip(rest_start) {
+    // The same stateful redaction as every export (`redact_cmdline`): the word after a secret flag, the
+    // password of `-u user:password`, `mysql -pSECRET`, `sshpass -p …`. Only the arguments that can reach
+    // the template are looked at (it keeps `MAX_TOKENS`).
+    let window = &argv[..argv.len().min(rest_start + MAX_TOKENS)];
+    let redacted = redact_cmdline(window);
+    for a in redacted.into_iter().skip(rest_start) {
         if out.len() >= MAX_TOKENS {
             break;
         }
-        if next_secret {
-            out.push("<secret>".into());
-            next_secret = false;
-            continue;
-        }
-        next_secret = is_secret_flag(a);
-        let a = redact_text(a);
         if a == REDACTED {
             out.push("<secret>".into());
+        } else if a.starts_with('-') && !a.contains('=') && a.contains(REDACTED) {
+            // `-p‹password›` glued to its flag
+            out.push(a.replace(REDACTED, "<secret>"));
         } else if let Some((flag, val)) = a.split_once('=').filter(|(f, _)| f.starts_with('-')) {
             out.push(format!("{flag}={}", normalize_value(val, project_root)));
         } else if let Some((key, val)) = a
@@ -454,12 +454,14 @@ pub fn template_head(p: &Process) -> String {
 }
 
 /// Stable executable basename: the exe file name, unless it is a bare version (self-updating CLIs such as
-/// `~/.local/share/claude/versions/2.1.3`), in which case argv[0] / the process name is used.
+/// `~/.local/share/claude/versions/2.1.3`), in which case argv[0] / the process name is used. A versioned
+/// interpreter binary loses its minor version (`python3.12` → `python3`, `perl5.36.0` → `perl5`), so the
+/// fingerprint survives an interpreter upgrade.
 pub fn exe_basename(p: &Process) -> String {
     let r = re();
     let exe = basename(&p.exe);
     if !exe.is_empty() && !r.ver.is_match(exe) && !r.num.is_match(exe) {
-        return exe.to_string();
+        return unversioned_interpreter(exe).to_string();
     }
     let a0 = p
         .cmdline
@@ -467,9 +469,17 @@ pub fn exe_basename(p: &Process) -> String {
         .map(|a| basename(a).trim_start_matches('-'))
         .unwrap_or("");
     if !a0.is_empty() && !r.ver.is_match(a0) {
-        return a0.to_string();
+        return unversioned_interpreter(a0).to_string();
     }
     p.name.clone()
+}
+
+/// `python3.12` → `python3`: an interpreter name cut at its first `.`; anything else unchanged.
+fn unversioned_interpreter(name: &str) -> &str {
+    match name.split_once('.') {
+        Some((major, _)) if re().interp.is_match(name) && re().interp.is_match(major) => major,
+        _ => name,
+    }
 }
 
 /// Project root with version / number / id path components placeholder-ized (`~/.gradle/daemon/9.8.0` →
@@ -799,5 +809,59 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(project_root(&p), None);
+    }
+
+    /// Audit finding 6: an interpreter upgrade (`python3.12` → `python3.13`) keeps the fingerprint.
+    #[test]
+    fn interpreter_minor_versions_do_not_change_the_identity() {
+        let py = |exe: &str| Process {
+            exe: exe.into(),
+            cmdline: v(&[exe, "studio.py", "--port", "7861"]),
+            ..Default::default()
+        };
+        let (a, b) = (
+            py("/opt/homebrew/bin/python3.12"),
+            py("/opt/homebrew/bin/python3.13"),
+        );
+        assert_eq!(exe_basename(&a), "python3");
+        assert_eq!(exe_basename(&b), "python3");
+        assert_eq!(exe_basename(&py("/usr/bin/python3")), "python3");
+        assert_eq!(exe_basename(&py("/usr/bin/perl5.36.0")), "perl5");
+        assert_eq!(exe_basename(&py("/usr/bin/ruby3.3")), "ruby3");
+        // not interpreters: names with dots stay whole
+        assert_eq!(exe_basename(&py("/usr/bin/sd-server.bin")), "sd-server.bin");
+        assert_eq!(exe_basename(&py("/opt/x/node.exe")), "node.exe");
+        assert_eq!(
+            process_fingerprint(GroupKind::Other, &a),
+            process_fingerprint(GroupKind::Other, &b)
+        );
+    }
+
+    /// Audit finding 7: the template applies the same stateful redaction as `redact_cmdline`, so a
+    /// password never reaches the template (or the hash) in the forms a single argument does not reveal.
+    #[test]
+    fn template_uses_the_stateful_redaction() {
+        for argv in [
+            v(&["curl", "-u", "bob:hunter2", "https://example.com"]),
+            v(&["curl", "--user=bob:hunter2", "https://example.com"]),
+            v(&["mysql", "-uroot", "-phunter2", "shop"]),
+            v(&["sshpass", "-p", "hunter2", "ssh", "host"]),
+            v(&["tool", "--pwd", "hunter2", "run"]),
+            v(&["mount", "-o", "username=bob,password=hunter2", "/mnt"]),
+        ] {
+            let t = cmdline_template(&argv, None);
+            assert!(!t.contains("hunter2"), "{argv:?} → {t}");
+            assert!(t.contains("<secret>"), "{argv:?} → {t}");
+            assert!(!t.contains(REDACTED), "{argv:?} → {t}");
+        }
+        assert_eq!(
+            cmdline_template(&v(&["mysql", "-uroot", "-phunter2", "shop"]), None),
+            "mysql -uroot -p<secret> shop"
+        );
+        // two passwords → one template (and one fingerprint)
+        assert_eq!(
+            cmdline_template(&v(&["curl", "-u", "bob:hunter2", "https://a.example"]), None),
+            cmdline_template(&v(&["curl", "-u", "bob:other-pw", "https://a.example"]), None)
+        );
     }
 }

@@ -4,10 +4,16 @@
 //!
 //! Decision rules (conservative):
 //! - Host RAM: `need.bytes ≤ headroom` (headroom already subtracts the safety margin). On unified memory a
-//!   GPU-resident need is host RAM too, so the host need is `max(bytes, gpu_bytes)`.
-//! - GPU (SPEC §8.1): a GPU-resident need must also fit `budget − in use − margin` of one device (unified:
-//!   the Metal working set; discrete: the device with the most free VRAM). Unknown GPU state is noted and
-//!   not treated as a pass *or* a fail of the host check.
+//!   GPU-resident need is host RAM too, so the host need is `max(bytes, gpu_bytes)`. "Unified" is decided
+//!   per device: the host is unified (Apple Silicon, or only iGPUs/APUs), or the device the need is checked
+//!   against is. An iGPU next to a discrete GPU does not charge a VRAM need to host RAM.
+//! - GPU (SPEC §8.1): a GPU-resident need must also fit `budget − in use − margin` of one device: a
+//!   discrete device that fits (the one with the most free VRAM), else a unified device that fits (the
+//!   Metal working set on Apple Silicon), else the device with the most room (it gives the shortfall).
+//!   Unknown GPU state is noted and not treated as a pass *or* a fail of the host check.
+//! - A [`Need`] carries the host and GPU parts separately. [`Need::from_estimate`] charges a GPU-resident
+//!   model to **both** in full, also on a discrete GPU (conservative: loaders map or stage the file through
+//!   host memory); callers that know better pass `bytes` and `gpu_bytes` themselves.
 //! - Reclaim: greedy over candidates, largest gain first, until both shortfalls are covered; then a prune
 //!   pass drops candidates that turned out unnecessary (smallest first) so the plan stops as little as
 //!   possible. Candidates are only groups oomtop may suggest ([`crate::headroom::is_reclaim_candidate`]).
@@ -179,13 +185,25 @@ pub fn reclaim_candidates(snapshot: &Snapshot) -> Vec<ReclaimCandidate> {
     v
 }
 
-/// Picks the accelerator a GPU need is checked against: the unified GPU if any, else the discrete device
-/// with the most headroom. Devices without usable data are skipped.
-fn pick_gpu(gpus: &[GpuHeadroom]) -> Option<&GpuHeadroom> {
-    let usable = || gpus.iter().filter(|g| g.headroom.is_some());
-    usable()
-        .find(|g| g.unified)
-        .or_else(|| usable().max_by_key(|g| g.headroom.unwrap_or(i64::MIN)))
+/// Picks the accelerator a GPU need of `need` bytes is checked against. Devices without usable data are
+/// skipped. Order: a discrete device the need fits on (most headroom first) — an iGPU/APU is never preferred
+/// over it; else a unified device it fits on; else the device with the most headroom, which gives the
+/// smallest shortfall. Ties go to the first device listed.
+fn pick_gpu(gpus: &[GpuHeadroom], need: u64) -> Option<&GpuHeadroom> {
+    let room = |g: &GpuHeadroom| g.headroom.unwrap_or(i64::MIN);
+    let fits = |g: &&GpuHeadroom| shortfall(need, room(g)) == 0;
+    // `max_by_key` returns the last maximum; iterate reversed so the first listed device wins a tie.
+    let best = |unified: Option<bool>, must_fit: bool| {
+        gpus.iter()
+            .rev()
+            .filter(|g| g.headroom.is_some())
+            .filter(|g| unified.is_none_or(|u| g.unified == u))
+            .filter(|g| !must_fit || fits(g))
+            .max_by_key(|g| room(g))
+    };
+    best(Some(false), true)
+        .or_else(|| best(Some(true), true))
+        .or_else(|| best(None, false))
 }
 
 /// Amounts in the stored `reason`: the default display units (IEC, one decimal — what the CLI prints with
@@ -256,10 +274,10 @@ pub fn can_fit(need: &Need, headroom: &Headroom, candidates: &[ReclaimCandidate]
             .then_with(|| a.group_id.cmp(&b.group_id))
     });
     let candidates = sorted;
-    let gpu = need.gpu_bytes.and_then(|_| pick_gpu(&headroom.gpu));
-    let unified = headroom.unified_memory
-        || gpu.map(|g| g.unified).unwrap_or(false)
-        || headroom.gpu.iter().any(|g| g.unified);
+    let gpu = need.gpu_bytes.and_then(|n| pick_gpu(&headroom.gpu, n));
+    // Host RAM is charged for the GPU need only when the host is unified or the device picked is: an iGPU
+    // that merely exists next to a discrete GPU does not turn a VRAM need into a RAM need.
+    let unified = headroom.unified_memory || gpu.map(|g| g.unified).unwrap_or(false);
     let host_need = match need.gpu_bytes {
         Some(g) if unified => need.bytes.max(g),
         _ => need.bytes,
@@ -557,6 +575,55 @@ mod tests {
         let a = can_fit(&need, &hr(40 * GIB as i64), &[]);
         assert_eq!(a.fit, Fit::Yes);
         assert!(!a.gpu_checked);
+    }
+
+    #[test]
+    fn hybrid_host_checks_a_gpu_need_against_the_discrete_device_only() {
+        // Intel iGPU (unified, no usable memory data) + a discrete GPU with 22 GiB of VRAM headroom, on a
+        // host with 4 GiB of RAM headroom.
+        let mut h = hr(4 * GIB as i64);
+        h.gpu.push(GpuHeadroom {
+            accelerator_id: "igpu".into(),
+            unified: true,
+            headroom: None,
+            ..Default::default()
+        });
+        h.gpu.push(gpu("dgpu", false, 23 * GIB, GIB));
+        let need = Need {
+            bytes: 0,
+            gpu_bytes: Some(20 * GIB),
+            label: None,
+        };
+        let a = can_fit(&need, &h, &[cand("gradle", 30 * GIB)]);
+        assert_eq!(a.host_need, 0, "a VRAM need is not host RAM on a hybrid host");
+        assert_eq!(a.gpu_device.as_deref(), Some("dgpu"));
+        assert_eq!(a.fit, Fit::Yes);
+
+        // An APU with usable data that would also fit is not preferred over the discrete device.
+        let mut h = hr(4 * GIB as i64);
+        h.gpu.push(gpu("apu", true, 30 * GIB, 0));
+        h.gpu.push(gpu("dgpu", false, 23 * GIB, GIB));
+        let a = can_fit(&need, &h, &[]);
+        assert_eq!(a.gpu_device.as_deref(), Some("dgpu"));
+        assert_eq!(a.host_need, 0);
+        assert_eq!(a.fit, Fit::Yes);
+
+        // Only the APU has room: it is picked, and then the need is host RAM too.
+        let mut h = hr(4 * GIB as i64);
+        h.gpu.push(gpu("apu", true, 30 * GIB, 0));
+        h.gpu.push(gpu("dgpu", false, 8 * GIB, GIB));
+        let a = can_fit(&need, &h, &[]);
+        assert_eq!(a.gpu_device.as_deref(), Some("apu"));
+        assert_eq!(a.host_need, 20 * GIB);
+        assert_eq!(a.fit, Fit::No { shortfall: 16 * GIB });
+
+        // Nothing fits: the device with the most room gives the shortfall (first listed wins a tie).
+        let mut h = hr(40 * GIB as i64);
+        h.gpu.push(gpu("a", false, 9 * GIB, GIB));
+        h.gpu.push(gpu("b", false, 9 * GIB, GIB));
+        let a = can_fit(&need, &h, &[]);
+        assert_eq!(a.gpu_device.as_deref(), Some("a"));
+        assert_eq!(a.gpu_shortfall, Some(12 * GIB));
     }
 
     #[test]

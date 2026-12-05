@@ -395,6 +395,15 @@ impl MacHostSource {
                             h.sysctl_str.insert(format!("{}{file}", keys::JETSAM_PREFIX), j);
                         }
                     }
+                    // Reports left unparsed for lack of budget: say so (partial, or unavailable when none
+                    // was parsed) instead of presenting an incomplete list as the whole truth.
+                    let skipped = self.jetsam.skipped();
+                    if skipped > 0 {
+                        h.sysctl_str.insert(
+                            format!("{}{}", keys::UNAVAILABLE_PREFIX, keys::PART_JETSAM),
+                            format!("sample time budget spent: {skipped} recent report(s) not parsed yet"),
+                        );
+                    }
                 }
                 Err(e) => {
                     h.sysctl_str
@@ -1048,6 +1057,10 @@ struct CachedIdentity {
     /// Last `proc_pid_rusage`, whether the process used no CPU between the last two reads, and how many
     /// reads in a row reused it.
     last_ru: Option<MacRusage>,
+    /// When `last_ru` was really read (monotonic): bounds how old a repeated reading may be.
+    last_ru_at: Option<Instant>,
+    /// When `threads` was really read.
+    threads_at: Option<Instant>,
     idle: bool,
     reused: u32,
 }
@@ -1058,6 +1071,28 @@ const THREADS_EVERY: u32 = 5;
 /// `IDLE_RUSAGE_EVERY`th read (footprint of an idle process is at most that many refreshes old; any CPU
 /// use shows at the next real read). Busy processes are read every time (SPEC §14 CPU budget).
 const IDLE_RUSAGE_EVERY: u32 = 3;
+/// …and never repeated once it is older than this, however few reads happened in between: on-demand
+/// callers (MCP: one read per call, calls up to 30 s apart) and slow refresh intervals must not get a
+/// footprint from the previous call. Two repeats at the default 2 s refresh are 2 s and 4 s old.
+pub const IDLE_RUSAGE_MAX_AGE: Duration = Duration::from_millis(4_500);
+/// Same bound for the cached thread count of an idle process.
+pub const IDLE_THREADS_MAX_AGE: Duration = Duration::from_secs(10);
+
+/// Whether an idle process's last rusage may be repeated instead of re-read: only for a process that used
+/// no CPU between its last two real reads, at most `IDLE_RUSAGE_EVERY − 1` times in a row, and only while
+/// the reading is younger than [`IDLE_RUSAGE_MAX_AGE`].
+fn may_reuse_rusage(idle: bool, reused: u32, age: Option<Duration>) -> bool {
+    idle && reused + 1 < IDLE_RUSAGE_EVERY && age.is_some_and(|a| a < IDLE_RUSAGE_MAX_AGE)
+}
+
+/// Rotates a pid listing so it starts at the entry where the previous, budget-truncated read stopped
+/// (`resume_at`); a complete read leaves no resume point. Without this a truncated listing would drop the
+/// same processes on every sample.
+fn rotate_pids(pids: &mut [i32], resume_at: Option<i32>) {
+    if let Some(i) = resume_at.and_then(|p| pids.iter().position(|x| *x == p)) {
+        pids.rotate_left(i);
+    }
+}
 
 const EPERM_REASON: &str = "other user's process (needs root)";
 
@@ -1069,6 +1104,8 @@ pub struct MacProcSource {
     responsible: Option<ResponsibleFn>,
     timebase: (u32, u32),
     ncpu: u32,
+    /// First pid the last read could not reach before its budget ran out (the next read starts there).
+    resume_at: Option<i32>,
 }
 
 impl std::fmt::Debug for MacProcSource {
@@ -1094,6 +1131,7 @@ impl MacProcSource {
             responsible: responsible_fn(),
             timebase: timebase(),
             ncpu: sysctl_int("hw.ncpu").unwrap_or(1).max(1) as u32,
+            resume_at: None,
         }
     }
 }
@@ -1105,7 +1143,8 @@ impl Source for MacProcSource {
 
     fn read(&mut self, budget: Duration) -> Result<RawSample, SourceError> {
         let start = Instant::now();
-        let pids = list_pids();
+        let mut pids = list_pids();
+        rotate_pids(&mut pids, self.resume_at.take());
         if pids.is_empty() {
             return Err(SourceError::Unavailable(
                 "proc_listallpids returned nothing".into(),
@@ -1120,6 +1159,7 @@ impl Source for MacProcSource {
         for pid in pids {
             if start.elapsed() > budget {
                 truncated = true;
+                self.resume_at = Some(pid);
                 break;
             }
             // Other users' processes: straight from the batch (PROC_PIDTBSDINFO would be refused). Same
@@ -1172,12 +1212,15 @@ impl Source for MacProcSource {
                     threads: None,
                     threads_age: 0,
                     last_ru: None,
+                    last_ru_at: None,
+                    threads_at: None,
                     idle: false,
                     reused: 0,
                 }
             });
             let denied = entry.denied_uid == Some(b.uid);
-            let reuse = entry.idle && entry.reused + 1 < IDLE_RUSAGE_EVERY && entry.last_ru.is_some();
+            let reuse = entry.last_ru.is_some()
+                && may_reuse_rusage(entry.idle, entry.reused, entry.last_ru_at.map(|t| t.elapsed()));
             let (ru, ru_err) = if denied {
                 (None, Some(EPERM_REASON.to_string()))
             } else if reuse {
@@ -1190,6 +1233,7 @@ impl Source for MacProcSource {
                         entry.idle = entry.last_ru.as_ref().is_some_and(|l| cpu(l) == cpu(&r));
                         entry.reused = 0;
                         entry.last_ru = Some(r.clone());
+                        entry.last_ru_at = Some(Instant::now());
                         (Some(r), None)
                     }
                     Err(e) => {
@@ -1197,6 +1241,7 @@ impl Source for MacProcSource {
                             entry.denied_uid = Some(b.uid);
                         }
                         entry.last_ru = None;
+                        entry.last_ru_at = None;
                         (None, Some(e))
                     }
                 }
@@ -1206,7 +1251,13 @@ impl Source for MacProcSource {
             // (few per refresh), idle ones reuse the cached thread count (SPEC §14 CPU budget).
             let (threads, running_threads) = if ru.is_none() {
                 (None, None)
-            } else if entry.idle && entry.threads.is_some() && entry.threads_age + 1 < THREADS_EVERY {
+            } else if entry.idle
+                && entry.threads.is_some()
+                && entry.threads_age + 1 < THREADS_EVERY
+                && entry
+                    .threads_at
+                    .is_some_and(|t| t.elapsed() < IDLE_THREADS_MAX_AGE)
+            {
                 entry.threads_age += 1;
                 (entry.threads, Some(0))
             } else {
@@ -1214,6 +1265,7 @@ impl Source for MacProcSource {
                 match task_threads(pid) {
                     Some((t, r)) => {
                         entry.threads = Some(t);
+                        entry.threads_at = Some(Instant::now());
                         (Some(t), Some(if entry.idle { 0 } else { r }))
                     }
                     None => {
@@ -1327,6 +1379,80 @@ mod tests {
             &d.status[extras::status_keys::POWER],
             oomtop_core::SourceStatus::Unavailable(r) if r.contains("budget")
         ));
+    }
+
+    /// The idle shortcut is bounded by age, not only by read count: an on-demand read long after the last
+    /// real one (MCP calls up to 30 s apart) must re-read instead of repeating a stale footprint.
+    #[test]
+    fn idle_rusage_reuse_is_bounded_by_age_and_count() {
+        let fresh = Some(Duration::from_secs(2));
+        assert!(may_reuse_rusage(true, 0, fresh));
+        assert!(may_reuse_rusage(true, 1, Some(Duration::from_secs(4))));
+        assert!(!may_reuse_rusage(true, 2, fresh), "every 3rd read is real");
+        assert!(
+            !may_reuse_rusage(false, 0, fresh),
+            "busy processes are always read"
+        );
+        assert!(!may_reuse_rusage(true, 0, Some(IDLE_RUSAGE_MAX_AGE)));
+        assert!(!may_reuse_rusage(true, 0, Some(Duration::from_secs(20))));
+        assert!(!may_reuse_rusage(true, 0, None));
+    }
+
+    /// Live: after the age bound has passed, every rusage in the next read is a fresh one.
+    #[test]
+    fn stale_idle_rusage_is_reread_live() {
+        let mut p = MacProcSource::default();
+        let budget = Duration::from_secs(2);
+        let _ = p.read(budget).expect("procs");
+        std::thread::sleep(Duration::from_millis(30));
+        let b = p.read(budget).expect("procs"); // idle flags are known from here on
+        std::thread::sleep(Duration::from_millis(30));
+        let c = p.read(budget).expect("procs");
+        let stamps = |r: &RawSample| match &r.payload {
+            RawPayload::MacProcs(x) => x
+                .procs
+                .iter()
+                .filter_map(|p| Some(((p.pid, p.start_tvsec), p.rusage.as_ref()?.read_ms?)))
+                .collect::<HashMap<_, _>>(),
+            _ => HashMap::new(),
+        };
+        let (sb, sc) = (stamps(&b), stamps(&c));
+        let repeated = sc.iter().filter(|(k, v)| sb.get(*k) == Some(*v)).count();
+        assert!(repeated > 0, "idle processes are repeated within the age bound");
+        // Pretend the last real reads happened long ago (what a 20 s gap between MCP calls looks like).
+        let past = Instant::now().checked_sub(IDLE_RUSAGE_MAX_AGE + Duration::from_secs(1));
+        let Some(past) = past else { return };
+        for e in p.cache.values_mut() {
+            e.last_ru_at = e.last_ru_at.map(|_| past);
+            e.reused = 0;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        let d = p.read(budget).expect("procs");
+        let sd = stamps(&d);
+        let stale = sd
+            .iter()
+            .filter(|(k, v)| sb.get(*k) == Some(*v) || sc.get(*k) == Some(*v))
+            .count();
+        assert_eq!(stale, 0, "no rusage older than IDLE_RUSAGE_MAX_AGE is repeated");
+    }
+
+    #[test]
+    fn truncated_listings_resume_where_they_stopped() {
+        let mut pids = vec![50, 40, 30, 20, 10];
+        rotate_pids(&mut pids, Some(30));
+        assert_eq!(pids, vec![30, 20, 10, 50, 40]);
+        rotate_pids(&mut pids, None);
+        assert_eq!(pids, vec![30, 20, 10, 50, 40]);
+        rotate_pids(&mut pids, Some(99)); // exited meanwhile: listing order kept
+        assert_eq!(pids, vec![30, 20, 10, 50, 40]);
+        // Live: a zero budget truncates at the first pid and remembers it.
+        let mut p = MacProcSource::default();
+        let raw = p.read(Duration::ZERO).expect("procs");
+        let RawPayload::MacProcs(x) = &raw.payload else {
+            panic!("unexpected payload")
+        };
+        assert!(x.truncated);
+        assert!(p.resume_at.is_some());
     }
 
     /// Corrupt/truncated KERN_PROCARGS2 buffers never panic or over-allocate.

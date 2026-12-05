@@ -14,7 +14,7 @@ color alone: state also has a glyph (● ▲ ■) in every theme.
 $ oomtop theme list                    # built-ins and your themes (current one marked)
 $ oomtop theme preview ember           # every token rendered in this terminal, plus a mock header
 $ oomtop theme preview ember --variant light --color 256
-$ oomtop theme check my-theme          # unknown tokens/colors, blue/purple defaults, contrast (exit 1 on issues)
+$ oomtop theme check my-theme          # unknown tokens/colors, contrast (exit 1 on issues)
 $ oomtop theme import gruvbox.yaml     # base16/base24, iTerm2 .itermcolors, Ghostty, Kitty, Alacritty
 $ oomtop theme export mono -o ~/.config/oomtop/themes/my-mono.toml   # start from a built-in
 $ oomtop config set appearance.theme my-mono
@@ -60,7 +60,7 @@ Colors:
 | Form | Example | Meaning |
 |---|---|---|
 | ANSI name | `"yellow"`, `"bright-black"` | your terminal's palette entry |
-| ANSI index | `"3"`, `"208"` | 0–15 palette, 16–255 xterm cube (dropped at 16-color depth) |
+| ANSI index | `"3"`, `"208"` | 0–15: your terminal's palette. 16–255: the xterm 256-color table (at 16-color depth, mapped to the nearest of the 16 ANSI colors) |
 | `"default"` | | the terminal's own foreground/background |
 | hex | `"#ffb547"` | truecolor; downsampled to the nearest 256/16 color when needed |
 | reference | `"@ui.accent"` | another token's fg (or bg, when used as `bg`) |
@@ -92,8 +92,8 @@ live-reloaded on save.
 ### Rules `theme check` enforces
 
 - Every token and color is valid; inheritance has no cycles.
-- **No blue/purple defaults** for accents and states (a design rule of the project); pick them deliberately in a
-  user theme if you want them — `check` reports them so you know.
+- **No blue/purple in the built-in themes** (a design rule of the project). The rule is for shipped themes only:
+  your own theme may use them, and `check` does not report them there.
 - **Contrast** for themes with hex colors: text tokens ≥ 4.5:1 against the surface, state colors ≥ 3:1 (WCAG).
   Failing tokens are nudged in lightness at load and reported; the `terminal` theme's colors are whatever your
   terminal defines, so there is nothing to check.

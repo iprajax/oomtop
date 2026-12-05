@@ -258,6 +258,12 @@ pub fn group<'a>(s: &'a Snapshot, id: &str) -> &'a Group {
     })
 }
 
+/// Group id of the k-th Claude Code session of [`mac_machine`]: keyed by rule and root pid (the `claude`
+/// process of tab k), never by the session id its children carry.
+pub fn session_group(k: usize) -> String {
+    format!("agent:builtin:claude-code:{}", 412 + 10 * k)
+}
+
 pub fn sid12(session: &str) -> String {
     hash_marker(session)[..12].to_string()
 }

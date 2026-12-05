@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline         ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb.........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ You╭ Why is it slow? · esc close ───────────────────────────────────────────────────────────────────────────────╮─────
 ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
  sd-s│1. ▲ Swapping heavily  (score 0.64)                                                                         │
@@ -40,18 +40,18 @@ bbbaabeeeeebbbbbbbbbbbbbbbdddddddddddddd........................................
 bbb..b............................................................................................................baaaaa
    Cl│     · memorystatus level 13% available                                                                     │
 bbbiib............................................................................................................biiiii
-   Ch│     · available 3.1G                                                                                       │
-bbb..b............................................................................................................baaaaa
-   Cl│     · swap 6.1G / 7.0G                                                                                     │
+   Cl│     · available 3.1G                                                                                       │
 bbbbbb............................................................................................................baaaaa
+   Ch│     · swap 6.1G / 7.0G                                                                                     │
+bbb..b............................................................................................................baaaaa
    ch│     · largest: sd-server · qwen-image-studio 9.9G, KotlinCompileDaemon 3.0G, Google Chrome 2.9G            │mable
 bbb..b............................................................................................................bccccc
    Cl│     fix: stop 2 idle build daemons + 1 orphan (≈3.0G)                                                      │
 bbb..bcccccccccccccccccccccccccccccccccccccccccccccccccccccc......................................................baaaaa
-   cl│3. ▲ Thermal throttling — running at 72% speed  (score 0.52)                                                │
-bbb..beeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddd................................................baaaaa
-   Cl│     · P-cluster at 70% of max clock (71% busy) with thermal pressure moderate                              │
-bbbbbb............................................................................................................baaaaa
+   Cl│3. ▲ Thermal throttling — running at 72% speed  (score 0.52)                                                │
+bbbbbbeeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddd................................................baaaaa
+   cl│     · P-cluster at 70% of max clock (71% busy) with thermal pressure moderate                              │
+bbb..b............................................................................................................baaaaa
    Cl│     · thermal pressure moderate                                                                            │
 bbbbbb............................................................................................................baaaaa
    Wi│     · package power 11.8 W                                                                                 │d

@@ -405,3 +405,272 @@ fn get_headroom_summary_states_the_headroom_can_fit_uses() {
     );
     c.finish();
 }
+
+// ---------------------------------------------------------------------------------------------------------
+// Second audit: the post-reclaim wait and unmeasured swap gain
+// ---------------------------------------------------------------------------------------------------------
+
+use oomtop_core::history::History;
+use oomtop_core::provider::SnapshotProvider;
+use oomtop_core::Snapshot;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+/// What the Gradle daemon does after SIGTERM in [`AfterSignal`].
+#[derive(Clone, Copy)]
+enum Fate {
+    /// Gone (and its memory back) this long after the signal.
+    ExitsAfter(Duration),
+    /// Still listed, footprint down to a tenth: tearing down.
+    Shrinks,
+    /// Ignores the signal.
+    Stays,
+}
+
+/// The fixture, changing once the actuator has "sent" its signal.
+struct AfterSignal {
+    signalled: Arc<Mutex<Option<Instant>>>,
+    fate: Fate,
+    history: History,
+}
+
+impl SnapshotProvider for AfterSignal {
+    fn snapshot(&mut self) -> Snapshot {
+        let mut s = fixture();
+        let since = self.signalled.lock().unwrap().map(|t| t.elapsed());
+        let root = s.group(GRADLE).unwrap().root.unwrap();
+        match (since, self.fate) {
+            (Some(d), Fate::ExitsAfter(after)) if d >= after => {
+                s.processes.retain(|p| p.id != root);
+                let before = s.memory.available.value.unwrap();
+                s.memory.available.value = Some(before + 2 * GIB);
+            }
+            (Some(_), Fate::Shrinks) => {
+                let p = s.processes.iter_mut().find(|p| p.id == root).unwrap();
+                let fp = p.mem.footprint_or_pss.value.unwrap();
+                p.mem.footprint_or_pss.value = Some(fp / 10);
+            }
+            _ => {}
+        }
+        s
+    }
+    fn history(&self) -> &History {
+        &self.history
+    }
+}
+
+/// Records when it was asked to signal; signals nothing.
+struct Stamp(Arc<Mutex<Option<Instant>>>);
+
+impl Actuator for Stamp {
+    fn execute(&mut self, plan: &ActionPlan) -> Vec<ActionOutcome> {
+        *self.0.lock().unwrap() = Some(Instant::now());
+        plan.targets
+            .iter()
+            .map(|t| ActionOutcome {
+                target: t.clone(),
+                ok: true,
+                message: "sent SIGTERM".into(),
+                measured_gain: None,
+            })
+            .collect()
+    }
+}
+
+fn reclaim_gradle(fate: Fate, cfg: IoConfig) -> Value {
+    let signalled = Arc::new(Mutex::new(None));
+    let mut opts = options(true, None);
+    opts.provider = Box::new(AfterSignal {
+        signalled: signalled.clone(),
+        fate,
+        history: History::default(),
+    });
+    opts.actuator = Some(Box::new(Stamp(signalled)));
+    let mut c = FakeClient::start_exact(opts, cfg);
+    c.handshake(true);
+    reclaim(&mut c, 1, &[GRADLE]);
+    accept(&mut c);
+    let r = c.recv();
+    assert_conforms(&tool_definitions(true), "reclaim", &r["result"]);
+    c.finish();
+    r["result"]["structuredContent"].clone()
+}
+
+/// A daemon that needs 600 ms to shut down is waited for (default: a re-sample every 250 ms, 2 s at most).
+/// The re-samples used to run back to back within ~30 ms, so the answer was always "freed 0 B, not exited".
+#[test]
+fn reclaim_waits_for_a_slow_exit_before_measuring() {
+    let sc = reclaim_gradle(Fate::ExitsAfter(Duration::from_millis(600)), IoConfig::default());
+    assert_eq!(sc["status"], "done", "{sc}");
+    let o = &sc["outcomes"][0];
+    assert_eq!(
+        (&o["state"], &o["exited"]),
+        (&json!("exited"), &json!(true)),
+        "{sc}"
+    );
+    assert_eq!(sc["measured_gain"], 2 * GIB, "{sc}");
+    let waited = sc["waited_ms"].as_u64().unwrap();
+    assert!(
+        (600..2_000).contains(&waited),
+        "stops as soon as the root is gone: {waited} ms"
+    );
+    assert!(!sc["summary"].as_str().unwrap().contains("did not exit"), "{sc}");
+}
+
+/// After the bounded wait, "still tearing down" and "did not react" are different answers.
+#[test]
+fn reclaim_tells_still_exiting_from_did_not_exit() {
+    let quick = || IoConfig {
+        remeasure_interval: Duration::from_millis(30),
+        remeasure_max: Duration::from_millis(150),
+        ..Default::default()
+    };
+    let sc = reclaim_gradle(Fate::Shrinks, quick());
+    assert_eq!(sc["outcomes"][0]["state"], "exiting", "{sc}");
+    assert_eq!(sc["outcomes"][0]["exited"], false);
+    let summary = sc["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("still exiting") && !summary.contains("did not exit"),
+        "{summary}"
+    );
+
+    let sc = reclaim_gradle(Fate::Stays, quick());
+    assert_eq!(sc["outcomes"][0]["state"], "still_running", "{sc}");
+    let summary = sc["summary"].as_str().unwrap();
+    assert!(
+        summary.contains("did not exit within") && !summary.contains("still exiting"),
+        "{summary}"
+    );
+    let waited = sc["waited_ms"].as_u64().unwrap();
+    assert!((150..1_500).contains(&waited), "the wait is bounded: {waited} ms");
+}
+
+/// Unmeasured swap gain (macOS has none per process) is `null` in the total, never 0.
+#[test]
+fn unmeasured_swap_gain_is_null_not_zero() {
+    let mut s = fixture();
+    for g in &mut s.groups {
+        g.swap_gain =
+            oomtop_core::Measured::unavailable("Σ swapped", "not attributable per process on macOS");
+    }
+    let mut opts = options(false, None);
+    opts.provider = Box::new(oomtop_core::provider::StaticProvider::new(s));
+    let mut c = start(opts, false);
+    let r = c.call(1, "suggest_reclaim", json!({}));
+    assert_conforms(&tool_definitions(false), "suggest_reclaim", &r["result"]);
+    let sc = &r["result"]["structuredContent"];
+    assert!(!sc["candidates"].as_array().unwrap().is_empty(), "{sc}");
+    assert!(
+        sc["candidates"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|c| c["swap_gain"].is_null()),
+        "{sc}"
+    );
+    assert_eq!(sc["total_swap_gain"], Value::Null, "{sc}");
+    c.finish();
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Redacted group ids round-trip: listed in exported form, accepted back, never written out raw
+// ---------------------------------------------------------------------------------------------------------
+
+const KEY: &str = "hunter2secretvalue";
+
+/// The fixture with the Gradle daemon's label (and so its id's slug) carrying a credential.
+fn keyed() -> (Snapshot, String) {
+    let mut s = fixture();
+    let label = format!("GradleDaemon API_KEY={KEY}");
+    let raw_id = format!("daemon:{}", oomtop_core::attribution::slug(&label));
+    assert!(raw_id.contains(KEY), "the raw id embeds the secret: {raw_id}");
+    let g = s.groups.iter_mut().find(|g| g.id == GRADLE).unwrap();
+    g.id = raw_id.clone();
+    g.label = label;
+    (s, raw_id)
+}
+
+#[test]
+fn a_listed_redacted_group_id_can_be_reclaimed_and_no_output_names_the_secret() {
+    let (snap, raw_id) = keyed();
+    let rec = Recorder::default();
+    let mut opts = options(true, Some(rec.clone()));
+    opts.provider = Box::new(oomtop_core::provider::StaticProvider::new(snap));
+    let mut c = start(opts, true);
+
+    // Listed: the exported id, in the candidates and in the suggested command.
+    let r = c.call(1, "suggest_reclaim", json!({}));
+    assert!(!r.to_string().contains(KEY), "{r}");
+    let sc = &r["result"]["structuredContent"];
+    let listed = sc["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["group_id"].as_str().unwrap())
+        .find(|id| id.contains("redacted-"))
+        .expect("the keyed group is listed under a redacted id")
+        .to_string();
+    assert_ne!(listed, raw_id);
+    assert!(sc["command"].as_str().unwrap().contains(&listed), "{sc}");
+    let r = c.call(2, "list_groups", json!({}));
+    assert!(
+        r.to_string().contains(&listed) && !r.to_string().contains(KEY),
+        "{r}"
+    );
+
+    // Reclaimed by the listed id: the question, the plan and the result all use that id.
+    reclaim(&mut c, 3, &[&listed]);
+    let req = accept(&mut c);
+    let msg = req.to_string();
+    assert!(msg.contains(&listed) && !msg.contains(KEY), "{msg}");
+    let r = c.recv();
+    assert!(!r.to_string().contains(KEY), "{r}");
+    assert_conforms(&tool_definitions(true), "reclaim", &r["result"]);
+    let sc = &r["result"]["structuredContent"];
+    assert_eq!(sc["status"], "done", "{sc}");
+    assert_eq!(sc["targets"][0]["group_id"], listed.as_str());
+    assert_eq!(sc["outcomes"][0]["group_id"], listed.as_str());
+    let plans = rec.plans();
+    assert_eq!(plans.len(), 1);
+    assert_eq!(
+        plans[0].targets[0].group_id, raw_id,
+        "the actuator gets the real group"
+    );
+    assert_eq!(plans[0].targets[0].root, ProcId::new(300, 1_300));
+    c.finish();
+}
+
+#[test]
+fn raw_and_redacted_ids_name_one_group_and_only_the_redacted_form_is_written() {
+    let (snap, raw_id) = keyed();
+    let listed = oomtop_mcp::exported_group_id(&snap, &raw_id);
+    assert_eq!(
+        oomtop_mcp::resolve_group_id(&snap, &listed).as_deref(),
+        Some(raw_id.as_str())
+    );
+    assert_eq!(
+        oomtop_mcp::resolve_group_id(&snap, &raw_id).as_deref(),
+        Some(raw_id.as_str())
+    );
+    assert_eq!(
+        oomtop_mcp::resolve_group_id(&snap, "daemon:redacted-00000000"),
+        None
+    );
+
+    let mut opts = options(true, Some(Recorder::default()));
+    opts.provider = Box::new(oomtop_core::provider::StaticProvider::new(snap));
+    let mut c = start(opts, false); // no elicitation: the answer carries the manual command
+    reclaim(&mut c, 1, &[&raw_id, &listed, SYSTEM]);
+    let r = c.recv();
+    assert!(!r.to_string().contains(KEY), "{r}");
+    let sc = &r["result"]["structuredContent"];
+    assert_eq!(sc["status"], "needs_user", "{sc}");
+    assert_eq!(
+        sc["targets"].as_array().unwrap().len(),
+        1,
+        "both forms are one target: {sc}"
+    );
+    assert_eq!(sc["targets"][0]["group_id"], listed.as_str());
+    assert!(sc["command"].as_str().unwrap().contains(&listed), "{sc}");
+    c.finish();
+}

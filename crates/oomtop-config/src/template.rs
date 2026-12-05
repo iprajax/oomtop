@@ -112,8 +112,7 @@ pub fn init_template() -> String {
 
 /// JSON Schema (draft 2020-12) of `config.toml`.
 pub fn json_schema() -> String {
-    let schema = schemars::schema_for!(Config);
-    serde_json::to_string_pretty(&schema).unwrap_or_else(|_| "{}".into())
+    serde_json::to_string_pretty(&crate::schema::config_schema()).unwrap_or_else(|_| "{}".into())
 }
 
 #[cfg(test)]

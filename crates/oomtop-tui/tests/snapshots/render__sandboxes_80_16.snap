@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 [4 Sandboxes] 5 6        ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 [4 Sandboxes] 5 6  mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b..aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Sandboxes ──────────────────────────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    KIND           LABEL             HOST   CONFIG    GUEST STARTED BY

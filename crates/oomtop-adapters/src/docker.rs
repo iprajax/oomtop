@@ -120,7 +120,9 @@ pub fn parse_stats(v: &serde_json::Value) -> ContainerStats {
     let usage = ms.and_then(|m| m.get("usage")).and_then(|x| x.as_u64());
     let st = ms.and_then(|m| m.get("stats"));
     let inactive = st.and_then(|st| {
-        ["inactive_file", "total_inactive_file", "cache"]
+        // cgroup v1 reports both `inactive_file` (this cgroup only) and `total_inactive_file` (with its
+        // children); `docker stats` uses the hierarchical one. v2 has `inactive_file` only.
+        ["total_inactive_file", "inactive_file", "cache"]
             .iter()
             .find_map(|k| st.get(*k).and_then(|x| x.as_u64()))
     });
@@ -298,6 +300,12 @@ pub struct EngineProbe {
     pub containers: Vec<Sandbox>,
     /// Containers whose stats were skipped for the time budget (read on a later refresh).
     pub stats_skipped: usize,
+    /// Sandbox ids of those containers.
+    pub skipped_ids: Vec<String>,
+    /// Containers whose stats were requested in this probe.
+    pub stats_done: usize,
+    /// Skipped containers that show the value of an earlier refresh ([`carry_over`]).
+    pub stats_carried: usize,
     /// Why `/info` failed, when it did (VM size / CPU annotations are then missing).
     pub info_error: Option<String>,
 }
@@ -369,7 +377,7 @@ pub fn probe_engine(
             runtime: runtime.to_string(),
             label: c.name.clone(),
             host_pids: Vec::new(),
-            configured_mem: Measured::unavailable(runtime, "stats not read yet"),
+            configured_mem: Measured::unavailable(runtime, "limits not read yet"),
             guest_mem: Measured::unavailable(runtime, "stats not read yet"),
             limits: SandboxLimits::default(),
             started_by_group: vm_owner.clone(),
@@ -378,17 +386,26 @@ pub fn probe_engine(
         if done < max_stats && Instant::now() < end {
             done += 1;
             let id = &c.id;
-            if let Ok(v) = get_json(
+            // Say why there is no value: "not read yet" is only true for containers that were skipped.
+            sb.guest_mem = match get_json(
                 &ep.path,
                 &format!("/containers/{id}/stats?stream=false&one-shot=true"),
                 left(),
             ) {
-                let st = parse_stats(&v);
-                if let Some(ws) = st.working_set {
-                    sb.guest_mem = Measured::exact(ws, format!("{runtime} stats (usage − inactive file)"));
-                }
+                Ok(v) => match parse_stats(&v).working_set {
+                    Some(ws) => Measured::exact(ws, format!("{runtime} stats (usage − inactive file)")),
+                    None => Measured::unavailable(
+                        runtime,
+                        "engine reports no memory stats for this container (memory cgroup controller not available?)",
+                    ),
+                },
+                Err(e) => Measured::unavailable(runtime, format!("stats request failed: {e}")),
+            };
+            let inspect = get_json(&ep.path, &format!("/containers/{id}/json"), left());
+            if let Err(e) = &inspect {
+                sb.configured_mem = Measured::unavailable(runtime, format!("inspect request failed: {e}"));
             }
-            if let Ok(v) = get_json(&ep.path, &format!("/containers/{id}/json"), left()) {
+            if let Ok(v) = inspect {
                 let ins = parse_inspect(&v);
                 sb.limits = SandboxLimits {
                     mem_max: ins.mem_limit,
@@ -408,7 +425,9 @@ pub fn probe_engine(
             }
         } else {
             out.stats_skipped += 1;
+            out.skipped_ids.push(sb.id.clone());
             sb.guest_mem = Measured::unavailable(runtime, "stats budget exceeded; read on next refresh");
+            sb.configured_mem = Measured::unavailable(runtime, "stats budget exceeded; read on next refresh");
         }
         if native {
             // Every host process in the container's cgroup.
@@ -427,8 +446,63 @@ pub fn probe_engine(
         }
         out.containers.push(sb);
     }
+    out.stats_done = done;
     out.containers.sort_by(|a, b| a.label.cmp(&b.label));
     Ok(out)
+}
+
+/// Fills the containers `new` skipped for its budget with what `old` (the previous refresh of the same
+/// engine) knew: memory as an *estimate* that says it is an earlier reading, limits and host pids as they
+/// were. Without this, containers beyond the budget lose their numbers every other refresh and the VM's
+/// container sum jumps with whichever subset was read.
+pub fn carry_over(new: &mut EngineProbe, old: &EngineProbe) {
+    let runtime = new.runtime.clone();
+    for c in &mut new.containers {
+        if !new.skipped_ids.contains(&c.id) {
+            continue;
+        }
+        let Some(prev) = old.containers.iter().find(|p| p.id == c.id) else {
+            continue;
+        };
+        if let Some(v) = prev.guest_mem.value {
+            c.guest_mem = Measured::estimate(
+                v,
+                format!("{runtime} stats from an earlier refresh (not re-read this round)"),
+            );
+            new.stats_carried += 1;
+        }
+        if prev.configured_mem.is_available() {
+            c.configured_mem = prev.configured_mem.clone();
+        }
+        if c.limits == SandboxLimits::default() {
+            c.limits = prev.limits.clone();
+        }
+        for id in &prev.host_pids {
+            if !c.host_pids.contains(id) {
+                c.host_pids.push(*id);
+            }
+        }
+    }
+}
+
+/// Σ container memory of an engine, labelled with what it covers: containers without a value make it a lower
+/// bound, values carried over from an earlier refresh are named.
+pub fn container_sum(eng: &EngineProbe) -> Option<Measured<u64>> {
+    let vals: Vec<u64> = eng.containers.iter().filter_map(|c| c.guest_mem.value).collect();
+    if vals.is_empty() {
+        return None;
+    }
+    let n = eng.containers.len();
+    let missing = n - vals.len();
+    let source = match (missing, eng.stats_carried) {
+        (0, 0) => "Σ container memory (engine stats)".to_string(),
+        (0, c) => format!("Σ container memory (engine stats; {c} of {n} from an earlier refresh)"),
+        (m, 0) => format!("Σ container memory (engine stats; lower bound, {m} of {n} containers not read)"),
+        (m, c) => format!(
+            "Σ container memory (engine stats; lower bound, {m} of {n} containers not read, {c} from an earlier refresh)"
+        ),
+    };
+    Some(Measured::estimate(vals.iter().sum(), source))
 }
 
 /// Merges engine results into the process-level sandboxes: containers replace the shim entries whose
@@ -476,7 +550,7 @@ pub fn merge_engine(sandboxes: &mut Vec<Sandbox>, eng: &EngineProbe, s: &Snapsho
         return;
     }
     // VM-hosted engine: annotate the VM sandbox, then list containers (host cost is the VM's).
-    let working: Vec<u64> = eng.containers.iter().filter_map(|c| c.guest_mem.value).collect();
+    let working = container_sum(eng);
     let vm = sandboxes.iter_mut().find(|sb| {
         sb.kind == SandboxKind::Vm
             && match eng.runtime.as_str() {
@@ -499,8 +573,8 @@ pub fn merge_engine(sandboxes: &mut Vec<Sandbox>, eng: &EngineProbe, s: &Snapsho
                 v.limits.mem_max = Some(m);
             }
             v.limits.cpus = v.limits.cpus.or(eng.info.ncpu);
-            if !working.is_empty() {
-                v.guest_mem = Measured::estimate(working.iter().sum(), "Σ container memory (engine stats)");
+            if let Some(sum) = working {
+                v.guest_mem = sum;
             }
         }
         None => sandboxes.push(Sandbox {
@@ -512,10 +586,12 @@ pub fn merge_engine(sandboxes: &mut Vec<Sandbox>, eng: &EngineProbe, s: &Snapsho
             configured_mem: mem
                 .map(|m| Measured::exact(m, format!("{} /info MemTotal", eng.runtime)))
                 .unwrap_or_else(|| Measured::unavailable(eng.runtime.clone(), "not reported")),
-            guest_mem: if working.is_empty() {
-                Measured::unavailable(eng.runtime.clone(), "no running containers")
-            } else {
-                Measured::estimate(working.iter().sum(), "Σ container memory (engine stats)")
+            guest_mem: match working {
+                Some(sum) => sum,
+                None if eng.containers.is_empty() => {
+                    Measured::unavailable(eng.runtime.clone(), "no running containers")
+                }
+                None => Measured::unavailable(eng.runtime.clone(), "container stats not read yet"),
             },
             limits: SandboxLimits {
                 mem_max: mem,
@@ -794,5 +870,166 @@ mod tests {
                 path: sock
             }]
         );
+    }
+
+    /// cgroup v1 reports both keys; the hierarchical one is what `docker stats` subtracts.
+    #[test]
+    fn v1_prefers_total_inactive_file() {
+        let st = parse_stats(&v(
+            r#"{"memory_stats":{"usage":1000,"stats":{"inactive_file":10,"total_inactive_file":300,"cache":900}}}"#,
+        ));
+        assert_eq!(st.working_set, Some(700));
+        let st = parse_stats(&v(r#"{"memory_stats":{"usage":1000,"stats":{"cache":400}}}"#));
+        assert_eq!(st.working_set, Some(600), "oldest engines: cache");
+    }
+
+    fn container(id: &str, mem: Measured<u64>) -> Sandbox {
+        Sandbox {
+            id: id.into(),
+            kind: SandboxKind::Container,
+            runtime: "orbstack".into(),
+            label: id.into(),
+            guest_mem: mem,
+            configured_mem: Measured::unavailable("orbstack", "stats budget exceeded; read on next refresh"),
+            ..Default::default()
+        }
+    }
+
+    /// Containers skipped for the budget keep the previous refresh's numbers (as estimates that say so),
+    /// and the VM's sum says what it covers instead of silently shrinking.
+    #[test]
+    fn skipped_containers_keep_last_stats_and_the_sum_is_labelled() {
+        let skipped = || Measured::unavailable("orbstack", "stats budget exceeded; read on next refresh");
+        let mut old = EngineProbe {
+            runtime: "orbstack".into(),
+            containers: vec![
+                container(
+                    "orbstack:a",
+                    Measured::exact(100, "orbstack stats (usage − inactive file)"),
+                ),
+                container(
+                    "orbstack:b",
+                    Measured::exact(200, "orbstack stats (usage − inactive file)"),
+                ),
+                container("orbstack:c", skipped()),
+            ],
+            ..Default::default()
+        };
+        old.containers[1].configured_mem = Measured::exact(4096, "orbstack HostConfig.Memory");
+        old.containers[1].limits = SandboxLimits {
+            mem_max: Some(4096),
+            cpus: Some(2.0),
+        };
+        old.containers[1].host_pids = vec![ProcId::new(7, 1)];
+        assert_eq!(
+            container_sum(&old).unwrap().source,
+            "Σ container memory (engine stats; lower bound, 1 of 3 containers not read)"
+        );
+        // next refresh: a re-read, b and c skipped, d is new and skipped
+        let mut new = EngineProbe {
+            runtime: "orbstack".into(),
+            containers: vec![
+                container(
+                    "orbstack:a",
+                    Measured::exact(110, "orbstack stats (usage − inactive file)"),
+                ),
+                container("orbstack:b", skipped()),
+                container("orbstack:c", skipped()),
+                container("orbstack:d", skipped()),
+            ],
+            stats_skipped: 3,
+            skipped_ids: vec!["orbstack:b".into(), "orbstack:c".into(), "orbstack:d".into()],
+            ..Default::default()
+        };
+        let before = container_sum(&new).unwrap();
+        assert_eq!(
+            before.value,
+            Some(110),
+            "without carry-over the sum would drop from 300 to 110"
+        );
+        carry_over(&mut new, &old);
+        assert_eq!(new.stats_carried, 1);
+        let b = &new.containers[1];
+        assert_eq!(b.guest_mem.value, Some(200));
+        assert_eq!(b.guest_mem.quality, oomtop_core::Quality::Estimate);
+        assert!(
+            b.guest_mem.source.contains("earlier refresh"),
+            "{}",
+            b.guest_mem.source
+        );
+        assert_eq!(b.configured_mem.value, Some(4096));
+        assert_eq!(b.limits.cpus, Some(2.0));
+        assert_eq!(b.host_pids, vec![ProcId::new(7, 1)]);
+        assert_eq!(
+            new.containers[0].guest_mem.value,
+            Some(110),
+            "fresh values are not replaced"
+        );
+        assert!(
+            new.containers[2].guest_mem.value.is_none(),
+            "never read: still unknown, not zero"
+        );
+        let sum = container_sum(&new).unwrap();
+        assert_eq!(sum.value, Some(310));
+        assert_eq!(
+            sum.source,
+            "Σ container memory (engine stats; lower bound, 2 of 4 containers not read, 1 from an earlier refresh)"
+        );
+        // everything read → the plain label
+        new.containers.truncate(1);
+        new.stats_carried = 0;
+        assert_eq!(
+            container_sum(&new).unwrap().source,
+            "Σ container memory (engine stats)"
+        );
+        new.containers[0].guest_mem = skipped();
+        assert!(container_sum(&new).is_none());
+    }
+
+    /// A container the engine has no memory numbers for says so (it used to say "stats not read yet").
+    #[cfg(unix)]
+    #[test]
+    fn missing_memory_stats_are_explained() {
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("docker.sock");
+        let server = tiny_http::Server::http_unix(&sock).unwrap();
+        let h = std::thread::spawn(move || {
+            while let Ok(Some(req)) = server.recv_timeout(Duration::from_secs(2)) {
+                let url = req.url().to_string();
+                let (code, body) = if url.starts_with("/containers/json") {
+                    (200, CONTAINERS)
+                } else if url.contains("/stats") {
+                    (200, r#"{"memory_stats":{}}"#)
+                } else if url == "/info" {
+                    (200, INFO)
+                } else {
+                    (500, "boom")
+                };
+                let _ = req.respond(tiny_http::Response::from_string(body).with_status_code(code));
+            }
+        });
+        let ep = EngineSocket {
+            runtime: "docker",
+            path: sock.clone(),
+        };
+        let eng = probe_engine(
+            &ep,
+            &Snapshot::default(),
+            &HostEnv::default(),
+            Duration::from_secs(20),
+            Duration::from_secs(60),
+            8,
+            0,
+        )
+        .unwrap();
+        assert_eq!((eng.stats_done, eng.stats_skipped), (2, 0));
+        for c in &eng.containers {
+            let why = c.guest_mem.unavailable_reason().unwrap();
+            assert!(why.contains("no memory stats"), "{why}");
+            let why = c.configured_mem.unavailable_reason().unwrap();
+            assert!(why.contains("inspect request failed"), "{why}");
+        }
+        drop(eng);
+        h.join().unwrap();
     }
 }

@@ -140,8 +140,9 @@ pub struct Psi {
 #[serde(default)]
 pub struct HostMemory {
     pub total: Measured<Bytes>,
-    /// Headroom input `available_now` (SPEC §8.1). macOS: free + speculative + purgeable + file-backed;
-    /// anonymous inactive pages are NOT counted. Linux: MemAvailable (capped by own cgroup when set).
+    /// Headroom input `available_now` (SPEC §8.1). macOS: `(free − speculative) + external/file-backed
+    /// (⊇ speculative) + purgeable` — speculative pages counted once; anonymous inactive pages are NOT
+    /// counted. Linux: MemAvailable (capped by own cgroup when set).
     pub available: Measured<Bytes>,
     pub free: Measured<Bytes>,
     pub cached: Measured<Bytes>,
@@ -230,7 +231,8 @@ pub enum ThresholdMetric {
     /// Swap used as % of swap total.
     #[default]
     SwapUsedPct,
-    /// Memory pressure (PSI some/full) %.
+    /// Memory pressure %: the forecast evaluates it on PSI `some avg10` (SPEC §21, the conservative
+    /// series: `some ≥ full`).
     MemPressurePct,
     /// Available memory in bytes.
     AvailableBytes,

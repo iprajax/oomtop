@@ -43,7 +43,16 @@ impl PartialSnapshot {
         if let Some(m) = self.memory {
             s.memory = m;
         }
-        if let Some(c) = self.cpu {
+        if let Some(mut c) = self.cpu {
+            // Core kinds are static topology that only some sources read (Linux: the process source, every
+            // 2 s; the host source, every 1 s, does not): a sample without them keeps the known ones
+            // instead of flipping the meters between P/E and unknown.
+            if c.core_kinds.is_empty()
+                && !s.cpu.core_kinds.is_empty()
+                && (c.per_core_pct.is_empty() || c.per_core_pct.len() == s.cpu.core_kinds.len())
+            {
+                c.core_kinds = std::mem::take(&mut s.cpu.core_kinds);
+            }
             s.cpu = c;
         }
         if let Some(o) = self.oom {
@@ -60,6 +69,52 @@ impl PartialSnapshot {
         }
         s.source_status.extend(self.status);
         s.cpu.tasks = task_counts(&s.processes);
+    }
+}
+
+/// Appended to the source of every value kept from a source's last good sample after its read failed.
+pub const CARRIED_OVER_NOTE: &str = " (carried over: last read failed)";
+
+impl PartialSnapshot {
+    /// Marks every exact value as an estimate carried over from an earlier sample (the source's latest
+    /// read failed), so stale numbers are never presented as current measurements. Runs on the error path
+    /// only; walks the serialized form so no `Measured` field can be forgotten.
+    pub fn mark_carried_over(&mut self) {
+        fn walk(v: &mut serde_json::Value) {
+            match v {
+                serde_json::Value::Object(m) => {
+                    let measured = m.len() == 3
+                        && m.contains_key("value")
+                        && m.get("quality").and_then(|q| q.as_str()) == Some("exact")
+                        && m.get("source").is_some_and(|s| s.is_string());
+                    if measured {
+                        m.insert("quality".into(), "estimate".into());
+                        if let Some(serde_json::Value::String(s)) = m.get_mut("source") {
+                            s.push_str(CARRIED_OVER_NOTE);
+                        }
+                    }
+                    m.values_mut().for_each(walk);
+                }
+                serde_json::Value::Array(a) => a.iter_mut().for_each(walk),
+                _ => {}
+            }
+        }
+        fn mark<T: serde::Serialize + serde::de::DeserializeOwned>(x: &mut Option<T>) {
+            let Some(cur) = x.as_ref() else { return };
+            let Ok(mut v) = serde_json::to_value(cur) else {
+                return;
+            };
+            walk(&mut v);
+            if let Ok(marked) = serde_json::from_value(v) {
+                *x = Some(marked);
+            }
+        }
+        mark(&mut self.memory);
+        mark(&mut self.cpu);
+        mark(&mut self.oom);
+        mark(&mut self.accelerators);
+        mark(&mut self.thermal);
+        mark(&mut self.processes);
     }
 }
 
@@ -146,6 +201,72 @@ pub fn decode(raw: &RawSample, prev: Option<&RawSample>) -> PartialSnapshot {
 #[cfg(test)]
 mod task_tests {
     use super::*;
+    use oomtop_core::{CoreKind, Measured, Quality};
+
+    #[test]
+    fn core_kinds_survive_a_sample_that_does_not_carry_them() {
+        let mut s = Snapshot::default();
+        let with = PartialSnapshot {
+            cpu: Some(HostCpu {
+                per_core_pct: vec![10.0, 20.0],
+                core_kinds: vec![CoreKind::Performance, CoreKind::Efficiency],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        with.apply(&mut s);
+        let without = PartialSnapshot {
+            cpu: Some(HostCpu {
+                per_core_pct: vec![30.0, 40.0],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        without.apply(&mut s);
+        assert_eq!(s.cpu.per_core_pct, vec![30.0, 40.0]);
+        assert_eq!(
+            s.cpu.core_kinds,
+            vec![CoreKind::Performance, CoreKind::Efficiency]
+        );
+        // A different core count (hotplug) does not keep kinds that no longer line up.
+        let other = PartialSnapshot {
+            cpu: Some(HostCpu {
+                per_core_pct: vec![1.0, 2.0, 3.0],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        other.apply(&mut s);
+        assert!(s.cpu.core_kinds.is_empty());
+    }
+
+    #[test]
+    fn carried_over_values_become_labeled_estimates() {
+        let mut part = PartialSnapshot {
+            memory: Some(HostMemory {
+                total: Measured::exact(24u64 << 30, "sysctl hw.memsize"),
+                free: Measured::estimate(1u64 << 30, "derived"),
+                wired: Measured::unavailable("x", "not read"),
+                ..Default::default()
+            }),
+            processes: Some(vec![Process {
+                cpu_pct: Measured::exact(12.5, "Δ ticks"),
+                ..Default::default()
+            }]),
+            ..Default::default()
+        };
+        part.mark_carried_over();
+        let m = part.memory.unwrap();
+        assert_eq!(m.total.value, Some(24u64 << 30));
+        assert_eq!(m.total.quality, Quality::Estimate);
+        assert_eq!(m.total.source, format!("sysctl hw.memsize{CARRIED_OVER_NOTE}"));
+        assert_eq!(m.free.source, "derived", "already an estimate: untouched");
+        assert_eq!(m.wired.value, None);
+        assert!(matches!(m.wired.quality, Quality::Unavailable(_)));
+        let p = &part.processes.unwrap()[0];
+        assert_eq!(p.cpu_pct.value, Some(12.5));
+        assert_eq!(p.cpu_pct.quality, Quality::Estimate);
+    }
 
     #[test]
     fn tasks_count_processes_threads_and_running() {

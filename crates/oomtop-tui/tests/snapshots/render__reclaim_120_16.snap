@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 Home 2 Processes 3 Models 4 Sandboxes [5 Reclaim] 6 Timeline         ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbbbb.bbbbbbbbbb.........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 Home 2 Processes 3 Models 4 Sandboxes [5 Reclaim] 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.bbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
  Reclaimable ≈3.0G across 3 groups · headroom 223M → ≈3.2G after reclaim · suspend is CPU relief only and never counted
 
 ─ Candidates ────────────────────────────────────────────────────────────────── largest gain first · x stop (confirms) ─

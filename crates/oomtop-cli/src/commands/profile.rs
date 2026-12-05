@@ -10,6 +10,10 @@ use oomtop_core::units::format_duration;
 pub fn run(ctx: &Ctx, cmd: ProfileCmd) -> Result<i32> {
     let mut db = oomtop_state::StateDb::open_default().context("opening the state database")?;
     let now = oomtop_collect::now_ms();
+    db.set_limits(
+        ctx.config().personalization.retention_days,
+        ctx.config().personalization.log_max_mb,
+    );
     let hl = ctx.config().personalization.half_life_days * 86400.0;
     match cmd {
         ProfileCmd::Show { json } => {
@@ -142,7 +146,7 @@ pub fn run(ctx: &Ctx, cmd: ProfileCmd) -> Result<i32> {
             Ok(0)
         }
         ProfileCmd::Stats { json } => {
-            let s = db.ux_stats(now.saturating_sub(oomtop_state::RETENTION_MS))?;
+            let s = db.ux_stats(now.saturating_sub(db.retention_ms()))?;
             if json {
                 out(&json_pretty(&s)?);
                 return Ok(0);

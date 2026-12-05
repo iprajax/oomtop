@@ -86,6 +86,10 @@ pub struct LinuxProcSource {
     presence: Option<(u64, Presence)>,
     clk_tck: u64,
     page_size: u64,
+    /// First pid the last listing could not reach within its budget; the next one starts there.
+    resume_at: Option<u32>,
+    /// Boot time pinned for fixture roots (the live system pins process-wide).
+    btime: Option<u64>,
 }
 
 impl Default for LinuxProcSource {
@@ -128,6 +132,8 @@ impl LinuxProcSource {
             presence: None,
             clk_tck: clk_tck(),
             page_size: page_size(),
+            resume_at: None,
+            btime: None,
         }
     }
 
@@ -329,13 +335,17 @@ impl Source for LinuxProcSource {
             .filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok())
             .collect();
         pids.sort_unstable();
+        super::rotate_from(&mut pids, self.resume_at.take());
 
         // 1. Basics.
         let mut basics: Vec<Basic> = Vec::with_capacity(pids.len());
         let mut marker_jobs: Vec<ProcKey> = Vec::new();
         {
             let mut r = Reader::new(&mut raw, &roots, start, budget);
-            r.proc("stat");
+            let stat = r.proc("stat");
+            if let Some(b) = super::pin_btime(&roots, stat.as_deref(), &mut self.btime) {
+                r.raw.files.insert(keys::BTIME.into(), format!("{b}\n"));
+            }
             // decode_files rebuilds HostCpu from any sample with `stat`: keep load averages in it too.
             r.proc_quiet("loadavg");
             // Hybrid x86 (Intel P/E) core lists for the per-core meters; absent elsewhere (kinds unknown).
@@ -344,6 +354,7 @@ impl Source for LinuxProcSource {
             for pid in pids.iter().copied() {
                 if r.spent(1.0) {
                     r.raw.truncated = true;
+                    self.resume_at = Some(pid);
                     break;
                 }
                 let Some(stat) = r.proc(&format!("{pid}/stat")) else {
@@ -619,6 +630,66 @@ mod tests {
         src.collect_markers(vec![key], || true, &mut raw);
         assert!(raw.markers.contains_key(&5));
         assert!(!raw.files.contains_key(&keys::status("markers")));
+    }
+
+    /// A listing cut by its budget resumes at the pid it stopped at, so the next sample covers the
+    /// processes the previous one dropped (not the same low pids again).
+    #[test]
+    fn truncated_listing_resumes_where_it_stopped() {
+        let mut pids = vec![1, 5, 9, 12, 40];
+        crate::linux::rotate_from(&mut pids, Some(9));
+        assert_eq!(pids, vec![9, 12, 40, 1, 5]);
+        let mut pids = vec![1, 5, 9];
+        crate::linux::rotate_from(&mut pids, Some(7)); // pid 7 exited: the next higher one
+        assert_eq!(pids, vec![9, 1, 5]);
+        crate::linux::rotate_from(&mut pids, None);
+        assert_eq!(pids, vec![9, 1, 5]);
+        let mut pids = vec![1, 5, 9];
+        crate::linux::rotate_from(&mut pids, Some(100)); // nothing at or above: from the start
+        assert_eq!(pids, vec![1, 5, 9]);
+
+        let dir = tempfile::tempdir().unwrap();
+        let proc = dir.path().join("proc");
+        for pid in [3u32, 7, 11] {
+            let d = proc.join(pid.to_string());
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::write(
+                d.join("stat"),
+                format!("{pid} (p{pid}) S 1 1 1 0 -1 0 0 0 0 0 1 1 0 0 20 0 1 0 500 0 0\n"),
+            )
+            .unwrap();
+        }
+        std::fs::write(proc.join("stat"), "cpu  1 0 1 8 0 0 0 0 0 0\nbtime 1700000000\n").unwrap();
+        let mut src = LinuxProcSource::with_roots(LinuxRoots::under(dir.path()), default_allowlist());
+        let files = |r: &RawSample| match &r.payload {
+            RawPayload::LinuxFiles(f) => f.clone(),
+            _ => panic!("unexpected payload"),
+        };
+        // No budget: cut before the first process, which is where the next read starts.
+        let f = files(&src.read(Duration::ZERO).unwrap());
+        assert!(f.truncated);
+        assert_eq!(src.resume_at, Some(3));
+        src.resume_at = Some(7); // as if the cut had come after pid 3
+        let f2 = files(&src.read(Duration::from_secs(5)).unwrap());
+        assert!(!f2.truncated);
+        assert_eq!(src.resume_at, None);
+        for pid in [3, 7, 11] {
+            assert!(f2.files.contains_key(&format!("{pid}/stat")));
+        }
+        // The pinned boot time is recorded, and stays put when the wall clock (hence btime) is stepped.
+        assert_eq!(f.files[keys::BTIME].trim(), "1700000000");
+        std::fs::write(proc.join("stat"), "cpu  1 0 1 8 0 0 0 0 0 0\nbtime 1700000042\n").unwrap();
+        let f3 = files(&src.read(Duration::from_secs(5)).unwrap());
+        assert_eq!(f3.files[keys::BTIME].trim(), "1700000000");
+        let id = |f: &LinuxFilesRaw| {
+            crate::decode::linux::decode_files("linux.procs", f, None, None)
+                .processes
+                .unwrap()
+                .iter()
+                .map(|p| p.id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(id(&f2), id(&f3), "process identity survives a clock step");
     }
 
     #[test]

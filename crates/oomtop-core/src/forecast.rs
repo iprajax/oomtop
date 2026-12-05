@@ -4,6 +4,13 @@
 //! Forecast rules:
 //! - Linear least-squares fit of the last 2–5 min of available memory, swap used and PSI (every window of
 //!   5, 4, 3 and 2 min is tried; the earliest qualifying ETA wins) against the nearest applicable threshold.
+//!   A window is the shortest run of newest samples that spans **at least** its length (the sample just
+//!   before the cutoff is included when it is within [`WINDOW_SLACK_MS`]), so jittered wall-clock timestamps
+//!   still give the 2-min window its full 2 min.
+//! - The memory-pressure series is PSI `some avg10` (SPEC §21).
+//! - The killer-configuration parsers and [`likely_victim`] in this module are the pure reference
+//!   implementations used by the core tests and goldens. The shipping binary builds `Oom` thresholds in
+//!   `oomtop-collect` (`linux/oom.rs`) and picks the victim in `oomtop-cli` (`engine.rs`); keep them in step.
 //! - Shown only when the trend is consistent: R² ≥ 0.6, ≥ 8 points over ≥ 2 min, both halves of the window
 //!   trend the same way, and no single step accounts for more than half of the change — so a single spike
 //!   (or a one-off step such as a model load) never raises an alarm. ETA must be < 30 min.
@@ -35,6 +42,10 @@ pub const MIN_SPAN_S: f64 = 120.0;
 pub const MIN_POINTS: usize = 8;
 /// Windows tried, longest first (SPEC §8.3 "last 2–5 min").
 pub const WINDOWS_MS: [u64; 4] = [5 * 60_000, 4 * 60_000, 3 * 60_000, 2 * 60_000];
+/// How far before a window's cutoff the sample that completes the window may lie (one slow sample
+/// interval). Without it a window only reaches its nominal span when a sample lands exactly on the cutoff
+/// millisecond, and the 2-min window could never satisfy [`MIN_SPAN_S`] on live (jittered) timestamps.
+pub const WINDOW_SLACK_MS: u64 = 10_000;
 /// A single step may account for at most this share of the fitted change over the window.
 pub const MAX_STEP_SHARE: f64 = 0.5;
 /// A metric whose newest sample is older than this (relative to the newest history point) is not forecast.
@@ -178,6 +189,7 @@ pub fn eta_in_history(
     WINDOWS_MS
         .iter()
         .filter_map(|w| {
+            let w = &window_reaching(history, *w);
             // `series` is relative to the window's first point; points where the metric is missing are
             // dropped, so the series may end before "now".
             let t0 = history.window(*w).first()?.t_ms;
@@ -191,6 +203,24 @@ pub fn eta_in_history(
             (eta > 0.0).then_some((eta, fit))
         })
         .min_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// The window length (ms, back from the newest point) that makes a nominal `window_ms` window span at least
+/// `window_ms`: extended to the newest sample at or before the cutoff when that sample is within
+/// [`WINDOW_SLACK_MS`] of it; `window_ms` itself otherwise (history shorter than the window, or a gap).
+pub fn window_reaching(history: &History, window_ms: u64) -> u64 {
+    let Some(now_ms) = history.last().map(|p| p.t_ms) else {
+        return window_ms;
+    };
+    let cutoff = now_ms.saturating_sub(window_ms);
+    history
+        .iter()
+        .map(|p| p.t_ms)
+        .take_while(|t| *t <= cutoff)
+        .last()
+        .filter(|t| cutoff - *t <= WINDOW_SLACK_MS)
+        .map(|t| now_ms - t)
+        .unwrap_or(window_ms)
 }
 
 fn metric_value(p: &HistoryPoint, metric: ThresholdMetric, mem_total: Option<u64>) -> Option<f64> {
@@ -619,6 +649,7 @@ fn split_pair(v: &str) -> Result<(f64, Option<f64>), String> {
 }
 
 /// Parses an earlyoom command line (argv[0] may be included). Unknown options are ignored.
+/// Reference implementation (see the module docs): the collector parses the live argv itself.
 pub fn parse_earlyoom_argv(argv: &[String]) -> Result<EarlyoomConfig, String> {
     // Short options that take an argument (so their value is not mistaken for an option).
     const WITH_ARG: &[&str] = &["-r", "-N", "--prefer", "--avoid", "--ignore"];
@@ -627,11 +658,14 @@ pub fn parse_earlyoom_argv(argv: &[String]) -> Result<EarlyoomConfig, String> {
     let args: Vec<&str> = argv.iter().map(String::as_str).collect();
     while i < args.len() {
         let a = args[i];
-        let (flag, attached) = if a.len() > 2 && a.starts_with('-') && !a.starts_with("--") {
-            (&a[..2], Some(&a[2..]))
-        } else {
-            (a, None)
-        };
+        // `-m10` style: split after the option letter. argv is another process's command line, so the
+        // letter may be any character: only split on a char boundary ("-é" must not panic).
+        let (flag, attached) =
+            if a.len() > 2 && a.starts_with('-') && !a.starts_with("--") && a.is_char_boundary(2) {
+                (&a[..2], Some(&a[2..]))
+            } else {
+                (a, None)
+            };
         let value = |i: &mut usize| -> Result<String, String> {
             if let Some(v) = attached {
                 return Ok(v.to_string());
@@ -739,6 +773,9 @@ pub struct OomInputs {
     pub swap_total: Option<u64>,
 }
 
+/// Reference implementation for tests and goldens: the Linux collector builds the live `Oom` itself
+/// (`oomtop-collect`, `linux/decode.rs` `decode_oom`).
+///
 /// Builds `Oom { killer, killers, thresholds }` (forecast/victim/kills are filled later). The nearest
 /// killer is the most proactive one present: earlyoom, then systemd-oomd, then the kernel; jetsam on macOS.
 /// An unparsable earlyoom argv falls back to earlyoom's defaults.
@@ -778,6 +815,8 @@ const JETSAM_EXEMPT: &[&str] = &["kernel_task", "launchd", "WindowServer", "logi
 
 /// Who the killer would likely pick. Linux: highest `oom_score` (readable unprivileged). macOS: jetsam bands
 /// need root, so the largest-footprint non-system group (its root process), labeled as a heuristic.
+///
+/// This is the rule the binary uses: `oomtop-cli`'s engine calls it for every snapshot.
 pub fn likely_victim(s: &Snapshot) -> Option<Victim> {
     let footprint = |p: &crate::model::Process| p.mem.footprint_or_pss.usable().unwrap_or(0);
     let scored = s
@@ -1019,6 +1058,73 @@ mod tests {
         assert!((150..=170).contains(&f.eta_s), "eta {}", f.eta_s);
         assert!(f.confidence > 0.99);
         assert!((f.rate_per_min - 400.0 * MIB as f64).abs() < MIB as f64);
+    }
+
+    #[test]
+    fn two_minute_window_qualifies_with_jittered_timestamps() {
+        // Live samples are wall-clock: ~2 s apart with millisecond jitter, never exactly on a window cutoff.
+        // Swap falls for 3 min, then grows 5 MiB/s for 126 s: only the 2-min window is all growth (the
+        // longer ones fail the halves check), and it must still span ≥ 2 min.
+        let mut h = History::default();
+        let mut last_t = 0;
+        for i in 0..=153u64 {
+            let t_ms = i * 2_000 + (i * 37) % 23 + 7;
+            let t = t_ms as f64 / 1000.0;
+            let used = if t <= 180.0 {
+                5.0 * GIB as f64 - 5.0 * MIB as f64 * t
+            } else {
+                5.0 * GIB as f64 - 5.0 * MIB as f64 * 180.0 + 5.0 * MIB as f64 * (t - 180.0)
+            };
+            h.push(HistoryPoint {
+                t_ms,
+                swap_used: Some(used as u64),
+                swap_total: Some(7 * GIB),
+                available: Some(4 * GIB),
+                ..Default::default()
+            });
+            last_t = t_ms;
+        }
+        // No sample sits on the 2-min cutoff: the plain window spans less than MIN_SPAN_S.
+        let plain = h.series(120_000, |p| p.swap_used.map(|v| v as f64));
+        assert!(plain.last().unwrap().0 - plain[0].0 < MIN_SPAN_S);
+        let w = window_reaching(&h, 120_000);
+        assert!((120_000..=124_000).contains(&w), "window {w} ms");
+        let f = forecast_oom(&h, &Oom::default()).expect("forecast from the 2-min window");
+        assert_eq!(f.target, ForecastTarget::SwapExhaustion);
+        assert!((120..=124).contains(&f.window_s), "window {}", f.window_s);
+        // 7 GiB − (5 GiB − 900 MiB + 630 MiB) = 2318 MiB at 5 MiB/s ≈ 464 s.
+        assert!((440..=490).contains(&f.eta_s), "eta {}", f.eta_s);
+        assert!((f.rate_per_min - 300.0 * MIB as f64).abs() < 5.0 * MIB as f64);
+
+        // A history shorter than the window is not stretched, and a gap wider than the slack is not bridged.
+        let mut short = History::default();
+        for i in 0..=50u64 {
+            short.push(HistoryPoint {
+                t_ms: last_t + i * 2_003,
+                ..Default::default()
+            });
+        }
+        assert_eq!(window_reaching(&short, 120_000), 120_000);
+        let mut gap = History::default();
+        for t_ms in [0, 2_000, 40_000, 62_000, 181_000] {
+            gap.push(HistoryPoint {
+                t_ms,
+                ..Default::default()
+            });
+        }
+        assert_eq!(window_reaching(&gap, 120_000), 120_000);
+        assert_eq!(window_reaching(&History::default(), 120_000), 120_000);
+    }
+
+    #[test]
+    fn earlyoom_argv_with_a_multibyte_option_letter_does_not_panic() {
+        let argv: Vec<String> = ["earlyoom", "-é", "-é5", "–m", "-m", "7", "-s3"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let c = parse_earlyoom_argv(&argv).unwrap();
+        assert_eq!(c.mem_term_pct, 7.0);
+        assert_eq!(c.swap_term_pct, 3.0);
     }
 
     #[test]

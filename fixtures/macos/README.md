@@ -36,7 +36,7 @@ A fixture is one JSON document (`oomtop_collect::replay::Fixture`):
 ### Host extras (namespaced keys inside `mac_host`)
 
 Until `raw.rs` grows typed fields, the host source carries the M4 data in `MacHostRaw`'s existing maps under
-these keys (decoded by `oomtop_collect::macos::extras`, which is pure and OS-independent). Older fixtures
+these keys (decoded by `oomtop_collect::decode::macos_extras`, which is pure and OS-independent). Older fixtures
 without them decode to `unavailable`.
 
 | key | map | source |

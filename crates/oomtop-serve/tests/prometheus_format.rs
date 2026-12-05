@@ -106,10 +106,21 @@ fn group_series_are_bounded() {
         .keys()
         .filter(|k| k.0 == "oomtop_group_footprint_bytes")
         .collect();
+    // The cap counts the `(other)` series too (it used to allow one extra per kind).
+    assert!(fp.len() <= MAX_GROUP_SERIES, "{} series", fp.len());
+    // Many kinds in the folded tail: still within the cap, and the cap is used.
+    let mut wide = s.clone();
+    for (i, g) in wide.groups.iter_mut().enumerate() {
+        g.kind = GroupKind::ALL[i % GroupKind::ALL.len()];
+    }
+    let mw = check_prometheus(&metrics(&wide));
+    let n = mw
+        .keys()
+        .filter(|k| k.0 == "oomtop_group_footprint_bytes")
+        .count();
     assert!(
-        fp.len() <= MAX_GROUP_SERIES + GroupKind::ALL.len(),
-        "{} series",
-        fp.len()
+        (MAX_GROUP_SERIES - 1..=MAX_GROUP_SERIES).contains(&n),
+        "{n} series"
     );
     // Nothing is lost: the folded remainder keeps the total.
     let total: f64 = m

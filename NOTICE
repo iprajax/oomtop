@@ -19,4 +19,4 @@ This product includes software developed by third parties:
 
 The full license texts of bundled third-party components are in
 packaging/THIRD-PARTY-NOTICES.md, which ships inside every release archive
-that contains them.
+that contains them and inside the PyPI wheels.

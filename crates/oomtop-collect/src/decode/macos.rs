@@ -13,6 +13,8 @@ use oomtop_core::{
 use std::collections::HashMap;
 
 const SRC_VM: &str = "host_statistics64(HOST_VM_INFO64)";
+/// Appended to the source of per-process memory values the source repeated from its previous read.
+pub const REUSED_NOTE: &str = " (idle process: last reading repeated, ≤ 5 s old)";
 
 pub fn start_time_ms(p: &MacProcRaw) -> u64 {
     p.start_tvsec * 1000 + p.start_tvusec / 1000
@@ -372,6 +374,11 @@ pub fn decode_procs(
                     matches!((prev_ru.and_then(|pr| pr.read_ms), ru.read_ms), (Some(a), Some(b)) if a == b);
                 match (prev_ru, dt) {
                     _ if repeated => {
+                        // The source repeated its last reading of an idle process (at most a few seconds
+                        // old, `IDLE_RUSAGE_MAX_AGE`): the provenance says so.
+                        p.mem.resident.source.push_str(REUSED_NOTE);
+                        p.mem.footprint_or_pss.source.push_str(REUSED_NOTE);
+                        p.mem.non_resident_est.source.push_str(REUSED_NOTE);
                         p.cpu_pct = Measured::exact(0.0, "Δ ri_user_time+ri_system_time (idle: not re-read)");
                         p.disk_io.read_rate = Measured::exact(0.0, "Δ ri_diskio_bytesread");
                         p.disk_io.write_rate = Measured::exact(0.0, "Δ ri_diskio_byteswritten");
@@ -584,7 +591,15 @@ mod tests {
         };
         // The source repeated an idle process's rusage (same read time): 0 %, not "needs two samples".
         let p = decode_procs("macos.procs", &mk(5, 1_000), Some(&mk(5, 1_000)), Some(2000));
-        assert_eq!(p.processes.unwrap()[0].cpu_pct.value, Some(0.0));
+        let x = &p.processes.unwrap()[0];
+        assert_eq!(x.cpu_pct.value, Some(0.0));
+        // …and the repeated footprint is labeled as such.
+        assert!(
+            x.mem.footprint_or_pss.source.ends_with(REUSED_NOTE),
+            "{:?}",
+            x.mem
+        );
+        assert!(x.mem.resident.source.ends_with(REUSED_NOTE));
         // Re-read 6 s after the last real read with 1 s of CPU: 1/6, not 1/2 (the 2 s sample interval).
         let p = decode_procs(
             "macos.procs",
@@ -592,7 +607,9 @@ mod tests {
             Some(&mk(0, 1_000)),
             Some(2000),
         );
-        let cpu = p.processes.unwrap()[0].cpu_pct.value.unwrap();
+        let x = &p.processes.unwrap()[0];
+        assert_eq!(x.mem.footprint_or_pss.source, "proc_pid_rusage.ri_phys_footprint");
+        let cpu = x.cpu_pct.value.unwrap();
         assert!((cpu - 100.0 / 6.0).abs() < 1e-6, "{cpu}");
     }
 }

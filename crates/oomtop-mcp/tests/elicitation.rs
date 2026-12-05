@@ -276,6 +276,7 @@ fn timeout_and_client_error_do_nothing() {
         options(true, Some(rec.clone())),
         IoConfig {
             elicitation_timeout: Duration::from_millis(150),
+            ..Default::default()
         },
     );
     c.handshake(true);

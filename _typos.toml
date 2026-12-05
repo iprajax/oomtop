@@ -21,7 +21,6 @@ replayd = "replayd"     # a macOS system daemon (ReplayKit), seen in snapshots
 vermillion = "vermillion" # Okabe–Ito's own spelling of the palette color
 Virtua = "Virtua"       # kernel-truncated `com.apple.Virtualization.Virtua` (16-byte comm limit)
 thr = "thr"             # htop's "Tasks: N, T thr" (threads) header, reproduced in the TUI
-metalness = "metalness" # three.js MeshStandardMaterial property (site/city.js)
 
 # --- short identifiers ---
 numer = "numer"         # mach_timebase_info { numer, denom }

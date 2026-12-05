@@ -98,6 +98,11 @@ Every region is a **slot** the serving layer fills (§5.5) — layout is not har
 Modes change emphasis and default sort only; they enter after a condition holds 10 s and leave after 30 s calm
 (no flapping). The current mode is shown in the header and can be pinned (`M`).
 
+When the header's badge row runs out of width, the lowest-priority badges are dropped first and the display order
+is kept. Kept longest to dropped first: pressure, pinned mode / speed, thermal, unpinned mode, Low Power,
+battery, limited sources. The `Swp` meter uses the same swap-limit rule as the header's swap row (§14). When a
+toast and a status message compete for the same line, the newer one wins.
+
 ## 4. Identity: making "things" stable
 
 Personalization needs to remember *things*, not PIDs. Each process/group gets an **entity fingerprint**:
@@ -112,6 +117,12 @@ cmdline_template: argv with values normalized — paths → project-relative, nu
 
 - Entities survive restarts, version bumps and port changes; a display name is derived ("sd-server ·
   qwen-image-studio") and can be **renamed** by the user (`n`), which becomes an alias usable in queries.
+  Two entities with the same name on screen are told apart by "pid N".
+- An interpreter's minor version is not part of the identity (`python3.12` → `python3`, `perl5.36.0` → `perl5`).
+- Placeholders: the template is built from the same stateful argv redaction exports use, so a value after a
+  secret flag is `<secret>`; UUIDs and hex strings of 32+ digits are `<secret>` too; hex ids of 16–31 digits are
+  `<hex>`. Fingerprints of entities whose command line carries such values changed once with this rule, so
+  what was learned about them (pins, renames, frecency) starts over once.
 - Group entities (e.g. "Claude Code sessions", "Chrome") aggregate member fingerprints.
 - Secrets never enter fingerprints: tokens/keys/URLs with credentials are placeholder-ized before hashing; raw
   command lines are not stored.
@@ -149,7 +160,10 @@ One input bar (`/` filter, `:` command, `Ctrl-K` palette — same engine). It ac
 **Filter grammar** (one definition, used by `/`, aliases, saved views and rules): terms separated by spaces are
 AND; `or` is OR; `-term` or `not term` negates; parentheses group; `key:a,b` means a or b. Keys: `kind` (short
 aliases from SPEC §5), `owner`, `name`, `mem`, `gpu`, `cpu`, `idle`, `state`, `sandbox`. Comparisons `> >= < <=` take
-units (`2G`, `500M`, `30m`, `5h`). Example: `kind:model,agent or gpu>1G -muted`.
+units (`2G`, `500M`, `30m`, `5h`). Example: `kind:model,agent or gpu>1G -muted`. A quoted value may start with
+`<`, `>` or `=` (`name:">odd"` is a name, not a comparison). The canonical form printed for a query parses back
+to the same query. Nesting is limited to 64 levels. In a query that mixes plain words with filters, the words
+keep the kind and idle filters they imply (`idle daemons mem>1G`).
 
 Pipeline (deterministic, local, < 1 ms):
 - **Normalize** (case, units `13g → 13 GB`, typos via Damerau-Levenshtein ≤ 1 on known vocabulary).
@@ -190,7 +204,11 @@ score = w_s · salience        # share of memory/GPU/CPU, weighted by current mo
 - **Diversity (MMR)** so one app with 30 helpers doesn't fill the list; groups are ranked, members nest.
 - **Stability**: a row moves only if its score beats the row above by a margin for ≥ 2 refreshes; the selected row
   never moves; a row that moved shows a `›` marker for one refresh (no animation frames, so no extra CPU).
+- **Anomaly**: the change-rate term ignores samples from before the group existed (a new group is not an
+  anomaly by itself). The TUI computes it once per sample; a spike counts fully in its sample and halves each
+  sample after, so a lifted row settles back instead of dropping at once.
 - **Exploration**: new entities get a small, decaying novelty boost so the ranking doesn't lock onto old habits.
+  Novelty uses the profile's first-seen time when the entity is known there.
 - **Cold start**: priors from the **machine profile** (§6) — e.g. model servers and agent CLIs start with a boost
   on a machine where they're detected; everything else uses salience only.
 
@@ -217,7 +235,10 @@ Latency: ranking + layout ≤ 5 ms; render uses diffing and **synchronized outpu
 - `oomtop profile stats` shows these. In v1 the weights are fixed defaults that the user can override in config,
   which keeps rankings reproducible and explainable. Bounded online auto-tuning (e.g. raise `w_a` when Hit@3 is low
   but queries keep targeting high-affinity entities) waits until after 1.0, behind a flag.
-- No remote telemetry. The log is capped (e.g. 30 days / 5 MB) and prunable.
+- No remote telemetry. The log is capped and prunable: `personalization.retention_days` (30) and
+  `personalization.log_max_mb` (5) set the cap. The lineage journal has its own bound (30 days, 100 000 rows).
+- With learning off (`--no-learn`, `personalization.learn = false`), pinned, muted and renamed entities keep
+  their display name; nothing new is recorded.
 
 ## 6. Machine & user profile (cold start and adaptation)
 
@@ -262,10 +283,25 @@ Why, Reclaim, Setup, Tree… first; `F10 Quit` always stays.
 htop users can pick `keys = "htop"`: the same bar, and `k` also means stop.
 
 **Mouse**: click to select/expand, double-click details, scroll lists, click header meters to jump to the related
-view, drag the timeline scrubber. Terminal hyperlinks (OSC 8) open a process's cwd, log or model file.
+view, drag the timeline scrubber. Terminal hyperlinks (OSC 8) open a process's cwd, log or model file. The mouse
+is inert while an input line or a settings edit is open, and a click on an overlay only closes it. One modal is
+open at a time.
+
+**Paste** (bracketed paste): pasted text is text only for an open input line or settings edit, where its first
+line is inserted and never submitted. Anywhere else it is ignored — no pasted character acts as a key — and it
+cancels a pending confirmation.
+
+**Commands**: `:pin NAME` / `:mute NAME` set the state on the named entity (they never toggle it off), and
+`:unpin NAME` / `:unmute NAME` clear it. `:sort` changes only the view on screen. Page up/down move by the
+visible height of the list.
 
 **Confirmations** are inline (the row turns into "Stop GradleDaemon (2.9 GB)? y / n"), never modal walls; destructive
-actions support `u` undo for pins/mutes/renames (not for kills — those always confirm).
+actions support `u` undo for pins/mutes/renames (not for kills — those always confirm). A pending confirmation is
+re-validated on every sample and again on `y`: when the target, its members, its gain or its warning changed,
+the prompt is asked again as "Updated: …". A `y` within 150 ms of the prompt appearing (800 ms after an update)
+is ignored, so a key already on its way cannot confirm something you have not read. Reclaim-all names the model
+servers that are busy, have queued requests or report idle only heuristically, listing at most 4 names. On a
+narrow terminal the prompt wraps onto up to 4 message rows and never loses the warning.
 
 **Focus mode (`w`)**: one entity full-screen — memory breakdown over time, child tree, throttle context, model
 progress (for model servers), and its "cost to keep running".
@@ -361,8 +397,12 @@ Template-based, deterministic, localized later:
 ~/.local/state/oomtop/            profile, learning, history (never needed to reproduce your setup)
 ```
 
-All files are **live-reloaded** on save (file watcher, debounced 200 ms); invalid files keep the last good
-config and show the error inline with file:line and a fix hint.
+Config, themes, keymap and layouts are **live-reloaded** on save (file watcher, debounced 200 ms); an invalid
+file is rejected as a whole (a wrong type, an unknown value or an out-of-range number alike), keeps the last
+good config and shows the error inline with file:line and a fix hint. Detection rules in `rules.d` are read at
+start: a change applies the next time oomtop starts. `host-*.toml` is reserved for per-machine files, in the
+user `config.d` and in `/etc/oomtop/config.d`: only the one named after this machine (`hostname -s`) is applied.
+The watch set never includes a directory that is a recursive ancestor of another watched one.
 
 ### 12.3 Theme tokens
 
@@ -466,10 +506,11 @@ format = "{:.0}%"
 ```toml
 # keymap.toml — any action can be rebound; chords and leader keys supported
 [global]
-"ctrl-k" = "palette"
-"g g"    = "view:groups"
-"K"      = "stop"            # add a second binding for stop
-"g g"    = "move:top"
+"ctrl-p"  = "palette"        # a second binding (ctrl-k and F3 keep working)
+"K"       = "stop"           # a second binding for stop
+"space v" = "view:reclaim"   # a chord: space, then v
+"space t" = "move:top"       # a key can appear once per table, and a chord can't start with a key that
+                             # is bound on its own (`g` is move:top by default): `oomtop keys list --conflicts`
 [details]
 "o"      = "open:cwd"        # OSC 8 / open in Finder / xdg-open
 ```
@@ -494,6 +535,8 @@ A settings screen for people who don't want to edit files — but it's a **view 
   and whether it's overridden elsewhere.
 - **Live preview**: changing theme/accent/borders/density re-renders instantly; `Esc` reverts, `Enter` applies for
   the session, `s` saves to the chosen layer (config.toml, a host file, or a new drop-in) using comment-preserving edits.
+  Settings applied for the session survive a live reload until they are saved. Saving refuses a theme or layout
+  that does not exist.
 - **Theme picker** shows all themes rendered on the *current* screen, filterable, with a contrast badge.
 - `e` opens the underlying file at the right line in `$EDITOR`.
 
@@ -509,6 +552,12 @@ oomtop theme list | preview <name> | check <name> | import <file> | export <name
 oomtop keys list [--conflicts]
 ```
 Env vars mirror keys: `OOMTOP_APPEARANCE__THEME=ember`, plus `OOMTOP_CONFIG=/path` and `OOMTOP_NO_LEARN=1`.
+An empty `OOMTOP_*` variable is ignored; `OOMTOP_NO_LEARN=1` wins over `OOMTOP_PERSONALIZATION__LEARN`. A
+`--config` / `OOMTOP_CONFIG` file that does not exist is a usage error (exit 2), except for `config init`,
+`edit` and `set`. `config set` validates the type, the range and that a named theme or layout exists;
+`config validate` and `config print --origin` print a `note:` line for each `host-*.toml` that was skipped.
+Bounds: `format.decimals` 0–3, `adapters.timeout_ms` 10–2000, `headroom.margin_pct` 0–100,
+`headroom.pressure_boost_pct` 0–1000, refresh intervals ≥ 250 ms. `serve.listen` accepts `host:port` with a name.
 A JSON Schema for all files is published (editor autocomplete/validation via taplo/VS Code).
 
 ### 12.10 Terminal compatibility
@@ -546,8 +595,15 @@ reference.
 **Ranking and serving (§5.4, §5.5, §9)**
 - The OOM-forecast headline shows in every mode (top insight first); the header still shows the latched mode.
 - Context match: `RankContext.mode_affinity` adds up to `CONTEXT_AFFINITY_WEIGHT` for entities opened in the
-  current mode, explained as "N× in <mode> mode". The TUI does not feed per-mode counters yet (open item).
+  current mode, explained as "N× in <mode> mode". The TUI does not feed per-mode counters yet (open item: it
+  needs per-mode counters from the state store).
 - Novelty is gated in the TUI: a group under 1 % of RAM and 1 % of the CPUs gets no novelty boost.
+- Audit round (2026-12): the TUI ranks Home with the full context (`group_candidates_with`): pins, mutes, the
+  profile's first-seen time, the active query's match and the core's cold-start priors (model server 0.3,
+  agent 0.25; these replace the TUI's own 0.15). The anomaly term is added from a per-sample map that halves
+  each sample (TUI smoothing, not in the core). Two gaps remain: context match is not wired (above), and the
+  query term is constant across a filtered list — every row that matches scores 1.0 — so with a filter active
+  it lifts all matches equally and the other terms decide their order.
 - After swap growth stops, the forecast can linger about 150 s (the linear fit still spans the window); recorded
   in the `growth_then_plateau` golden.
 
@@ -555,11 +611,17 @@ reference.
 - Home layouts (§12.6) drive the Home slots; other views keep their built-in structure (Processes uses
   `[columns.processes]` when a layout defines it). The Models view lists model servers, then the model files on
   disk ("On disk": size, format, name, loaded by / last used, duplicates).
-- Labels are disambiguated when two groups share one ("Claude Code · 2abf"); another user's app is labeled
-  "<App> (uid N)".
+- Labels are disambiguated when two groups share one ("Claude Code · pid 812": session group ids are keyed by
+  the root pid now, SPEC §7); another user's app is labeled "<App> (uid N)". The detail view lists marker
+  entries by key name only, never with a `=<hash>` suffix.
 - Stop flow: SIGTERM after `y`; SIGKILL is offered only when a sample taken after the SIGTERM still shows the
   target. While a confirmation is pending a mouse click cancels it and scrolling is ignored. The prompt says when
   a model server is running a job, has queued requests, or reports idle only heuristically.
+- Audit round (2026-12), input safety: bracketed paste is enabled so pasted text can be told from typed keys
+  (§7); a confirmation is re-validated every sample and on `y`, with the 150 ms / 800 ms hold (§7). The terminal
+  is restored on SIGTERM, SIGHUP and SIGINT and the signal is then re-raised, so the exit status is the
+  signal's (`signal-hook` is a direct dependency of the TUI for this). Redraws are coalesced: several events
+  in one burst cause one frame.
 - Focus lost slows sampling 4× (it does not pause), so the timeline keeps collecting.
 - A background-only token that cannot be painted (transparent, `NO_COLOR`, `color = "none"`) becomes REVERSED
   so the selection stays visible.
@@ -608,6 +670,11 @@ reference.
 - `config validate` checks theme structure only (unknown tokens, invalid colors/references); contrast is
   `oomtop theme check`'s job because loading auto-nudges it. The no-blue/purple rule applies to shipped themes.
 - `general.watch_poll_ms` values of 1–99 are raised to 100 ms.
+- Audit round (2026-12): a config file with an out-of-range or unknown value is rejected as a whole, like a
+  type error (it used to be applied with the bad key dropped). `rules.d` is watched but rules are compiled once
+  at start, so a rule edit applies at the next start (§12.2 says so now; §12.2 used to promise live reload for
+  all files). 16-colour downsampling in the TUI is nearest-colour, the same mapping `theme preview --color 16`
+  shows.
 - `appearance = "auto"` resolves OSC 11 background → `$COLORFGBG` → dark (`Variant::resolve`); the CLI probes the
   terminal once and hands the result to the TUI for later reloads and previews. The probe waits on `/dev/tty`
   with `select(2)` (macOS `poll(2)` on a tty device returns `POLLNVAL` at once), and its `CSI ? u` answer replaces

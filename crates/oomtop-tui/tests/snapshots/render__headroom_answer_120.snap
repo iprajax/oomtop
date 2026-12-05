@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline         ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb.........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -40,18 +40,18 @@ bbbaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..................
 bbb.......b..................................................................................................baaaaaaaaaa
    Claude │13.0G: no — short by 9.8G even after reclaiming ≈3.0G                                             │dbox
 bbbiiiiiiib..................................................................................................biiiiiiiiii
-   ChatGPT│advisory: another process may take this memory before you load                                    │
-bbb.......b..................................................................................................baaaaaaaaaa
-   Claude │valid for 10 s — advisory (another process may load first)                                        │
+   Claude │advisory: another process may take this memory before you load                                    │
 bbbbbbbbbbb..................................................................................................baaaaaaaaaa
+   ChatGPT│valid for 10 s — advisory (another process may load first)                                        │
+bbb.......b..................................................................................................baaaaaaaaaa
    chrome-│                                                                                                  │eclaimable
 bbb.......b..................................................................................................bcccccccccc
    Claude ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
 bbb.......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
-   clang                                                   other                      120M  ⣄⣦⣸⣦⣷⣤    30%
-bbb.......................................................aaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · a90b (2)                                  agent                      372M  ⣰⣦⣰⣄⣷⣼     0%
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   clang                                                   other                      120M  ⣄⣦⣸⣦⣷⣤    30%
+bbb.......................................................aaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · 3f2a (2)                                  agent                      350M  ⣦⣰⣄⣷⣼⣦     4%
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    WindowServer                                            system                     410M  ⣦⣸⣦⣰⣦⣷     6%  protected

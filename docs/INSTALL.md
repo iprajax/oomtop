@@ -1,6 +1,6 @@
 # Installing oomtop
 
-oomtop is one static binary for Linux (x86_64, aarch64) and macOS (universal). Every channel below ships the
+oomtop is one static binary for Linux (x86_64, aarch64) and macOS (universal, macOS 11+). Every channel below ships the
 same release binary, or builds it from the same tagged source. Pick whichever your machine already uses.
 
 ```console
@@ -19,23 +19,25 @@ Then run `oomtop doctor` to see which sources this machine can measure, and why 
 
 ## Channels and status
 
-Status as of v0.1.0 (pre-release). **live**: works today. **after first release**: works automatically once the
-`v0.1.0` GitHub Release is published. **needs owner account**: also needs a one-time registry login or secret
-(see [Maintainers](#maintainers-publishing-a-release)).
+Status as of v0.1.0 (tagged and released on GitHub 2026-10-02). **live**: works today. **with the GitHub
+Release**: needs only the files attached to the `v0.1.0` release on the
+[releases page](https://github.com/iprajax/oomtop/releases), which `release.yml` uploads for the tag. **needs
+owner account**: also needs a one-time registry login or secret, so it is live only once the maintainer has set
+that up (see [Maintainers](#maintainers-publishing-a-release)).
 
 | Channel | Command | Ships | Status |
 |---|---|---|---|
 | Source | `cargo build --release -p oomtop-cli` | build from the repo (Rust ≥ 1.88) | **live** |
 | Nix flake | `nix run github:iprajax/oomtop`, `nix profile install github:iprajax/oomtop` | builds the tagged source with `rustPlatform.buildRustPackage`; `nix develop` gives the dev shell | **live** once `flake.nix` is on `main` |
-| GitHub Releases | [releases page](https://github.com/iprajax/oomtop/releases) | `oomtop-<v>-<target>.tar.gz`, `.deb`, `.rpm`, `SHA256SUMS` | after first release |
-| install script | `curl -fsSL …/install.sh \| sh` | picks gnu/musl, verifies SHA-256, installs to `~/.local/bin` (no sudo) | after first release |
-| Homebrew | `brew install iprajax/oomtop/oomtop` | release archive (tap `iprajax/homebrew-oomtop`) | after first release |
-| .deb / .rpm | `sudo apt install ./oomtop_<v>_amd64.deb`, `sudo dnf install ./oomtop-<v>.x86_64.rpm` | glibc build | after first release |
-| Docker / GHCR | `docker pull ghcr.io/iprajax/oomtop` | static musl image, linux/amd64 + linux/arm64, build provenance attested | after first release (pushed on the tag) |
-| mise | `mise use -g github:iprajax/oomtop` (or `ubi:iprajax/oomtop`) | release archive | after first release |
-| ubi | `ubi --project iprajax/oomtop --in ~/.local/bin` | release archive; add `--matching gnu` for the NVML build | after first release |
-| eget | `eget iprajax/oomtop --to ~/.local/bin` | release archive; `--asset gnu` / `--asset musl` to choose | after first release |
-| cargo-binstall | `cargo binstall oomtop-cli` | release archive (`[package.metadata.binstall]`), falls back to building | after first release + crates.io |
+| GitHub Releases | [releases page](https://github.com/iprajax/oomtop/releases) | `oomtop-<v>-<target>.tar.gz`, `.deb`, `.rpm`, `SHA256SUMS` | with the GitHub Release |
+| install script | `curl -fsSL …/install.sh \| sh` | picks gnu/musl, verifies SHA-256, installs to `~/.local/bin` (no sudo) | with the GitHub Release |
+| Homebrew | `brew install iprajax/oomtop/oomtop` | release archive (tap `iprajax/homebrew-oomtop`) | with the GitHub Release + the tap holding the formula |
+| .deb / .rpm | `sudo apt install ./oomtop_<v>-1_amd64.deb`, `sudo dnf install ./oomtop-<v>-1.x86_64.rpm` (also `arm64` / `aarch64`) | glibc build | with the GitHub Release |
+| Docker / GHCR | `docker pull ghcr.io/iprajax/oomtop` | static musl image, linux/amd64 + linux/arm64, build provenance attested | with the GitHub Release (`docker.yml` pushes on the tag) |
+| mise | `mise use -g github:iprajax/oomtop` (or `ubi:iprajax/oomtop`) | release archive | with the GitHub Release |
+| ubi | `ubi --project iprajax/oomtop --in ~/.local/bin` | release archive; add `--matching gnu` for the NVML build | with the GitHub Release |
+| eget | `eget iprajax/oomtop --to ~/.local/bin` | release archive; `--asset gnu` / `--asset musl` to choose | with the GitHub Release |
+| cargo-binstall | `cargo binstall oomtop-cli` | release archive (`[package.metadata.binstall]`), falls back to building | with the GitHub Release + crates.io |
 | crates.io | `cargo install oomtop-cli --locked` | builds from source | needs owner account |
 | npm | `npx oomtop`, `npm i -g oomtop` | downloads the release archive, verifies it against `SHA256SUMS` | needs owner account |
 | PyPI | `uvx oomtop`, `pipx install oomtop` | platform wheels carrying the release binary | needs owner account |
@@ -76,7 +78,7 @@ The image is a distroless static base (nonroot, no shell) plus the static musl b
 command works too.
 
 ```console
-# Prometheus /metrics, /snapshot, /headroom, /healthz on the host's loopback only
+# /metrics (Prometheus), /api/snapshot, /api/headroom, /api/why, /healthz on the host's loopback only
 $ docker run -d --name oomtop --pid=host -p 127.0.0.1:9469:9469 ghcr.io/iprajax/oomtop
 
 # one snapshot / a stream

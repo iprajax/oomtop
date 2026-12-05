@@ -25,12 +25,18 @@ const MAX_PENDING: usize = 256;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IoConfig {
     pub elicitation_timeout: Duration,
+    /// After an accepted `reclaim`: time between re-samples while signalled roots are still there.
+    pub remeasure_interval: Duration,
+    /// After an accepted `reclaim`: the longest total wait for signalled roots to exit.
+    pub remeasure_max: Duration,
 }
 
 impl Default for IoConfig {
     fn default() -> Self {
         IoConfig {
             elicitation_timeout: ELICITATION_TIMEOUT,
+            remeasure_interval: crate::server::REMEASURE_INTERVAL,
+            remeasure_max: crate::server::REMEASURE_MAX,
         }
     }
 }
@@ -196,6 +202,7 @@ where
 {
     let rx = spawn_reader(reader);
     let mut server = Server::new(opts);
+    server.set_remeasure(cfg.remeasure_interval, cfg.remeasure_max);
     let mut out = Out { w: writer };
     let mut pending: VecDeque<Value> = VecDeque::new();
     let mut next_id = 0u64;

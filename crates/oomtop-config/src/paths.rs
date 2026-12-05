@@ -134,9 +134,12 @@ impl ConfigPaths {
         self.layouts.join(format!("{name}.toml"))
     }
 
-    /// What the live reloader watches: the whole config directory when it exists (covers every file above,
-    /// including ones created later); otherwise the nearest existing ancestor, so creating the directory is
-    /// noticed too.
+    /// The config directory when it exists (covers every file above, including ones created later);
+    /// otherwise the nearest existing ancestor, so creating the directory is noticed too.
+    ///
+    /// **Do not hand this to a recursive watch**: when the directory does not exist the result is `~/.config`
+    /// or `$HOME`. Live reload uses [`crate::watch::watch_config`] / [`crate::watch::watch_plan`], which
+    /// watch an ancestor non-recursively and also cover `--config` and symlinked files.
     pub fn watch_paths(&self) -> Vec<PathBuf> {
         if self.dir.exists() {
             return vec![self.dir.clone()];

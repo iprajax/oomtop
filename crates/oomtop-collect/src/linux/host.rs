@@ -231,6 +231,21 @@ pub struct LinuxHostSource {
     kills: KillTracker,
     clk_tck: u64,
     page_size: u64,
+    /// Boot time pinned for fixture roots (the live system pins process-wide).
+    btime: Option<u64>,
+    /// Discovery step the next slow scan starts with (rotates while scans are cut by the budget).
+    discovery_first: usize,
+    /// Where the per-read loops over `slow.dynamic` / `slow.dynamic_hex` resume after a truncated read.
+    dynamic_resume: usize,
+    hex_resume: usize,
+}
+
+/// Number of steps in [`LinuxHostSource::slow_scan`]'s discovery rotation.
+const DISCOVERY_STEPS: usize = 10;
+
+/// Order in which `n` items are visited when starting at `first` (wrapping).
+fn rotation(first: usize, n: usize) -> impl Iterator<Item = usize> {
+    (0..n).map(move |i| (first + i) % n.max(1))
 }
 
 impl Default for LinuxHostSource {
@@ -254,6 +269,10 @@ impl LinuxHostSource {
             kills: KillTracker::default(),
             clk_tck: clk_tck(),
             page_size: page_size(),
+            btime: None,
+            discovery_first: 0,
+            dynamic_resume: 0,
+            hex_resume: 0,
         }
     }
 
@@ -288,35 +307,61 @@ impl LinuxHostSource {
         // OOM scan first (daemon detection decides which configs to read).
         scan_procs(&mut self.scan, &mut r, OOM_SCAN_FRAC);
 
+        // Discovery steps run in rotation: a scan cut by its budget starts the next one at the first step
+        // it did not reach, and results of earlier passes are kept below — so on a machine with a huge
+        // sysfs the later steps (DRM, zram, oomd config) are not starved by the earlier ones forever.
+        let first = self.discovery_first % DISCOVERY_STEPS;
+        let mut cut_at = None;
         if roots.fs.is_some() {
-            discover_cgroup(&mut r, own_cg.as_deref(), &mut dynamic);
-            discover_cpufreq(&mut r, &mut dynamic);
-            discover_thermal(&mut r, &mut dynamic);
-            discover_hwmon(&mut r, &mut dynamic);
-            discover_power_supply(&mut r, &mut dynamic);
-            discover_powercap(&mut r, &mut dynamic);
-            // Machine model for `doctor`/the header (tiny, world-readable; absent in containers).
-            for m in crate::decode::linux::LINUX_MODEL_FILES {
-                if r.abs(m).is_some() {
+            for step in rotation(first, DISCOVERY_STEPS) {
+                if r.spent(DISCOVERY_FRAC) {
+                    cut_at = Some(step);
                     break;
                 }
-            }
-            if r.abs_exists("/sys/firmware/acpi/platform_profile") {
-                dynamic.push("/sys/firmware/acpi/platform_profile".into());
-            }
-            discover_drm(&mut r, &mut dynamic, &mut dynamic_hex);
-            let daemons = self.scan.current_daemons();
-            if daemons.iter().any(|d| d.comm == OOMD_COMM) {
-                read_oomd_config(&mut r);
-            }
-            if daemons.iter().any(|d| d.comm == EARLYOOM_COMM) {
-                r.abs(EARLYOOM_DEFAULTS);
+                match step {
+                    0 => discover_cgroup(&mut r, own_cg.as_deref(), &mut dynamic),
+                    1 => discover_cpufreq(&mut r, &mut dynamic),
+                    2 => discover_thermal(&mut r, &mut dynamic),
+                    3 => discover_hwmon(&mut r, &mut dynamic),
+                    4 => discover_power_supply(&mut r, &mut dynamic),
+                    5 => discover_powercap(&mut r, &mut dynamic),
+                    6 => {
+                        // Machine model for `doctor`/the header (tiny, world-readable; absent in
+                        // containers).
+                        for m in crate::decode::linux::LINUX_MODEL_FILES {
+                            if r.abs(m).is_some() {
+                                break;
+                            }
+                        }
+                        if r.abs_exists("/sys/firmware/acpi/platform_profile") {
+                            dynamic.push("/sys/firmware/acpi/platform_profile".into());
+                        }
+                    }
+                    7 => discover_drm(&mut r, &mut dynamic, &mut dynamic_hex),
+                    8 => discover_zram(&mut r, &mut dynamic),
+                    _ => {
+                        let daemons = self.scan.current_daemons();
+                        if daemons.iter().any(|d| d.comm == OOMD_COMM) {
+                            read_oomd_config(&mut r);
+                        }
+                        if daemons.iter().any(|d| d.comm == EARLYOOM_COMM) {
+                            r.abs(EARLYOOM_DEFAULTS);
+                        }
+                    }
+                }
             }
         }
         for d in self.scan.current_daemons() {
             r.proc_quiet(&format!("{}/cmdline", d.pid));
         }
-        let complete = !r.spent(DISCOVERY_FRAC);
+        let complete = cut_at.is_none() && !r.spent(DISCOVERY_FRAC);
+        self.discovery_first = if complete {
+            0
+        } else {
+            // The step that was never reached; if every step started but the last one ran over, move on
+            // by one so a single slow step cannot pin the rotation.
+            cut_at.unwrap_or((first + 1) % DISCOVERY_STEPS)
+        };
         // Per-pid noise is not a host-level failure.
         raw.missing.retain(|k, _| k.starts_with('/'));
         if !complete {
@@ -547,6 +592,23 @@ fn discover_powercap(r: &mut Reader<'_>, dynamic: &mut Vec<String>) {
     }
 }
 
+/// zram block devices: `mm_stat` (compressed-swap accounting) is re-read on every sample; whether a device
+/// is swap is decided by the decoder from `/proc/swaps`.
+fn discover_zram(r: &mut Reader<'_>, dynamic: &mut Vec<String>) {
+    let mut devs: Vec<String> = r
+        .abs_list("/sys/block", false)
+        .into_iter()
+        .filter(|n| {
+            n.strip_prefix("zram")
+                .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
+        })
+        .collect();
+    devs.sort_by_key(|n| natural_key(n));
+    for d in devs.into_iter().take(32) {
+        exists_push(r, format!("/sys/block/{d}/mm_stat"), dynamic);
+    }
+}
+
 fn discover_drm(r: &mut Reader<'_>, dynamic: &mut Vec<String>, hex: &mut Vec<String>) {
     let base = "/sys/class/drm";
     let mut cards: Vec<String> = r
@@ -652,21 +714,37 @@ impl Source for LinuxHostSource {
         ] {
             r.proc(rel);
         }
+        let stat = r.raw.files.get("stat").cloned();
+        if let Some(b) = super::pin_btime(&roots, stat.as_deref(), &mut self.btime) {
+            r.raw.files.insert(keys::BTIME.into(), format!("{b}\n"));
+        }
+        // Which block devices are swap (zram accounting); only worth a read when zram exists.
+        if self.slow.dynamic.iter().any(|p| p.starts_with("/sys/block/zram")) {
+            r.proc_quiet("swaps");
+        }
+        // Both loops resume where a truncated read stopped, so a spent budget does not always drop the
+        // same files (the tail of the list).
         let mut truncated = false;
-        for p in &self.slow.dynamic {
+        let mut next = 0;
+        for i in rotation(self.dynamic_resume, self.slow.dynamic.len()) {
             if r.spent(0.9) {
                 truncated = true;
+                next = i;
                 break;
             }
-            r.abs(p);
+            r.abs(&self.slow.dynamic[i]);
         }
-        for p in &self.slow.dynamic_hex {
+        self.dynamic_resume = next;
+        let mut next = 0;
+        for i in rotation(self.hex_resume, self.slow.dynamic_hex.len()) {
             if r.spent(0.9) {
                 truncated = true;
+                next = i;
                 break;
             }
-            r.abs_hex(p);
+            r.abs_hex(&self.slow.dynamic_hex[i]);
         }
+        self.hex_resume = next;
         if !raw.files.contains_key("meminfo") {
             return Err(SourceError::Unavailable(format!(
                 "{}/meminfo unreadable",
@@ -795,6 +873,118 @@ pub fn parse_kills(text: &str) -> Vec<KillRecord> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn tree() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        let w = |rel: &str, text: &str| {
+            let p = dir.path().join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        };
+        w(
+            "proc/meminfo",
+            "MemTotal: 16000000 kB\nMemFree: 1000000 kB\nMemAvailable: 4000000 kB\nSwapTotal: 8000000 kB\nSwapFree: 6000000 kB\n",
+        );
+        w("proc/stat", "cpu  1 0 1 8 0 0 0 0 0 0\nbtime 1700000000\n");
+        w("proc/loadavg", "0.1 0.2 0.3 1/100 999\n");
+        w(
+            "proc/swaps",
+            "Filename\t\t\t\tType\t\tSize\t\tUsed\t\tPriority\n/dev/zram0                              partition\t8000000\t\t2000000\t\t100\n",
+        );
+        // orig_data_size compr_data_size mem_used_total mem_limit mem_used_max same_pages pages_compacted
+        w(
+            "sys/block/zram0/mm_stat",
+            "2048000000 512000000 536870912 0 600000000 100 0 0\n",
+        );
+        // A zram device that is not swap (e.g. /tmp on zram): not compressed swap.
+        w("sys/block/zram1/mm_stat", "999 999 999 0 0 0 0 0\n");
+        w("sys/block/sda/stat", "0\n");
+        w("sys/class/thermal/thermal_zone0/temp", "45000\n");
+        w("sys/class/thermal/thermal_zone0/type", "x86_pkg_temp\n");
+        dir
+    }
+
+    fn files(r: &RawSample) -> &LinuxFilesRaw {
+        match &r.payload {
+            RawPayload::LinuxFiles(f) => f,
+            _ => panic!("unexpected payload"),
+        }
+    }
+
+    /// zram swap is discovered, re-read on every sample and decoded into compressed / compressed_logical
+    /// (it was reported "no zswap" before, hiding gigabytes of compressed memory on Fedora/ChromeOS-style
+    /// setups).
+    #[test]
+    fn zram_swap_is_read_and_decoded_as_compressed_memory() {
+        let dir = tree();
+        let mut src = LinuxHostSource::with_roots(LinuxRoots::under(dir.path())).with_nvml(false);
+        let raw = src.read(Duration::from_secs(5)).unwrap();
+        let f = files(&raw);
+        assert!(
+            f.files.contains_key("/sys/block/zram0/mm_stat"),
+            "{:?}",
+            f.files.keys()
+        );
+        assert!(f.files.contains_key("swaps"));
+        assert_eq!(f.files[keys::BTIME].trim(), "1700000000");
+        let part = crate::decode::decode(&raw, None);
+        let m = part.memory.unwrap();
+        assert_eq!(m.compressed.value, Some(536_870_912));
+        assert_eq!(m.compressed.source, "/sys/block/zram*/mm_stat:mem_used_total");
+        assert_eq!(m.compressed_logical.value, Some(2_048_000_000));
+        // mm_stat is dynamic: a later sample sees the new numbers.
+        std::fs::write(
+            dir.path().join("sys/block/zram0/mm_stat"),
+            "4096000000 900000000 1073741824 0 0 0 0 0\n",
+        )
+        .unwrap();
+        let raw = src.read(Duration::from_secs(5)).unwrap();
+        let m = crate::decode::decode(&raw, None).memory.unwrap();
+        assert_eq!(m.compressed.value, Some(1 << 30));
+    }
+
+    /// A discovery pass cut by its budget starts the next pass at the step it never reached, and reads
+    /// of the dynamic files resume where a truncated read stopped.
+    #[test]
+    fn budget_cuts_rotate_instead_of_starving_the_tail() {
+        assert_eq!(rotation(2, 4).collect::<Vec<_>>(), vec![2, 3, 0, 1]);
+        assert_eq!(rotation(7, 0).count(), 0);
+        assert_eq!(rotation(9, 3).collect::<Vec<_>>(), vec![0, 1, 2]);
+
+        let dir = tree();
+        let mut src = LinuxHostSource::with_roots(LinuxRoots::under(dir.path())).with_nvml(false);
+        src.discovery_first = 8; // as if the previous pass was cut before the zram step
+        src.slow_scan(1, Instant::now(), Duration::from_secs(5));
+        assert!(src.slow.complete);
+        assert_eq!(src.discovery_first, 0);
+        assert!(src.slow.dynamic.iter().any(|p| p.ends_with("zram0/mm_stat")));
+        assert!(src.slow.dynamic.iter().any(|p| p.ends_with("thermal_zone0/temp")));
+        // zram (step 8) was discovered before thermal (step 2): the rotation started at 8.
+        let pos = |s: &str| src.slow.dynamic.iter().position(|p| p.ends_with(s)).unwrap();
+        assert!(pos("zram0/mm_stat") < pos("thermal_zone0/temp"));
+
+        // No budget: nothing runs, the cut is remembered, earlier findings are kept.
+        src.discovery_first = 3;
+        src.slow_scan(2, Instant::now(), Duration::ZERO);
+        assert!(!src.slow.complete);
+        assert_eq!(src.discovery_first, 3);
+        assert!(src.slow.dynamic.iter().any(|p| p.ends_with("zram0/mm_stat")));
+
+        // A read with no budget left reads none of the dynamic files, says so, and resumes at the same
+        // file; the next read with budget starts there and covers all of them.
+        src.slow.complete = true;
+        src.slow.at_ms = Some(now_ms());
+        src.dynamic_resume = 1;
+        let raw = src.read(Duration::ZERO).unwrap();
+        assert!(files(&raw).truncated);
+        assert_eq!(src.dynamic_resume, 1);
+        let raw = src.read(Duration::from_secs(5)).unwrap();
+        assert!(!files(&raw).truncated);
+        assert_eq!(src.dynamic_resume, 0);
+        for p in &src.slow.dynamic {
+            assert!(files(&raw).files.contains_key(p), "{p}");
+        }
+    }
 
     #[test]
     fn kill_tracker_counts_deltas_and_names_the_victim() {

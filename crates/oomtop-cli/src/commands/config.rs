@@ -5,7 +5,7 @@ use crate::ConfigCmd;
 use anyhow::{anyhow, bail, Context, Result};
 use oomtop_config::layered::load_layered;
 use oomtop_config::schema::{schema_text, taplo_config, write_schemas, SchemaKind, SCHEMA_KINDS};
-use oomtop_config::write::{set_value, unset_value, Layer};
+use oomtop_config::write::{set_value_checked, unset_value, Layer};
 use oomtop_core::can_fit::EXIT_ERROR;
 use std::path::PathBuf;
 
@@ -145,6 +145,12 @@ pub fn run(ctx: &Ctx, cmd: ConfigCmd) -> Result<i32> {
             } else {
                 out(&ctx.loaded.effective_toml());
             }
+            if origin {
+                // Why a file one might expect among the origins is not there (stderr: stdout stays parseable).
+                for n in &ctx.loaded.notes {
+                    eprintln!("note: {n}");
+                }
+            }
             Ok(0)
         }
         ConfigCmd::Validate => {
@@ -162,10 +168,16 @@ pub fn run(ctx: &Ctx, cmd: ConfigCmd) -> Result<i32> {
                 for f in &report.checked {
                     out(&format!("  {}\n", f.display()));
                 }
+                for n in &report.notes {
+                    out(&format!("note: {n}\n"));
+                }
                 Ok(0)
             } else {
                 for e in &report.errors {
                     out(&format!("{e}\n"));
+                }
+                for n in &report.notes {
+                    out(&format!("note: {n}\n"));
                 }
                 Ok(EXIT_ERROR)
             }
@@ -175,7 +187,7 @@ pub fn run(ctx: &Ctx, cmd: ConfigCmd) -> Result<i32> {
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)?;
             }
-            set_value(&path, &key, &value).map_err(|e| anyhow!("{e}"))?;
+            set_value_checked(&paths, &path, &key, &value).map_err(|e| anyhow!("{e}"))?;
             // Show what is effective now (a higher layer may still win).
             let now = load_layered(&ctx.opts);
             let origin = now.origin(&key);

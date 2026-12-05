@@ -207,6 +207,14 @@ fn symlink_target_dirs(dir: &Path) -> Vec<PathBuf> {
 fn nearest_existing_ancestor(dir: &Path) -> Option<PathBuf> {
     dir.ancestors()
         .skip(1)
+        // the parent of a one-component relative path is "", i.e. the current directory
+        .map(|a| {
+            if a.as_os_str().is_empty() {
+                Path::new(".")
+            } else {
+                a
+            }
+        })
         .find(|a| a.is_dir())
         .map(Path::to_path_buf)
 }
@@ -252,75 +260,107 @@ fn reload(shared: &Mutex<Shared>, generation: &AtomicU64) {
     }
 }
 
+/// What to watch for a set of load options, as (path, recursive) entries. This is the **only** safe way to
+/// derive watch paths — never watch [`crate::paths::ConfigPaths::watch_paths`] recursively:
+///
+/// - the user config directory, recursively (it holds `config.d/`, `themes/`, `layouts/`, `rules.d/`);
+/// - if it does not exist yet (the normal state: oomtop needs no config), its nearest existing ancestor
+///   **non-recursively** — so creating the directory is noticed without a recursive watch of `~/.config` or
+///   `$HOME` (every write by any other program would otherwise trigger a reload, and on Linux the whole tree
+///   would be walked to add inotify watches);
+/// - with an explicit `--config` file, whose directory can be anything (`--config ~/my.toml`): that
+///   directory **non-recursively** (editors save by renaming over the file, which ends a watch on the file
+///   itself) plus the `config.d/`, `themes/`, `layouts/` and `rules.d/` next to it that exist; a bare
+///   relative `--config my.toml` means the current directory;
+/// - the system layer (`/etc/oomtop`), recursively, when it exists;
+/// - the directories that hold the targets of symlinked config files (dotfile managers), non-recursively.
+pub fn watch_plan(opts: &LoadOptions) -> Vec<(PathBuf, bool)> {
+    let dir = opts.user_dir();
+    let mut entries: Vec<(PathBuf, bool)> = Vec::new();
+    let add = |entries: &mut Vec<(PathBuf, bool)>, p: PathBuf, recursive: bool| {
+        let covered = entries
+            .iter()
+            .any(|(e, rec)| *e == p || (*rec && p.starts_with(e)));
+        if !covered && !p.as_os_str().is_empty() {
+            entries.push((p, recursive));
+        }
+    };
+    if opts.explicit_config().is_some() {
+        // `dir` is the file's directory here
+        if dir.is_dir() {
+            add(&mut entries, dir.clone(), false);
+            for sub in ["config.d", "themes", "layouts", "rules.d"] {
+                let p = dir.join(sub);
+                if p.is_dir() {
+                    add(&mut entries, p, false);
+                }
+            }
+        } else if let Some(anc) = nearest_existing_ancestor(&dir) {
+            add(&mut entries, anc, false);
+        }
+    } else if dir.is_dir() {
+        add(&mut entries, dir.clone(), true);
+    } else if let Some(anc) = nearest_existing_ancestor(&dir) {
+        add(&mut entries, anc, false);
+    }
+    if let Some(sys) = opts.system() {
+        if sys.is_dir() {
+            add(&mut entries, sys, true);
+        }
+    }
+    for target_dir in symlink_target_dirs(&dir) {
+        add(&mut entries, target_dir, false);
+    }
+    entries
+}
+
+/// Watches everything in [`watch_plan`] and calls `on_change` once per burst of events (debounced). When the
+/// config directory does not exist yet, the watch moves closer as its ancestors appear and becomes a
+/// recursive watch of the directory itself once it is created. Dropping the result stops watching.
+///
+/// Frontends that keep their own [`Loaded`] (the TUI) use this; [`LiveConfig`] is this plus the reload.
+pub fn watch_config(
+    opts: &LoadOptions,
+    mode: WatchMode,
+    on_change: impl Fn() + Send + 'static,
+) -> Result<ConfigWatcher, ConfigError> {
+    let entries = watch_plan(opts);
+    // Weak: the callback runs on the watcher's own thread; a strong reference here would keep the watcher
+    // (and that thread) alive forever after the handle is dropped.
+    let slot: Arc<Mutex<Option<WeakWatcher>>> = Arc::new(Mutex::new(None));
+    let slot2 = slot.clone();
+    let opts = opts.clone();
+    let watched: Mutex<Vec<(PathBuf, bool)>> = Mutex::new(entries.clone());
+    let w = watch_entries(entries, mode, move || {
+        // The plan changes as directories appear (the config dir itself, an intermediate ancestor such as
+        // ~/.config, a `themes/` next to a --config file, a new symlink target): add what is new.
+        let watcher = slot2.lock().ok().and_then(|g| g.as_ref().and_then(Weak::upgrade));
+        if let (Some(w), Ok(mut seen)) = (watcher, watched.lock()) {
+            for (p, recursive) in watch_plan(&opts) {
+                if !seen.contains(&(p.clone(), recursive)) && add_path(&w, &p, recursive).is_ok() {
+                    seen.push((p, recursive));
+                }
+            }
+        }
+        on_change()
+    })?;
+    if let Ok(mut g) = slot.lock() {
+        *g = Some(Arc::downgrade(&w.watcher));
+    }
+    Ok(w)
+}
+
 impl LiveConfig {
-    /// Loads once and starts watching the config directory (and the system layer) when `live` is true.
+    /// Loads once and starts watching (see [`watch_plan`]) when `live` is true.
     pub fn start(opts: LoadOptions, mode: WatchMode, live: bool) -> Result<LiveConfig, ConfigError> {
         let mut cache = LayerCache::new();
         let loaded = load_layered_cached(&opts, &mut cache);
-        let dir = opts.user_dir();
-        // Watch the config dir recursively; if it does not exist yet, watch its nearest existing ancestor
-        // *non-recursively* (never a recursive watch of ~/.config or $HOME) and add the dir once it appears.
-        let mut entries: Vec<(PathBuf, bool)> = Vec::new();
-        let dir_exists = dir.is_dir();
-        if dir_exists {
-            entries.push((dir.clone(), true));
-        } else if let Some(anc) = nearest_existing_ancestor(&dir) {
-            entries.push((anc, false));
-        }
-        if let Some(main) = &opts.config_path {
-            if !main.starts_with(&dir) {
-                // `--config` outside the config dir: watch its directory, not the file, because editors save
-                // by renaming a new file over the old one, which silently ends a watch on the old inode
-                let parent = main
-                    .parent()
-                    .filter(|p| !p.as_os_str().is_empty())
-                    .map(Path::to_path_buf)
-                    .unwrap_or_else(|| PathBuf::from("."));
-                entries.push((parent, false));
-            }
-        }
-        if let Some(sys) = opts.system() {
-            if sys.is_dir() {
-                entries.push((sys, true));
-            }
-        }
-        // files symlinked in from a dotfile repo: edits happen at the link target, outside the watched dir
-        for target_dir in symlink_target_dirs(&dir) {
-            if !entries
-                .iter()
-                .any(|(p, rec)| target_dir.starts_with(p) && (*rec || *p == target_dir))
-            {
-                entries.push((target_dir, false));
-            }
-        }
+        let watch_opts = opts.clone();
         let shared = Arc::new(Mutex::new(Shared { opts, cache, loaded }));
         let generation = Arc::new(AtomicU64::new(0));
         let watcher = if live {
             let (s, g) = (shared.clone(), generation.clone());
-            // Weak: the callback runs on the watcher's own thread; a strong reference here would keep the
-            // watcher (and that thread) alive forever after the LiveConfig is dropped.
-            let slot: Arc<Mutex<Option<WeakWatcher>>> = Arc::new(Mutex::new(None));
-            let slot2 = slot.clone();
-            let dir_watched = Arc::new(std::sync::atomic::AtomicBool::new(dir_exists));
-            let w = watch_entries(entries, mode, move || {
-                if !dir_watched.load(Ordering::SeqCst) {
-                    if let Some(w) = slot2.lock().ok().and_then(|g| g.as_ref().and_then(Weak::upgrade)) {
-                        if dir.is_dir() {
-                            if add_path(&w, &dir, true).is_ok() {
-                                dir_watched.store(true, Ordering::SeqCst);
-                            }
-                        } else if let Some(anc) = nearest_existing_ancestor(&dir) {
-                            // an intermediate directory appeared (e.g. ~/.config itself): move one level closer
-                            let _ = add_path(&w, &anc, false);
-                        }
-                    }
-                }
-                reload(&s, &g)
-            })?;
-            if let Ok(mut g) = slot.lock() {
-                *g = Some(Arc::downgrade(&w.watcher));
-            }
-            Some(w)
+            Some(watch_config(&watch_opts, mode, move || reload(&s, &g))?)
         } else {
             None
         };
@@ -540,6 +580,103 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert_eq!(live.current().config.appearance.theme, "coral");
+    }
+
+    #[test]
+    fn plan_never_watches_an_ancestor_recursively() {
+        // regression: with no config dir yet, the nearest ancestor (~/.config or $HOME) was watched
+        // recursively, so any program writing there triggered a reload
+        let d = tempfile::tempdir().unwrap();
+        let home_cfg = d.path().join("dotconfig");
+        std::fs::create_dir_all(&home_cfg).unwrap();
+        let mut o = LoadOptions {
+            config_dir: Some(home_cfg.join("oomtop")),
+            system_dir: Some(PathBuf::new()),
+            hostname: Some("h".into()),
+            env: Some(vec![]),
+            ..Default::default()
+        };
+        assert_eq!(watch_plan(&o), vec![(home_cfg.clone(), false)]);
+        // once it exists: the directory itself, recursively, and nothing above it
+        std::fs::create_dir_all(home_cfg.join("oomtop/themes")).unwrap();
+        assert_eq!(watch_plan(&o), vec![(home_cfg.join("oomtop"), true)]);
+        // an explicit --config can sit anywhere (even in $HOME): its directory is never watched recursively
+        let other = d.path().join("elsewhere");
+        std::fs::create_dir_all(other.join("themes")).unwrap();
+        std::fs::create_dir_all(other.join("unrelated/deep")).unwrap();
+        o.config_path = Some(other.join("my.toml"));
+        assert_eq!(
+            watch_plan(&o),
+            vec![(other.clone(), false), (other.join("themes"), false)]
+        );
+        // a bare relative --config is the current directory, not "nothing"
+        o.config_path = Some(PathBuf::from("my.toml"));
+        o.config_dir = None;
+        assert_eq!(o.user_dir(), PathBuf::from("."));
+        let plan = watch_plan(&o);
+        assert_eq!(plan[0], (PathBuf::from("."), false));
+        assert!(plan.iter().all(|(_, recursive)| !recursive), "{plan:?}");
+        // an empty OOMTOP_CONFIG is "unset"
+        o.config_path = Some(PathBuf::new());
+        o.config_dir = Some(home_cfg.join("oomtop"));
+        assert_eq!(watch_plan(&o), vec![(home_cfg.join("oomtop"), true)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn plan_includes_symlink_target_dirs() {
+        let d = tempfile::tempdir().unwrap();
+        let repo = d.path().join("dotfiles");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::write(repo.join("oomtop.toml"), "").unwrap();
+        let dir = d.path().join("cfg/oomtop");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::os::unix::fs::symlink(repo.join("oomtop.toml"), dir.join("config.toml")).unwrap();
+        let o = LoadOptions {
+            config_dir: Some(dir.clone()),
+            system_dir: Some(PathBuf::new()),
+            hostname: Some("h".into()),
+            env: Some(vec![]),
+            ..Default::default()
+        };
+        assert_eq!(watch_plan(&o), vec![(dir, true), (repo, false)]);
+    }
+
+    #[test]
+    fn watch_config_calls_back_without_owning_a_loaded() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("cfg/oomtop");
+        std::fs::create_dir_all(d.path().join("cfg")).unwrap();
+        let o = LoadOptions {
+            config_dir: Some(dir.clone()),
+            system_dir: Some(PathBuf::new()),
+            hostname: Some("h".into()),
+            env: Some(vec![]),
+            ..Default::default()
+        };
+        let hits = Arc::new(AtomicUsize::new(0));
+        let h = hits.clone();
+        let _w = watch_config(&o, WatchMode::Poll(Duration::from_millis(40)), move || {
+            h.fetch_add(1, Ordering::SeqCst);
+        })
+        .unwrap();
+        std::thread::sleep(Duration::from_millis(120));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.toml"), "[appearance]\ntheme = \"sand\"\n").unwrap();
+        let wait = |n: usize| {
+            let start = Instant::now();
+            while hits.load(Ordering::SeqCst) < n && start.elapsed() < Duration::from_secs(5) {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            hits.load(Ordering::SeqCst)
+        };
+        let first = wait(1);
+        assert!(first >= 1, "creating the config dir is noticed");
+        // the directory itself is now watched: a later edit inside it calls back again
+        std::thread::sleep(Duration::from_millis(700));
+        let before = hits.load(Ordering::SeqCst);
+        std::fs::write(dir.join("config.toml"), "[appearance]\ntheme = \"mint\"\n").unwrap();
+        assert!(wait(before + 1) > before, "edits inside the new dir are seen");
     }
 
     #[test]

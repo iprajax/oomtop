@@ -13,6 +13,8 @@ pub struct Report {
     /// Every file that was looked at.
     pub checked: Vec<std::path::PathBuf>,
     pub errors: Vec<ConfigError>,
+    /// Informational lines that are not errors (a `host-*.toml` drop-in for another host name, …).
+    pub notes: Vec<String>,
 }
 
 impl Report {
@@ -112,10 +114,9 @@ pub fn validate_all(opts: &LoadOptions) -> Report {
             }
         }
     }
-    // the selected theme must exist
-    let theme = &loaded.config.appearance.theme;
-    if let Err(e) = crate::theme::load_theme(theme, Some(&paths.themes)) {
-        errors.push(origin_error(&loaded, "appearance.theme", e.to_string()));
+    // the selected theme and layout must exist (the same check `config set` runs before writing)
+    for p in crate::semantic::fs_problems(&loaded.config, &paths) {
+        errors.push(origin_error(&loaded, &p.key, p.message));
     }
 
     // keymap
@@ -161,14 +162,6 @@ pub fn validate_all(opts: &LoadOptions) -> Report {
             }
         }
     }
-    let layout = &loaded.config.layout.name;
-    if !layout.is_empty() && !crate::layout::list_layouts(&paths.layouts).contains(layout) {
-        errors.push(origin_error(
-            &loaded,
-            "layout.name",
-            format!("no layout {layout:?} in {}", paths.layouts.display()),
-        ));
-    }
 
     // rules
     for f in toml_files(&paths.rules_d) {
@@ -181,74 +174,30 @@ pub fn validate_all(opts: &LoadOptions) -> Report {
     // aliases & views
     errors.extend(crate::views::validate(&loaded, Some(&paths.layouts)));
 
-    // settings with extra constraints
-    for (key, ok, msg) in [
-        (
-            "headroom.min_margin",
-            oomtop_core::units::parse_bytes(&loaded.config.headroom.min_margin).is_ok(),
-            "must be a size like \"1.5G\"",
-        ),
-        (
-            "headroom.margin_override",
-            loaded.config.headroom.margin_override.trim().is_empty()
-                || oomtop_core::units::parse_bytes(&loaded.config.headroom.margin_override).is_ok(),
-            "must be empty or a size like \"2G\"",
-        ),
-        (
-            "keys.preset",
-            crate::keymap::PRESETS.contains(&loaded.config.keys.preset.as_str()),
-            "must be default, vim, emacs or htop",
-        ),
-        (
-            "serve.listen",
-            loaded.config.serve.listen.parse::<std::net::SocketAddr>().is_ok(),
-            "must be host:port, e.g. 127.0.0.1:9469",
-        ),
-        (
-            "personalization.half_life_days",
-            loaded.config.personalization.half_life_days > 0.0,
-            "must be > 0",
-        ),
-        (
-            "general.refresh_ms",
-            loaded.config.general.refresh_ms >= 250,
-            "must be ≥ 250 ms (perf budget, SPEC §14)",
-        ),
-        (
-            "general.host_refresh_ms",
-            loaded.config.general.host_refresh_ms >= 250,
-            "must be ≥ 250 ms (perf budget, SPEC §14)",
-        ),
-        (
-            "general.watch_poll_ms",
-            loaded.config.general.watch_poll_ms == 0 || loaded.config.general.watch_poll_ms >= 100,
-            "must be 0 (native file events) or ≥ 100 ms",
-        ),
-        (
-            "personalization.retention_days",
-            loaded.config.personalization.retention_days >= 1,
-            "must be ≥ 1 day",
-        ),
-        (
-            "personalization.log_max_mb",
-            loaded.config.personalization.log_max_mb >= 1,
-            "must be ≥ 1 MB",
-        ),
-    ] {
-        if !ok && !errors.iter().any(|e| e.message.contains(key)) {
-            let m = format!("{key}: {msg}");
-            if key == "keys.preset" {
-                continue; // already reported by load_keymap
-            }
-            errors.push(origin_error(&loaded, key, m));
+    // Ranges, names and formats: the loader already rejects a layer that breaks one of these (so it is in
+    // `loaded.errors` with file:line); this catches anything that still reached the effective config.
+    for p in crate::semantic::problems(&loaded.config) {
+        if !errors.iter().any(|e| e.message.contains(&p.key)) {
+            errors.push(origin_error(&loaded, &p.key, p.message));
         }
+    }
+    // UX §14: polls faster than 100 ms are raised to 100 ms at run time; validation still points it out.
+    let poll = loaded.config.general.watch_poll_ms;
+    if poll != 0 && poll < 100 {
+        errors.push(origin_error(
+            &loaded,
+            "general.watch_poll_ms",
+            "general.watch_poll_ms: must be 0 (native file events) or ≥ 100 ms".into(),
+        ));
     }
     let mut seen = std::collections::HashSet::new();
     errors.retain(|e| seen.insert(e.to_string()));
+    let notes = loaded.notes.clone();
     Report {
         loaded,
         checked,
         errors,
+        notes,
     }
 }
 
@@ -298,7 +247,14 @@ mod tests {
         }
         std::fs::write(
             p.join("config.toml"),
-            "[appearance]\ntheme = \"nightt\"\n[serve]\nlisten = \"localhost\"\n[layout]\nname = \"gone\"\n",
+            "[appearance]\ntheme = \"nightt\"\n[layout]\nname = \"gone\"\n",
+        )
+        .unwrap();
+        // a broken rule rejects its own layer (file:line), so it lives in a drop-in here
+        std::fs::create_dir(p.join("config.d")).unwrap();
+        std::fs::write(
+            p.join("config.d/10-serve.toml"),
+            "[general]\nmouse = false\n[serve]\nlisten = \"localhost\"\n",
         )
         .unwrap();
         std::fs::write(p.join("themes/x.toml"), "[ui]\naccent = \"#3\"\n").unwrap();
@@ -322,8 +278,15 @@ mod tests {
         let msgs: Vec<String> = r.errors.iter().map(|e| e.to_string()).collect();
         let has = |s: &str| msgs.iter().any(|m| m.contains(s));
         assert!(has("config.toml:2: theme \"nightt\" not found"), "{msgs:#?}");
-        assert!(has("config.toml:4: serve.listen: must be host:port"), "{msgs:#?}");
-        assert!(has("config.toml:6: no layout \"gone\""), "{msgs:#?}");
+        assert!(
+            has("10-serve.toml:4: serve.listen: must be host:port"),
+            "{msgs:#?}"
+        );
+        assert!(
+            r.loaded.config.general.mouse,
+            "the layer with the bad value is not applied"
+        );
+        assert!(has("config.toml:4: no layout \"gone\""), "{msgs:#?}");
         assert!(has("x.toml:2: ui.accent: invalid color \"#3\""), "{msgs:#?}");
         assert!(has("keymap.toml:4: key conflict [global] \"g\""), "{msgs:#?}");
         assert!(has("l.toml:2: unknown slot \"nope\""), "{msgs:#?}");
@@ -351,19 +314,109 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(
             d.path().join("config.toml"),
-            "[general]\nhost_refresh_ms = 10\nwatch_poll_ms = 5\n[personalization]\nretention_days = 0\nlog_max_mb = 0\n",
+            "[general]\nhost_refresh_ms = 10\n\n[personalization]\nretention_days = 0\nlog_max_mb = 0\n[format]\ndecimals = 200\n[headroom]\nmargin_pct = -50\n[appearance]\nheader = [\"meter\"]\n",
+        )
+        .unwrap();
+        // UX §14: a too-fast poll is raised at run time, so it does not reject its layer — but it is reported
+        std::fs::create_dir(d.path().join("config.d")).unwrap();
+        std::fs::write(
+            d.path().join("config.d/10-poll.toml"),
+            "[general]\nmouse = false\nwatch_poll_ms = 5\n",
         )
         .unwrap();
         let r = validate_all(&opts(d.path()));
         let msgs: Vec<String> = r.errors.iter().map(|e| e.to_string()).collect();
         for want in [
             "config.toml:2: general.host_refresh_ms",
-            "config.toml:3: general.watch_poll_ms",
+            "10-poll.toml:3: general.watch_poll_ms",
             "config.toml:5: personalization.retention_days",
             "config.toml:6: personalization.log_max_mb",
+            // regression: these three were accepted by the loader *and* by `config validate`
+            "config.toml:8: format.decimals: must be between 0 and 3",
+            "config.toml:10: headroom.margin_pct: must be between 0 and 100",
+            "config.toml:12: appearance.header: unknown row \"meter\" — did you mean \"meters\"?",
         ] {
             assert!(msgs.iter().any(|m| m.contains(want)), "{want}: {msgs:#?}");
         }
+        // nothing from the rejected file is in effect; the drop-in with only a warning is
+        assert_eq!(r.loaded.config.format.decimals, 1);
+        assert_eq!(r.loaded.config.general.host_refresh_ms, 1000);
+        assert!(!r.loaded.config.general.mouse);
+    }
+
+    #[test]
+    fn missing_explicit_config_and_foreign_host_files() {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("config.d")).unwrap();
+        std::fs::write(
+            d.path().join("config.d/host-limits.toml"),
+            "[appearance]\ntheme = \"mint\"\n",
+        )
+        .unwrap();
+        // regression: `--config /typo.toml config validate` said "ok: 0 file(s) checked (defaults only)"
+        let mut o = opts(d.path());
+        o.config_path = Some(d.path().join("typo.toml"));
+        let r = validate_all(&o);
+        assert!(!r.is_ok());
+        assert!(
+            r.errors[0]
+                .to_string()
+                .contains("typo.toml: config file not found"),
+            "{:?}",
+            r.errors
+        );
+        // regression: a host-* drop-in for another host name was ignored without a word
+        assert_eq!(r.notes.len(), 1, "{:?}", r.notes);
+        assert!(
+            r.notes[0].contains("host-limits.toml: not applied"),
+            "{}",
+            r.notes[0]
+        );
+        assert!(r.notes[0].contains("host-air.toml"), "{}", r.notes[0]);
+        // the default location may be absent: that is not an error
+        let r = validate_all(&opts(d.path()));
+        assert!(r.is_ok(), "{:?}", r.errors);
+    }
+
+    #[test]
+    fn rules_with_a_stray_top_level_key_are_rejected() {
+        // `[[groups]]` / `[[rule]]` instead of `[[group]]` used to parse as an empty rule set: the file
+        // looked valid and its rules silently never applied
+        for (text, key, line) in [
+            ("# mine\n[[groups]]\nkind = \"app\"\nlabel = \"X\"\n", "groups", 2),
+            ("[[rule]]\nkind = \"app\"\nlabel = \"X\"\n", "rule", 1),
+            (
+                "[[group]]\nkind = \"app\"\nlabel = \"X\"\n\n[settings]\nx = 1\n",
+                "settings",
+                5,
+            ),
+        ] {
+            let errs = validate_rules_text(text, Path::new("r.toml"));
+            assert_eq!(errs.len(), 1, "{key}: {errs:?}");
+            let m = errs[0].to_string();
+            assert!(m.contains(&format!("unknown field `{key}`")), "{m}");
+            assert!(m.contains("expected `group`"), "{m}");
+            assert_eq!(errs[0].line, Some(line), "{m}");
+        }
+        let e = validate_rules_text("[[groups]]\nlabel = \"X\"\n", Path::new("r.toml"));
+        assert!(e[0].message.contains("did you mean `group`?"), "{}", e[0]);
+        // and through `config validate`: exit-worthy, with file:line
+        let d = tempfile::tempdir().unwrap();
+        std::fs::create_dir(d.path().join("rules.d")).unwrap();
+        std::fs::write(
+            d.path().join("rules.d/10-mine.toml"),
+            "[[rule]]\nkind = \"app\"\nlabel = \"X\"\n",
+        )
+        .unwrap();
+        let r = validate_all(&opts(d.path()));
+        assert!(!r.is_ok());
+        assert!(
+            r.errors[0]
+                .to_string()
+                .contains("10-mine.toml:1: unknown field `rule`"),
+            "{:?}",
+            r.errors
+        );
     }
 
     #[test]

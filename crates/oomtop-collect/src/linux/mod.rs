@@ -53,6 +53,8 @@ pub mod keys {
     pub const DRM_SCANNED: &str = "@drm/scanned";
     pub const SMAPS_CACHE: &str = "@smaps_cache";
     pub const MODEL_FILES: &str = "@model_files";
+    /// Boot time (s) pinned by the Source for this run (see [`crate::decode::linux::btime_of`]).
+    pub const BTIME: &str = crate::decode::linux::BTIME_KEY;
     /// `@status/<name>` = `unavailable: reason` | `partial: reason`.
     pub fn status(name: &str) -> String {
         format!("@status/{name}")
@@ -67,6 +69,46 @@ pub fn clk_tck() -> u64 {
         v as u64
     } else {
         100
+    }
+}
+
+static SYSTEM_BTIME: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+
+/// Boot time (s) pinned for this run: the first `btime` read wins, later clock steps are ignored, so
+/// process start times (and with them `ProcId`s) stay stable. The live system shares one value across
+/// every Source and [`crate::signal`]; other roots (fixture trees) pin per Source in `local`.
+pub fn pin_btime(roots: &LinuxRoots, stat: Option<&str>, local: &mut Option<u64>) -> Option<u64> {
+    let read = || stat.and_then(crate::decode::linux::btime_s);
+    if roots.is_system() {
+        match SYSTEM_BTIME.get() {
+            Some(v) => Some(*v),
+            None => read().map(|v| *SYSTEM_BTIME.get_or_init(|| v)),
+        }
+    } else {
+        if local.is_none() {
+            *local = read();
+        }
+        *local
+    }
+}
+
+/// The live system's pinned boot time (reads `/proc/stat` if no Source has yet).
+pub fn system_btime() -> Option<u64> {
+    if let Some(v) = SYSTEM_BTIME.get() {
+        return Some(*v);
+    }
+    let stat = read_text(Path::new("/proc/stat")).ok()?;
+    pin_btime(&LinuxRoots::system(), Some(&stat), &mut None)
+}
+
+/// Rotates an ascending pid list so it starts at the first pid ≥ `resume_at` (where the previous,
+/// budget-truncated listing stopped). A truncated listing then drops different processes each time
+/// instead of always the newest (highest) pids.
+pub fn rotate_from(pids: &mut [u32], resume_at: Option<u32>) {
+    let Some(at) = resume_at else { return };
+    let i = pids.partition_point(|p| *p < at);
+    if i < pids.len() {
+        pids.rotate_left(i);
     }
 }
 

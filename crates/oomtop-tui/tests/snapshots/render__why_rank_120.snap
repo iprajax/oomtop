@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline         ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb.........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -40,18 +40,18 @@ kkklllllllb.....................................................................
 bbb.......b..................................................................................................baaaaaaaaaa
    Claude │  holds 2.9G (12% of RAM) (salience +0.48)                                                        │dbox
 bbbiiiiiiib..................................................................................................biiiiiiiiii
-   ChatGPT│  could free 1.3G (actionability +0.21)                                                           │
-bbb.......b..................................................................................................baaaaaaaaaa
-   Claude │  new entity (novelty +0.04)                                                                      │
+   Claude │  could free 1.3G (actionability +0.21)                                                           │
 bbbbbbbbbbb..................................................................................................baaaaaaaaaa
+   ChatGPT│  new entity (novelty +0.04)                                                                      │
+bbb.......b..................................................................................................baaaaaaaaaa
    chrome-│  score 0.73 in pressure mode                                                                     │eclaimable
 bbb.......b..................................................................................................bcccccccccc
    Claude │  grouped by builtin:daemon (high confidence)                                                     │
 bbb.......b..................................................................................................baaaaaaaaaa
-   clang  │Ranking only changes order and emphasis — nothing is hidden. m mutes, - shows less, p pins.       │
-bbb.......bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......baaaaaaaaaa
-   Claude ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
+   Claude │Ranking only changes order and emphasis — nothing is hidden. m mutes, - shows less, p pins.       │
+bbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......baaaaaaaaaa
+   clang  ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+bbb.......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
    Claude Code · 3f2a (2)                                  agent                      350M  ⣦⣰⣄⣷⣼⣦     4%
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    WindowServer                                            system                     410M  ⣦⣸⣦⣰⣦⣷     6%  protected

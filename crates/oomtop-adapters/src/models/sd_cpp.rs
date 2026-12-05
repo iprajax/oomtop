@@ -5,10 +5,10 @@
 //! inferred from CPU activity (`Estimate`). Weight files come from argv (`--diffusion-model`, `--vae`, `--llm`…).
 //! A running job cannot be cancelled, so stopping the server while busy is refused ([`super::stop_guard`]).
 
+use super::Deadline;
 use crate::http::get;
 use crate::AdapterError;
 use oomtop_core::{JobProgress, Measured, ModelServer, SourceStatus};
-use std::time::Duration;
 
 /// Job states counted as active.
 pub const ACTIVE_STATES: &[&str] = &["generating", "running", "processing", "in_progress"];
@@ -71,10 +71,10 @@ pub fn parse_capabilities_queue(v: &serde_json::Value) -> (Option<u32>, Option<u
     (active.or(busy_flag), queued)
 }
 
-pub(crate) fn enrich(ms: &mut ModelServer, ep: &str, timeout: Duration) -> Result<(), AdapterError> {
-    let caps = get(&format!("{ep}/sdcpp/v1/capabilities"), timeout)?.json()?;
+pub(crate) fn enrich(ms: &mut ModelServer, ep: &str, dl: Deadline) -> Result<(), AdapterError> {
+    let caps = get(&format!("{ep}/sdcpp/v1/capabilities"), dl.left()?)?.json()?;
     let (cap_active, cap_queued) = parse_capabilities_queue(&caps);
-    let jobs = match get(&format!("{ep}/sdcpp/v1/jobs"), timeout) {
+    let jobs = match dl.left().and_then(|t| get(&format!("{ep}/sdcpp/v1/jobs"), t)) {
         Ok(r) if r.is_success() => r.json().ok().as_ref().and_then(parse_jobs),
         _ => None,
     };

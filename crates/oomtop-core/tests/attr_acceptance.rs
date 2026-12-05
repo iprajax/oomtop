@@ -81,10 +81,7 @@ fn acceptance_2_idle_build_daemons_top_reclaim() {
         assert!(g.idle_for_s.unwrap() >= 30 * 60);
         assert_eq!(g.confidence, Confidence::High);
         assert!(!g.orphan, "its session is alive");
-        assert_eq!(
-            g.owner_group.as_deref(),
-            Some(format!("agent:{}", sid12(SESSIONS[0])).as_str())
-        );
+        assert_eq!(g.owner_group.as_deref(), Some(session_group(0).as_str()));
         assert!(is_reclaim_candidate(g));
         let gain = g.reclaim_gain.value.unwrap() as f64;
         let fp = g.totals.footprint.value.unwrap() as f64;
@@ -142,21 +139,21 @@ fn acceptance_4_four_sessions_with_reparented_children() {
         .filter(|g| g.kind == GroupKind::AgentSession)
         .collect();
     assert_eq!(agents.len(), 4, "{:#?}", view(&s));
-    let pids = |sess: &str| -> Vec<u32> {
-        let g = group(&s, &format!("agent:{}", sid12(sess)));
+    let pids = |k: usize| -> Vec<u32> {
+        let g = group(&s, &session_group(k));
         assert_eq!(g.label, "Claude Code");
         let mut v: Vec<u32> = g.members.iter().map(|m| m.id.pid).collect();
         v.sort();
         v
     };
-    assert_eq!(pids(SESSIONS[0]), vec![412, 413, SELF_PID]);
-    assert_eq!(pids(SESSIONS[1]), vec![422, 423, 5001, 5002]);
-    assert_eq!(pids(SESSIONS[2]), vec![432, 433, 5101, 5102]);
-    assert_eq!(pids(SESSIONS[3]), vec![442, 443, 5201]);
-    let s2 = group(&s, &format!("agent:{}", sid12(SESSIONS[1])));
+    assert_eq!(pids(0), vec![412, 413, SELF_PID]);
+    assert_eq!(pids(1), vec![422, 423, 5001, 5002]);
+    assert_eq!(pids(2), vec![432, 433, 5101, 5102]);
+    assert_eq!(pids(3), vec![442, 443, 5201]);
+    let s2 = group(&s, &session_group(1));
     let next = s2.members.iter().find(|m| m.id.pid == 5001).unwrap();
     assert_eq!(next.via, AttributionSignal::Marker);
-    let s4 = group(&s, &format!("agent:{}", sid12(SESSIONS[3])));
+    let s4 = group(&s, &session_group(3));
     let watcher = s4.members.iter().find(|m| m.id.pid == 5201).unwrap();
     assert_eq!(watcher.via, AttributionSignal::Lineage);
     assert_eq!(watcher.confidence, Confidence::Medium);
@@ -165,8 +162,8 @@ fn acceptance_4_four_sessions_with_reparented_children() {
     later.taken_at_ms += 10_000;
     later.processes.retain(|p| p.id.pid != 413);
     let later = enrich(later, &lin, 45);
-    for sess in SESSIONS {
-        assert!(later.group(&format!("agent:{}", sid12(sess))).is_some());
+    for k in 0..SESSIONS.len() {
+        assert!(later.group(&session_group(k)).is_some());
     }
 }
 
@@ -175,7 +172,7 @@ fn self_group_and_mcp_child() {
     // `oomtop mcp` inside a session: stays in the session, not reclaimable, session protected (it hosts us)
     let s = mac();
     assert!(s.group("oomtop").is_none());
-    let s1 = group(&s, &format!("agent:{}", sid12(SESSIONS[0])));
+    let s1 = group(&s, &session_group(0));
     assert!(!s1.is_self);
     assert!(
         s1.protected,
@@ -266,7 +263,7 @@ fn linux_cgroups_units_and_boundaries() {
     // kernel threads under kthreadd
     assert_eq!(group(&s, "system:kthreadd").members.len(), 3);
     // Claude Code (node install) session with its tool children; `bash -c` does not cut ancestry
-    let agent = group(&s, &format!("agent:{}", sid12("linux-session-1")));
+    let agent = group(&s, "agent:builtin:claude-code:602");
     let mut pids: Vec<u32> = agent.members.iter().map(|m| m.id.pid).collect();
     pids.sort();
     assert_eq!(pids, vec![602, 604, 605]);

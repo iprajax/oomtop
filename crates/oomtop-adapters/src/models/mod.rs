@@ -2,7 +2,7 @@
 //!
 //! | kind | process | API (127.0.0.1 only) |
 //! |---|---|---|
-//! | Ollama | `ollama serve` / `ollama runner` | `/api/ps` (+ manifests → weight blob), `/api/tags` |
+//! | Ollama | `ollama serve` / `ollama runner` | `/api/ps` (+ manifests → weight blob); `/api/tags` only on request ([`ollama::installed`]) |
 //! | llama.cpp | `llama-server`, llamafile | `/props`, `/slots`, `/metrics` |
 //! | sd.cpp | `sd-server` | `/sdcpp/v1/capabilities`, job list when exposed |
 //! | vLLM | `vllm serve`, `vllm.entrypoints.*` | Prometheus `/metrics`, `/v1/models` |
@@ -13,6 +13,13 @@
 //! HTTP runs only when `ProbeOptions::http` is set; offline (replay / `--offline`) no local I/O happens at all
 //! (a replayed snapshot comes from another machine). Unreachable endpoints never fail the probe: the server
 //! is still listed with `status` saying why.
+//!
+//! **Cost bounds.** All HTTP of one [`detect`] call shares a budget of [`crate::PROBE_BUDGET_TIMEOUTS`]
+//! timeouts; a server whose API failed or timed out is not asked again for 4 s … 30 s (doubling per
+//! failure) and keeps the failure's status meanwhile. **Port ownership.** An endpoint that is only a
+//! default (no `--port` in argv) is not probed when another server holds that port explicitly, or when
+//! another server of the same kind already claimed the same default: answers would be attributed twice.
+//! **`--host localhost`** may be bound to `127.0.0.1` or `[::1]`; both loopback literals are tried.
 
 pub mod llama_cpp;
 pub mod lm_studio;
@@ -24,14 +31,50 @@ pub use ollama::{parse_ollama_ps, parse_ollama_tags};
 
 use crate::env::HostEnv;
 use crate::model_index::hf_repo_weight_bytes;
-use crate::prober::Caches;
+use crate::prober::{backing_off, note_failure, Caches};
 use crate::{AdapterError, ProbeOptions};
 use oomtop_core::{
     Device, LoadedModel, Measured, ModelServer, ModelServerKind, ProcId, Process, Snapshot, SourceStatus,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// What [`Deadline::left`] reports once the probe's budget is used up (not a server failure).
+const BUDGET_USED: &str = "probe budget for this sample used up";
+
+/// Per-call timeout bounded by what is left of the whole probe's budget.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Deadline {
+    per_call: Duration,
+    end: Instant,
+}
+
+impl Deadline {
+    pub(crate) fn new(per_call: Duration, budget: Duration) -> Deadline {
+        Deadline {
+            per_call,
+            end: Instant::now() + budget,
+        }
+    }
+
+    pub(crate) fn expired(&self) -> bool {
+        Instant::now() >= self.end
+    }
+
+    /// Timeout for the next call, or an error when the budget is gone.
+    pub(crate) fn left(&self) -> Result<Duration, AdapterError> {
+        let left = self
+            .end
+            .saturating_duration_since(Instant::now())
+            .min(self.per_call);
+        if left.is_zero() {
+            Err(AdapterError::Io(BUDGET_USED.into()))
+        } else {
+            Ok(left)
+        }
+    }
+}
 
 /// A server whose processes use more CPU than this (% of one core, summed) is assumed busy when its API
 /// does not say (heuristic, `Estimate`).
@@ -167,6 +210,22 @@ fn host_problem(p: &Process, k: ModelServerKind) -> Option<String> {
     }
 }
 
+/// The port named in the server's argv, if any (as opposed to a config or built-in default).
+fn port_from_argv(p: &Process, k: ModelServerKind) -> Option<u16> {
+    arg_value(&p.cmdline, port_flags(k)).and_then(|v| v.parse::<u16>().ok())
+}
+
+/// `--host localhost` can be bound to either loopback family (resolvers that list `::1` first make some
+/// servers IPv6-only): the `[::1]` twin of a `127.0.0.1` endpoint, for such servers only.
+fn localhost_alt(p: &Process, k: ModelServerKind, ep: &str) -> Option<String> {
+    (arg_value(&p.cmdline, host_flags(k)) == Some("localhost"))
+        .then(|| {
+            ep.strip_prefix("http://127.0.0.1:")
+                .map(|port| format!("http://[::1]:{port}"))
+        })
+        .flatten()
+}
+
 /// The server's loopback base URL, if it can be probed. A server bound to the IPv6 loopback only
 /// (`--host ::1`) is probed on `[::1]`; everything else on 127.0.0.1.
 pub fn endpoint_of(p: &Process, k: ModelServerKind, opts: &ProbeOptions) -> Option<String> {
@@ -177,8 +236,7 @@ pub fn endpoint_of(p: &Process, k: ModelServerKind, opts: &ProbeOptions) -> Opti
         .and_then(|h| h.trim_matches(['[', ']']).parse::<std::net::IpAddr>().ok())
         .is_some_and(|ip| ip.is_ipv6() && ip.is_loopback());
     let host = if v6 { "[::1]" } else { "127.0.0.1" };
-    arg_value(&p.cmdline, port_flags(k))
-        .and_then(|v| v.parse::<u16>().ok())
+    port_from_argv(p, k)
         .or_else(|| opts.ports.get(kind_key(k)).copied())
         .or_else(|| default_port(k))
         .map(|port| format!("http://{host}:{port}"))
@@ -236,15 +294,17 @@ pub fn argv_model_files(argv: &[String]) -> Vec<String> {
     out
 }
 
-/// The model a server loads, by repo id or directory (`vllm serve X`, `mlx_lm.server --model X`): `--model`
-/// / `-m`, else the positional argument after `serve`. Redacted (argv may carry credentials in URLs).
+/// The model a server loads, by repo id or directory (`vllm serve X`, `mlx_lm.server --model X`): `--model`,
+/// else the positional argument after `serve`. Redacted (argv may carry credentials in URLs).
+///
+/// `-m` is deliberately not read here: for the servers this is used for (vLLM, MLX) it is Python's module
+/// flag (`python -m vllm.entrypoints.openai.api_server --model X`), not a model. `-m <file>` of
+/// llama.cpp-style binaries is handled by [`argv_model_files`], which only accepts weight files.
 pub fn argv_model_source(argv: &[String]) -> Option<String> {
-    let v = arg_value(argv, &["--model", "-m"])
-        .map(str::to_string)
-        .or_else(|| {
-            let i = argv.iter().position(|a| a == "serve")?;
-            argv.get(i + 1).filter(|v| !v.starts_with('-')).cloned()
-        })?;
+    let v = arg_value(argv, &["--model"]).map(str::to_string).or_else(|| {
+        let i = argv.iter().position(|a| a == "serve")?;
+        argv.get(i + 1).filter(|v| !v.starts_with('-')).cloned()
+    })?;
     Some(oomtop_core::redact::redact_text(&v)).filter(|v| !v.is_empty())
 }
 
@@ -257,7 +317,7 @@ pub fn argv_model_name(argv: &[String]) -> Option<String> {
     })
 }
 
-fn resolve(path: &str, cwd: Option<&str>) -> String {
+pub(crate) fn resolve(path: &str, cwd: Option<&str>) -> String {
     if path.starts_with('/') {
         return path.to_string();
     }
@@ -442,6 +502,23 @@ pub(crate) fn detect(
         members.entry(root).or_default().push(i);
     }
 
+    let timeout = opts.effective_timeout();
+    let dl = Deadline::new(timeout, timeout * crate::PROBE_BUDGET_TIMEOUTS);
+    // Endpoints named by `--port` belong to that server; a default that lands on one is someone else's.
+    let mut explicit: HashMap<String, usize> = HashMap::new();
+    for &root in members.keys() {
+        if let Some(kind) = kinds[root] {
+            let p = &s.processes[root];
+            if port_from_argv(p, kind).is_some() {
+                if let Some(ep) = endpoint_of(p, kind, opts) {
+                    explicit.entry(ep).or_insert(root);
+                }
+            }
+        }
+    }
+    // Defaulted endpoints already claimed by a server of the same kind.
+    let mut defaults: HashMap<(String, &'static str), usize> = HashMap::new();
+
     let mut out = Vec::new();
     for (root, mut idxs) in members {
         idxs.sort_unstable();
@@ -479,24 +556,30 @@ pub(crate) fn detect(
         if let Some(why) = host_problem(p, kind) {
             ms.status = SourceStatus::Partial(why);
         } else if live {
-            if let Some(ep) = &endpoint {
-                let r = match kind {
-                    ModelServerKind::Ollama => ollama::enrich(&mut ms, ep, opts.timeout, env),
-                    ModelServerKind::LlamaCpp => llama_cpp::enrich(&mut ms, p, ep, opts.timeout, caches),
-                    ModelServerKind::SdCpp => sd_cpp::enrich(&mut ms, ep, opts.timeout),
-                    ModelServerKind::Vllm => vllm::enrich(&mut ms, p, ep, opts.timeout, caches, env),
-                    ModelServerKind::LmStudio => lm_studio::enrich(&mut ms, ep, opts.timeout),
-                    ModelServerKind::Mlx | ModelServerKind::Generic => Ok(()),
+            let has_api = !matches!(kind, ModelServerKind::Mlx | ModelServerKind::Generic);
+            if let Some(ep) = endpoint.as_deref().filter(|_| has_api) {
+                let owner = if port_from_argv(p, kind).is_some() {
+                    None
+                } else {
+                    explicit
+                        .get(ep)
+                        .or_else(|| defaults.get(&(ep.to_string(), kind_key(kind))))
+                        .copied()
+                        .filter(|&o| o != root)
                 };
-                if let Err(e) = r {
-                    ms.status = match (kind, &e) {
-                        (ModelServerKind::LmStudio, AdapterError::Http(_) | AdapterError::Io(_)) => {
-                            SourceStatus::Partial(format!(
-                                "local server not running ({e}); `lms server start`"
-                            ))
-                        }
-                        _ => SourceStatus::Unavailable(e.to_string()),
-                    };
+                match owner {
+                    Some(o) => {
+                        let other = &s.processes[o];
+                        ms.status = SourceStatus::Partial(format!(
+                            "not probed: {ep} is only this server's default port and is attributed to {}:{};                              start it with an explicit port flag to tell them apart",
+                            kinds[o].map(kind_key).unwrap_or("server"),
+                            other.id.pid
+                        ));
+                    }
+                    None => {
+                        defaults.entry((ep.to_string(), kind_key(kind))).or_insert(root);
+                        probe_server(&mut ms, p, kind, ep, dl, caches, env);
+                    }
                 }
             }
             if kind == ModelServerKind::Mlx {
@@ -513,6 +596,97 @@ pub(crate) fn detect(
         out.push(ms);
     }
     out
+}
+
+fn enrich_kind(
+    ms: &mut ModelServer,
+    p: &Process,
+    kind: ModelServerKind,
+    ep: &str,
+    dl: Deadline,
+    caches: &mut Caches,
+    env: &HostEnv,
+) -> Result<(), AdapterError> {
+    match kind {
+        ModelServerKind::Ollama => ollama::enrich(ms, ep, dl, env),
+        ModelServerKind::LlamaCpp => llama_cpp::enrich(ms, p, ep, dl, caches),
+        ModelServerKind::SdCpp => sd_cpp::enrich(ms, ep, dl),
+        ModelServerKind::Vllm => vllm::enrich(ms, p, ep, dl, caches, env),
+        ModelServerKind::LmStudio => lm_studio::enrich(ms, ep, dl),
+        ModelServerKind::Mlx | ModelServerKind::Generic => Ok(()),
+    }
+}
+
+/// Asks one server's API, within the probe budget and its own back-off; sets `ms.status` either way.
+fn probe_server(
+    ms: &mut ModelServer,
+    p: &Process,
+    kind: ModelServerKind,
+    ep: &str,
+    dl: Deadline,
+    caches: &mut Caches,
+    env: &HostEnv,
+) {
+    if let Some(st) = backing_off(&caches.backoff, p.id) {
+        ms.status = st.clone();
+        return;
+    }
+    if dl.expired() {
+        ms.status = SourceStatus::Partial(format!("{BUDGET_USED}; process-level only"));
+        return;
+    }
+    // `--host localhost`: both loopback literals, the one that answered last time first.
+    let alt = localhost_alt(p, kind, ep);
+    let mut urls: Vec<&str> = vec![ep];
+    if let Some(a) = alt.as_deref() {
+        if caches.v6_localhost.contains(&p.id) {
+            urls.insert(0, a);
+        } else {
+            urls.push(a);
+        }
+    }
+    let mut result = Ok(());
+    for (i, url) in urls.iter().enumerate() {
+        result = enrich_kind(ms, p, kind, url, dl, caches, env);
+        match &result {
+            // Nothing listening on this family: try the other one.
+            Err(AdapterError::Http(_)) if i + 1 < urls.len() => continue,
+            Ok(()) => {
+                ms.endpoint = Some(url.to_string());
+                if alt.as_deref() == Some(*url) {
+                    caches.v6_localhost.insert(p.id);
+                } else {
+                    caches.v6_localhost.remove(&p.id);
+                }
+                break;
+            }
+            Err(_) => break,
+        }
+    }
+    match result {
+        // An endpoint timed out although the server answered: do not pay that on every sample.
+        Ok(()) if caches.slow.remove(&p.id) => note_failure(&mut caches.backoff, p.id, ms.status.clone()),
+        Ok(()) => {
+            caches.backoff.remove(&p.id);
+        }
+        Err(e) => {
+            ms.status = match (kind, &e) {
+                (ModelServerKind::LmStudio, AdapterError::Http(_)) => SourceStatus::Partial(format!(
+                    "local server not running ({e}); `lms server start`"
+                )),
+                (ModelServerKind::LmStudio, AdapterError::Status(404)) => SourceStatus::Partial(format!(
+                    "{ep} answered 404: LM Studio's local server is not running there (`lms server start`)                      or another server uses its default port"
+                )),
+                (_, AdapterError::Io(m)) if m == BUDGET_USED => {
+                    SourceStatus::Partial(format!("{BUDGET_USED}; process-level only"))
+                }
+                _ => SourceStatus::Unavailable(e.to_string()),
+            };
+            if !matches!(&e, AdapterError::Io(m) if m == BUDGET_USED) {
+                note_failure(&mut caches.backoff, p.id, ms.status.clone());
+            }
+        }
+    }
 }
 
 /// Sorts, de-duplicates (by canonical path when live) and keeps argv order stable enough for display.

@@ -66,6 +66,8 @@ def main() -> int:
     a.out.mkdir(parents=True, exist_ok=True)
     stage = HERE / "build" / "bin"
     shutil.copy(REPO / "LICENSE", HERE / "LICENSE")
+    # jemalloc's notice must travel with the macOS binary (NOTICE); it is harmless in the Linux wheels.
+    shutil.copy(REPO / "packaging" / "THIRD-PARTY-NOTICES.md", HERE / "THIRD-PARTY-NOTICES.md")
 
     for target in a.targets.split(","):
         tag = TARGETS[target]
@@ -106,6 +108,7 @@ def main() -> int:
 
     shutil.rmtree(HERE / "build", ignore_errors=True)
     (HERE / "LICENSE").unlink(missing_ok=True)
+    (HERE / "THIRD-PARTY-NOTICES.md").unlink(missing_ok=True)
     return 0
 
 

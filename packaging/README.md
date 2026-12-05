@@ -13,7 +13,14 @@ artifact.
 | Homebrew | `homebrew/oomtop.rb.tmpl` + `homebrew/render.py` + `tools/release/update-tap.sh` | the release job renders `oomtop.rb` from the archive checksums (fails if one is missing) and attaches it; `update-tap.sh <version>` re-renders it from the published `SHA256SUMS`, re-downloads and verifies every archive, runs `brew style`, and pushes `Formula/oomtop.rb` to the tap `iprajax/homebrew-oomtop`. The release workflow does that itself when the `HOMEBREW_TAP_TOKEN` secret exists. homebrew-core after 1.0. |
 | .deb / .rpm | `[package.metadata.deb]` / `[package.metadata.generate-rpm]` in `crates/oomtop-cli/Cargo.toml` | built from the glibc binaries with `cargo deb --no-build` / `cargo generate-rpm` (explicit `glibc >= 2.28` dependency, xz payload); CI installs each into Debian 10 / Rocky 8 containers (both glibc 2.28) and runs it. |
 | release notes | `tools/release/release-notes.sh` | the `CHANGELOG.md` section of the version + install / verify lines + the macOS signing state; GitHub's generated notes are added when the changelog has no section for the version. |
-| crates.io | `cargo install oomtop-cli` / `cargo binstall oomtop-cli` | binary name `oomtop`; binstall downloads the release archive (`[package.metadata.binstall]`). |
+| crates.io | `cargo install oomtop-cli` / `cargo binstall oomtop-cli` | binary name `oomtop`; binstall downloads the release archive (`[package.metadata.binstall]`). `publish.yml` publishes the ten crates in dependency order when `CARGO_REGISTRY_TOKEN` is set. |
+| npm | `npm/` + `publish.yml` | package `oomtop` (`npx oomtop`): a launcher that downloads the release archive and checks it against `SHA256SUMS`. Needs `NPM_TOKEN`. |
+| PyPI | `pypi/build_wheels.py` + `publish.yml` | platform wheels `oomtop` (`uvx oomtop`) that carry the release binary, each archive verified against `SHA256SUMS`; macOS wheel tag `macosx_11_0_universal2`. Trusted publishing. |
+| AUR | `aur/render.py` + `publish.yml` | `oomtop-bin`, rendered from `SHA256SUMS`; stable versions only. Needs `AUR_SSH_PRIVATE_KEY`. |
+| Docker / GHCR | `../Dockerfile` + `docker.yml` | static musl image `ghcr.io/iprajax/oomtop`, linux/amd64 + linux/arm64, pushed on the tag. |
+| Nix | `../flake.nix` | `nix run github:iprajax/oomtop`; builds from source. |
+
+Which of these are live, and which wait on an owner account or secret: [docs/INSTALL.md](../docs/INSTALL.md#channels-and-status).
 
 The macOS archive also carries `THIRD-PARTY-NOTICES.md` (jemalloc's BSD-2-Clause notice: the macOS binary links
 it as its allocator, SPEC §21). A full notice set for every Rust dependency (e.g. `cargo about`) is still to do

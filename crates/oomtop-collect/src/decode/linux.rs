@@ -88,9 +88,57 @@ pub fn parse_stat(text: &str) -> Option<Stat> {
     })
 }
 
-fn btime_s(stat: &str) -> Option<u64> {
+/// `btime` line of `/proc/stat` (boot time, seconds since the epoch).
+pub fn btime_s(stat: &str) -> Option<u64> {
     stat.lines()
         .find_map(|l| l.strip_prefix("btime ").and_then(|v| v.trim().parse().ok()))
+}
+
+/// Synthetic key: the boot time (s) the Source pinned when it first read `/proc/stat`.
+pub const BTIME_KEY: &str = "@btime";
+
+/// Boot time used for process identity. `/proc/stat`'s `btime` is wall clock − uptime, so it moves when
+/// the clock is stepped (NTP, manual set, some resumes); a `ProcId` computed from it would change for a
+/// process that is still running, and the same process would look like a new one. Sources therefore pin
+/// the first value they read and record it as [`BTIME_KEY`]; older fixtures without it use `stat`.
+pub fn btime_of(f: &LinuxFilesRaw) -> Option<u64> {
+    f.files
+        .get(BTIME_KEY)
+        .and_then(|t| t.trim().parse().ok())
+        .or_else(|| f.files.get("stat").and_then(|s| btime_s(s)))
+}
+
+/// zram devices used as swap: (`mem_used_total`, `orig_data_size`) summed over the `/dev/zramN` entries of
+/// `/proc/swaps` whose `/sys/block/zramN/mm_stat` was read. zram mounted as a filesystem is not swap and
+/// is left out. `None` when there is no zram swap.
+pub fn zram_swap(f: &LinuxFilesRaw) -> Option<(u64, u64)> {
+    let swaps = f.files.get("swaps")?;
+    let (mut used, mut orig, mut any) = (0u64, 0u64, false);
+    for l in swaps.lines() {
+        let Some(name) = l
+            .split_whitespace()
+            .next()
+            .and_then(|d| d.strip_prefix("/dev/"))
+            .filter(|n| {
+                n.strip_prefix("zram")
+                    .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit()))
+            })
+        else {
+            continue;
+        };
+        let Some(mm) = f.files.get(&format!("/sys/block/{name}/mm_stat")) else {
+            continue;
+        };
+        // orig_data_size compr_data_size mem_used_total mem_limit mem_used_max same_pages …
+        let v: Vec<u64> = mm.split_whitespace().map_while(|x| x.parse().ok()).collect();
+        if v.len() < 3 {
+            continue;
+        }
+        orig = orig.saturating_add(v[0]);
+        used = used.saturating_add(v[2]);
+        any = true;
+    }
+    any.then_some((used, orig))
 }
 
 fn cpu_line(stat: &str) -> Option<(u64, u64)> {
@@ -214,7 +262,7 @@ pub fn decode_files(
     let page = f.page_size.max(1);
     let clk = f.clk_tck.max(1);
     let stat_txt = f.files.get("stat");
-    let btime = stat_txt.and_then(|s| btime_s(s));
+    let btime = btime_of(f);
 
     // Host memory.
     if let Some(mi) = f.files.get("meminfo").map(|t| parse_kv_kb(t)) {
@@ -240,17 +288,33 @@ pub fn decode_files(
             (Some(t), Some(fr)) => Measured::exact(t.saturating_sub(fr), "/proc/meminfo:SwapTotal−SwapFree"),
             _ => Measured::unavailable("/proc/meminfo", "Swap* missing"),
         };
-        m.compressed = match get("Zswap") {
-            Some(z) => Measured::exact(z, "/proc/meminfo:Zswap"),
-            None => Measured::unavailable("/proc/meminfo", "no zswap"),
+        // Compressed memory: zswap (meminfo) and/or zram swap devices (mm_stat). Both hold swapped-out
+        // pages compressed in RAM: `compressed` is the RAM they occupy, `compressed_logical` what they hold.
+        let zram = zram_swap(f);
+        const ZRAM_USED: &str = "/sys/block/zram*/mm_stat:mem_used_total";
+        const ZRAM_ORIG: &str = "/sys/block/zram*/mm_stat:orig_data_size";
+        m.compressed = match (get("Zswap"), zram) {
+            (Some(z), Some((u, _))) => {
+                Measured::exact(z.saturating_add(u), format!("/proc/meminfo:Zswap + {ZRAM_USED}"))
+            }
+            (Some(z), None) => Measured::exact(z, "/proc/meminfo:Zswap"),
+            (None, Some((u, _))) => Measured::exact(u, ZRAM_USED),
+            (None, None) => Measured::unavailable("/proc/meminfo", "no zswap"),
         };
-        m.compressed_logical = match get("Zswapped") {
-            Some(z) => Measured::exact(z, "/proc/meminfo:Zswapped"),
-            None => Measured::unavailable("/proc/meminfo", "no zswap"),
+        m.compressed_logical = match (get("Zswapped"), zram) {
+            (Some(z), Some((_, o))) => Measured::exact(
+                z.saturating_add(o),
+                format!("/proc/meminfo:Zswapped + {ZRAM_ORIG}"),
+            ),
+            (Some(z), None) => Measured::exact(z, "/proc/meminfo:Zswapped"),
+            (None, Some((_, o))) => Measured::exact(o, ZRAM_ORIG),
+            (None, None) => Measured::unavailable("/proc/meminfo", "no zswap"),
         };
         m.memorystatus_level = Measured::unavailable("memorystatus", "macOS only");
         m.swap_limit = Measured::unavailable("swap_limit", "fixed-size swap: swap_total is the limit");
-        m.own_cgroup_limit = Measured::unavailable("cgroup", "not read yet (M1)");
+        // Placeholder for samples without cgroup files; `linux::decode::apply_cgroup` fills it from
+        // memory.max / memory.high when the Source read them.
+        m.own_cgroup_limit = Measured::unavailable("cgroup", "cgroup v2 memory files not in this sample");
         match f.files.get("pressure/memory").and_then(|t| parse_psi(t)) {
             Some(psi) => {
                 m.pressure = Measured::estimate(
@@ -516,6 +580,81 @@ fn linux_model(files: &BTreeMap<String, String>) -> Option<String> {
             .trim_matches(|c: char| c == '\0' || c.is_whitespace());
         (!v.is_empty() && !PLACEHOLDERS.contains(&v.to_ascii_lowercase().as_str())).then(|| v.to_string())
     })
+}
+
+#[cfg(test)]
+mod zram_tests {
+    use super::*;
+
+    fn raw(meminfo: &str, swaps: Option<&str>, mm: &[(&str, &str)]) -> LinuxFilesRaw {
+        let mut f = LinuxFilesRaw::default();
+        f.files.insert("meminfo".into(), meminfo.into());
+        if let Some(s) = swaps {
+            f.files.insert("swaps".into(), s.into());
+        }
+        for (dev, text) in mm {
+            f.files
+                .insert(format!("/sys/block/{dev}/mm_stat"), text.to_string());
+        }
+        f
+    }
+
+    const SWAPS: &str = "Filename Type Size Used Priority\n/dev/zram0 partition 8388604 1024 100\n/dev/nvme0n1p3 partition 4194300 0 -2\n/dev/zram2 partition 100 0 5\n";
+
+    #[test]
+    fn zram_swap_counts_as_compressed_memory() {
+        let mem = "MemTotal: 16000000 kB\nMemAvailable: 8000000 kB\n";
+        let mm = [
+            ("zram0", "1000000 300000 400000 0 0 0 0 0\n"),
+            ("zram1", "777 777 777 0 0 0 0 0\n"), // not in /proc/swaps: a filesystem, not swap
+            ("zram2", "50 20 30 0 0 0 0\n"),
+        ];
+        let f = raw(mem, Some(SWAPS), &mm);
+        assert_eq!(zram_swap(&f), Some((400_030, 1_000_050)));
+        let m = decode_files("linux.host", &f, None, None).memory.unwrap();
+        assert_eq!(m.compressed.value, Some(400_030));
+        assert_eq!(m.compressed.quality, oomtop_core::Quality::Exact);
+        assert_eq!(m.compressed.source, "/sys/block/zram*/mm_stat:mem_used_total");
+        assert_eq!(m.compressed_logical.value, Some(1_000_050));
+
+        // zswap and zram together add up.
+        let both = raw(
+            "MemTotal: 16000000 kB\nZswap: 1000 kB\nZswapped: 4000 kB\n",
+            Some(SWAPS),
+            &mm,
+        );
+        let m = decode_files("linux.host", &both, None, None).memory.unwrap();
+        assert_eq!(m.compressed.value, Some(1000 * 1024 + 400_030));
+        assert_eq!(m.compressed_logical.value, Some(4000 * 1024 + 1_000_050));
+        assert!(m.compressed.source.contains("Zswap + /sys/block/zram"));
+
+        // No swaps file, no zram device in it, or a malformed mm_stat: unavailable as before, never 0.
+        for f in [
+            raw(mem, None, &mm),
+            raw(
+                mem,
+                Some("Filename Type Size Used Priority\n/dev/sda2 partition 1 0 -2\n"),
+                &mm,
+            ),
+            raw(mem, Some(SWAPS), &[("zram0", "garbage\n")]),
+        ] {
+            assert_eq!(zram_swap(&f), None);
+            let m = decode_files("linux.host", &f, None, None).memory.unwrap();
+            assert_eq!(m.compressed.value, None);
+        }
+    }
+
+    #[test]
+    fn pinned_btime_wins_over_the_stat_line() {
+        let mut f = LinuxFilesRaw::default();
+        f.files.insert(
+            "stat".into(),
+            "cpu  1 0 1 8 0 0 0 0 0 0\nbtime 1700000042\n".into(),
+        );
+        assert_eq!(btime_of(&f), Some(1_700_000_042), "older fixtures: the stat line");
+        f.files.insert(BTIME_KEY.into(), "1700000000\n".into());
+        assert_eq!(btime_of(&f), Some(1_700_000_000));
+    }
 }
 
 #[cfg(test)]

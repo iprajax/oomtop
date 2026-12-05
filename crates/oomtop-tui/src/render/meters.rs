@@ -146,7 +146,17 @@ fn swap_meter<'a>(c: &Ctx, label_w: usize, width: usize) -> Vec<Span<'a>> {
     let inner = width.saturating_sub(label_w + 2).max(1);
     match (m.swap_used.value, m.swap_total.value) {
         (Some(u), Some(t)) => {
-            let pct = if t > 0 { u as f64 / t as f64 * 100.0 } else { 0.0 };
+            // Fill and state follow the same limit as the header's swap line: swap_total for fixed-size
+            // swap, the swap volume's ceiling where swap grows on demand (macOS) — there "used/total" is
+            // always nearly full and says nothing about how close the ceiling is.
+            let limit = super::header::swap_limit(&c.app.snapshot)
+                .filter(|l| *l > 0)
+                .unwrap_or(t);
+            let pct = if limit > 0 {
+                u as f64 / limit as f64 * 100.0
+            } else {
+                0.0
+            };
             let tok = if pct >= 95.0 {
                 "state.crit"
             } else if pct >= 80.0 {

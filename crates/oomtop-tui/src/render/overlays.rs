@@ -40,6 +40,27 @@ fn boxed(c: &Ctx, buf: &mut Buffer, area: Rect, title: &str, want_w: u16, want_h
     inner
 }
 
+/// Rows `lines` take when wrapped to `width` by [`paragraph`]: measured by rendering them once into a
+/// scratch buffer, so it is exactly what the overlay will show (long lines count as several rows).
+fn wrapped_rows(lines: &[L], width: u16) -> usize {
+    if width == 0 || lines.is_empty() {
+        return 0;
+    }
+    let w = width as usize;
+    let upper: usize = lines.iter().map(|l| l.width().div_ceil(w) + 1).sum();
+    let h = upper.min(2000) as u16;
+    let area = Rect::new(0, 0, width, h);
+    let mut scratch = Buffer::empty(area);
+    Paragraph::new(lines.to_vec())
+        .wrap(Wrap { trim: false })
+        .render(area, &mut scratch);
+    (0..h)
+        .rev()
+        .find(|&y| (0..width).any(|x| scratch[(x, y)].symbol().trim() != ""))
+        .map(|y| y as usize + 1)
+        .unwrap_or(0)
+}
+
 fn paragraph(c: &Ctx, buf: &mut Buffer, r: Rect, lines: Vec<L>, scroll: u16) {
     let _ = c;
     Paragraph::new(lines)
@@ -88,8 +109,20 @@ pub(crate) fn why_rank(c: &Ctx, buf: &mut Buffer, area: Rect) {
     let h = (lines.len() as u16 + 4).min(area.height);
     let inner = boxed(c, buf, area, "Why is this here? · i/esc close", w, h);
     let mut lines = lines;
+    // the keys of the active keymap; an unbound action is left out rather than advertised
+    let keys: Vec<String> = [("mute", "mutes"), ("less", "shows less"), ("pin", "pins")]
+        .iter()
+        .filter_map(|(a, verb)| c.app.key_for(a).map(|k| format!("{k} {verb}")))
+        .collect();
     lines.push(Line::from(sp(
-        "Ranking only changes order and emphasis — nothing is hidden. m mutes, - shows less, p pins.",
+        if keys.is_empty() {
+            "Ranking only changes order and emphasis — nothing is hidden.".to_string()
+        } else {
+            format!(
+                "Ranking only changes order and emphasis — nothing is hidden. {}.",
+                keys.join(", ")
+            )
+        },
         c.t("ui.faint"),
     )));
     paragraph(c, buf, inner, lines, 0);
@@ -338,11 +371,11 @@ pub(crate) fn palette(c: &Ctx, buf: &mut Buffer, area: Rect) {
         return;
     }
     let iw = inner.width as usize;
-    for (i, s) in app.palette.iter().enumerate() {
-        let y = inner.y + 1 + i as u16;
-        if y >= inner.y + inner.height {
-            break;
-        }
+    // Short terminal: the window follows the highlight, so the selected suggestion is always drawn.
+    let rows = inner.height.saturating_sub(1) as usize;
+    let off = crate::layout::scroll_offset(0, app.palette_sel, rows, app.palette.len());
+    for (k, (i, s)) in app.palette.iter().enumerate().skip(off).take(rows).enumerate() {
+        let y = inner.y + 1 + k as u16;
         let sel = i == app.palette_sel;
         let label_w = (iw * 3 / 5).max(10);
         let mut line = Line::from(vec![
@@ -416,8 +449,25 @@ pub(crate) fn help(c: &Ctx, buf: &mut Buffer, area: Rect) {
     }
     lines.push(Line::default());
     lines.push(Line::from(sp("Safety", c.t("text.headline"))));
+    let stop_keys = [app.key_for("stop"), app.key_for("suspend")]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join("/");
+    lines.push(Line::from(sp(
+        format!(
+            "  {} always confirm inline and name the target and its estimated gain; nothing is sent before y.",
+            if stop_keys.is_empty() {
+                "Stop and suspend".to_string()
+            } else {
+                stop_keys
+            }
+        ),
+        c.t("ui.text"),
+    )));
     for l in [
-        "  x/z always confirm inline and name the target and its estimated gain; nothing is sent before y.",
+        "  A confirmation follows the data: if a target gets busy or the list changes, the prompt is",
+        "  rewritten (\"Updated:\") and has to be confirmed again. Pasted text never confirms anything.",
         "  Stop sends SIGTERM to the group root. SIGKILL only if it ignored SIGTERM and you confirm again.",
         "  (pid, start time) is re-checked right before any signal. Protected: pid 1, system UI, oomtop,",
         "  its terminal and shell, other users' processes, and protected.names from config.",
@@ -445,8 +495,11 @@ pub(crate) fn help(c: &Ctx, buf: &mut Buffer, area: Rect) {
     let w = area.width.saturating_sub(2).min(110);
     let h = area.height;
     let inner = boxed(c, buf, area, "Help · j/k scroll · any key closes", w, h);
-    let max_scroll = (lines.len() as u16).saturating_sub(inner.height);
-    paragraph(c, buf, inner, lines, (app.help_scroll as u16).min(max_scroll));
+    // Clamp on the wrapped height (a narrow terminal wraps most of these lines), and tell the app, so the
+    // scroll position never runs past the end and the last rows are always reachable.
+    let max_scroll = wrapped_rows(&lines, inner.width).saturating_sub(inner.height as usize);
+    app.help_max_scroll.set(max_scroll);
+    paragraph(c, buf, inner, lines, app.help_scroll.min(max_scroll) as u16);
 }
 
 /// Full-screen settings (UX §12.8): sections, effective value, origin, where else it's set, live preview.

@@ -227,6 +227,8 @@ pub struct SettingsState {
     pub layer: SaveLayer,
     /// Free-text edit buffer for the selected row.
     pub editing: Option<String>,
+    /// Key of the row `editing` was opened for: the buffer is applied to that row, wherever the selection is.
+    edit_key: Option<String>,
     pub message: Option<String>,
     /// The row as it was before the last change, so a preview the loop rejects can be rolled back.
     before_last: Option<(usize, SettingRow)>,
@@ -241,6 +243,7 @@ impl SettingsState {
             pending: Vec::new(),
             layer: SaveLayer::User,
             editing: None,
+            edit_key: None,
             message: None,
             before_last: None,
             pending_before: None,
@@ -310,9 +313,21 @@ impl SettingsState {
         Some(self.set(idx, v))
     }
 
+    /// Adds pasted text to the edit buffer (first line only, no control characters). Returns whether a
+    /// buffer was open; a paste never applies the value.
+    pub fn paste(&mut self, text: &str) -> bool {
+        let Some(buf) = self.editing.as_mut() else {
+            return false;
+        };
+        let line = text.split(['\n', '\r']).next().unwrap_or("");
+        buf.extend(line.chars().filter(|c| !c.is_control()).take(512));
+        true
+    }
+
+    /// Moves the selection; not while a value is being edited (the buffer belongs to one row).
     pub fn move_by(&mut self, delta: isize) {
         let n = self.model.rows.len();
-        if n == 0 {
+        if n == 0 || self.editing.is_some() {
             return;
         }
         self.selected = (self.selected as isize + delta).clamp(0, n as isize - 1) as usize;
@@ -323,12 +338,21 @@ impl SettingsState {
     pub fn on_key(&mut self, key: &str) -> Option<SettingsCmd> {
         if let Some(buf) = self.editing.as_mut() {
             match key {
-                "esc" => self.editing = None,
+                "esc" => {
+                    self.editing = None;
+                    self.edit_key = None;
+                }
                 "enter" => {
                     let v = self.editing.take().unwrap_or_default();
-                    let idx = self.selected;
-                    if idx < self.model.rows.len() {
-                        return Some(self.set(idx, v));
+                    // the row the buffer was opened for, not whatever is selected now
+                    let key = self.edit_key.take();
+                    let idx = self.model.rows.iter().position(|r| Some(&r.key) == key.as_ref());
+                    match idx {
+                        Some(idx) => {
+                            self.selected = idx;
+                            return Some(self.set(idx, v));
+                        }
+                        None => self.message = Some("that setting is gone — nothing was changed".into()),
                     }
                 }
                 "backspace" => {
@@ -372,7 +396,9 @@ impl SettingsState {
             "enter" => {
                 let row = self.row()?;
                 if row.choices.is_empty() {
-                    self.editing = Some(row.value.clone());
+                    let (value, key) = (row.value.clone(), row.key.clone());
+                    self.editing = Some(value);
+                    self.edit_key = Some(key);
                     None
                 } else {
                     Some(SettingsCmd::Apply)
@@ -548,6 +574,29 @@ mod tests {
         assert!(s.pending.is_empty(), "nothing to save");
         assert!(s.message.as_deref().unwrap().contains("not applied"));
         assert_eq!(s.on_key("s"), None);
+    }
+
+    /// The edit buffer belongs to the row it was opened for: the selection cannot move under it (keys or
+    /// wheel), a direct change of `selected` does not retarget it, and a paste never applies it.
+    #[test]
+    fn edit_buffer_stays_with_its_row() {
+        let mut s = SettingsState::new(model());
+        s.selected = 3; // general.refresh_ms (free text)
+        s.on_key("enter");
+        s.move_by(-3);
+        assert_eq!(s.selected, 3, "no selection change while editing");
+        s.selected = 0; // what a click on another row used to do
+        s.on_key("ctrl-u");
+        assert!(s.paste("750\nq\ny"));
+        assert_eq!(s.editing.as_deref(), Some("750"), "first line only, not applied");
+        assert_eq!(
+            s.on_key("enter"),
+            Some(SettingsCmd::Preview("general.refresh_ms".into(), "750".into())),
+            "applied to the row the edit started on"
+        );
+        assert_eq!(s.selected, 3);
+        assert_eq!(s.model.rows[0].value, "comfortable");
+        assert!(!s.paste("x"), "no buffer open: the paste is not consumed");
     }
 
     #[test]

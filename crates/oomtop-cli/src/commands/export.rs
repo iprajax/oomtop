@@ -38,7 +38,11 @@ pub fn json(ctx: &Ctx, compact: bool) -> Result<i32> {
 }
 
 /// `discard`: sample and enrich exactly like the TUI but serialize nothing (the perf job's steady-state probe).
+/// `--count 0` prints nothing; a replay ends after its last frame instead of repeating it forever.
 pub fn ndjson(ctx: &Ctx, interval: Duration, count: Option<u64>, discard: bool) -> Result<i32> {
+    if count == Some(0) {
+        return Ok(0);
+    }
     let iv = interval.max(MIN_INTERVAL);
     let mut e = ctx.engine(false)?;
     let stdout = std::io::stdout();
@@ -54,28 +58,39 @@ pub fn ndjson(ctx: &Ctx, interval: Duration, count: Option<u64>, discard: bool) 
             }
         }
         n += 1;
-        if count.is_some_and(|c| n >= c) {
+        if count.is_some_and(|c| n >= c) || e.replay_done() {
             return Ok(0);
         }
         std::thread::sleep(iv.saturating_sub(started.elapsed()));
     }
 }
 
-pub fn serve(ctx: &Ctx, listen: Option<String>, max_requests: Option<usize>) -> Result<i32> {
+pub fn serve(
+    ctx: &Ctx,
+    listen: Option<String>,
+    allow_host: Vec<String>,
+    max_requests: Option<usize>,
+) -> Result<i32> {
     let cfg = ctx.config();
     let listen = listen.unwrap_or_else(|| cfg.serve.listen.clone());
     let e = ctx.engine(false)?;
-    oomtop_serve::serve_http(oomtop_serve::ServeOptions {
-        listen,
-        provider: Box::new(e),
-        refresh: Duration::from_millis(cfg.general.refresh_ms.max(500)),
-        max_requests,
-        on_ready: Some(Box::new(|addr| {
-            eprintln!(
-                "oomtop: serving http://{addr}/ (/api/snapshot /api/headroom /api/why /metrics /healthz)"
-            );
-        })),
-    })?;
+    oomtop_serve::serve_http_with(
+        oomtop_serve::ServeOptions {
+            listen,
+            provider: Box::new(e),
+            refresh: Duration::from_millis(cfg.general.refresh_ms.max(500)),
+            max_requests,
+            on_ready: Some(Box::new(|addr| {
+                eprintln!(
+                    "oomtop: serving http://{addr}/ (/api/snapshot /api/headroom /api/why /metrics /healthz)"
+                );
+            })),
+        },
+        oomtop_serve::ServeExtras {
+            allowed_hosts: allow_host,
+            ..Default::default()
+        },
+    )?;
     Ok(0)
 }
 

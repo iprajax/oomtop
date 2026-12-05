@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline         ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb.........eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -40,18 +40,18 @@ bbbaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaa...........................................
 bbb...................baaaaaaaaaaaaaa............................................aaaaaa..........b.......aaaaaaaaaaaaaaa
    Claude desktop VM  │gpu           n/a                   n/a                                   │     2%  sandbox
 bbbiiiiiiiiiiiiiiiiiiibaaaaaaaaaaaaaa............................................................b.......iiiiiiiiiiiiiii
-   ChatGPT / Codex (6)│swapped       n/a                   n/a                                   │     2%
-bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   Claude Code · d4e5 │cpu           0%                    0%                                    │     0%
+   Claude Code · d4e5 │swapped       n/a                   n/a                                   │     0%
 bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
+   ChatGPT / Codex (6)│cpu           0%                    0%                                    │     2%
+bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
    chrome-headless-she│processes     1                     1                                     │     0%  ● reclaimable
 bbb...................baaaaaaaaaaaaaa............................................................b.......ccccccccccccccc
    Claude             │idle          3h40m                 6h35m                                 │     1%
 bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   clang              │reclaim       ≈1.3G                 ≈1.3G                 +8.0M           │    30%
-bbb...................baaaaaaaaaaaaaa............................................aaaaa...........b.......aaaaaaaaaaaaaaa
-   Claude Code · a90b │flags         reclaimable           reclaimable                           │     0%
-bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
+   Claude Code · a90b │reclaim       ≈1.3G                 ≈1.3G                 +8.0M           │     0%
+bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................aaaaa...........b.......aaaaaaaaaaaaaaa
+   clang              │flags         reclaimable           reclaimable                           │    30%
+bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
    Claude Code · 3f2a │history       ⣤⣰⣄⣦⣄⣦⣰⣦⣷⣤⣶⣼⣦⣷⣦       ⣄⣦⣰⣤⣶⣄⣦⣴⣦⣷⣤⣶⣼⣶⣷                       │     4%
 bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
    WindowServer       │                                                                          │     6%  protected

@@ -1001,3 +1001,252 @@ fn meter_block_adapts_to_width_height_and_data() {
     let t = text(&render(&app, 160, 40, ColorDepth::None, &UNICODE));
     assert!(!t.contains("Mem[") && t.contains(" MEM ▕"), "{t}");
 }
+
+fn select(app: &mut App, id: &str) {
+    press(app, &["g"]);
+    let i = app
+        .rows
+        .iter()
+        .position(|r| r.key == RowKey::Group(id.into()))
+        .unwrap();
+    for _ in 0..i {
+        press(app, &["j"]);
+    }
+}
+
+/// Audit finding 3: the confirmation never loses its warning or its "y / n". Where the list row is too
+/// narrow, the row keeps the question and the whole prompt wraps onto the message rows.
+#[test]
+fn confirmation_keeps_its_warning_at_every_width() {
+    // sd-server is generating in this fixture: the stop prompt carries "A job is running."
+    let (w, h) = (80, 30);
+    let mut app = app_for(fixtures::motivating(), w, h);
+    select(&mut app, "model:sd-server");
+    press(&mut app, &["x"]);
+    snap("confirm_wrapped_80", &app, w, h, ColorDepth::Ansi16, &UNICODE);
+    let (w, h) = (120, 36);
+    let mut app = app_for(fixtures::motivating(), w, h);
+    select(&mut app, "model:sd-server");
+    press(&mut app, &["x"]);
+    snap("confirm_warning_120", &app, w, h, ColorDepth::Ansi16, &UNICODE);
+
+    // reclaim-all: three names and the gain
+    for (w, h) in [(80u16, 30u16), (120, 36)] {
+        let mut app = app_for(fixtures::motivating(), w, h);
+        press(&mut app, &["r"]);
+        snap(
+            &format!("confirm_reclaim_all_{w}"),
+            &app,
+            w,
+            h,
+            ColorDepth::Ansi16,
+            &UNICODE,
+        );
+    }
+
+    let squash = |t: &str| t.split_whitespace().collect::<Vec<_>>().join(" ");
+    for w in (24u16..=200).step_by(3) {
+        for h in [10u16, 16, 30] {
+            let mut app = app_for(fixtures::motivating(), w, h);
+            select(&mut app, "model:sd-server");
+            press(&mut app, &["x"]);
+            let conf = app.confirm.clone().expect("confirmation open");
+            let t = squash(&text(&render(&app, w, h, ColorDepth::None, &UNICODE)));
+            assert!(t.contains("y / n"), "{w}x{h}: y / n lost\n{t}");
+            assert!(
+                t.contains(&squash(&conf.tail)) || (t.contains("running.") && t.contains("A job")),
+                "{w}x{h}: warning lost\n{t}"
+            );
+            // an overlay over the list: the prompt is still complete on the message rows
+            let mut app = app_for(fixtures::motivating(), w, h);
+            press(&mut app, &["r", "n"]);
+            press(&mut app, &["r"]);
+            let t = squash(&text(&render(&app, w, h, ColorDepth::None, &UNICODE)));
+            assert!(
+                t.contains("with SIGTERM? y / n") || t.contains("y / n"),
+                "{w}x{h}\n{t}"
+            );
+        }
+    }
+}
+
+/// Audit finding 14: a pinned mode keeps its badge (with "(pinned)") down to narrow headers; an unpinned
+/// one is shown wherever the thermal badges fit beside it.
+#[test]
+fn mode_badge_survives_badge_dropping() {
+    let top = |app: &App, w: u16, h: u16| {
+        let t = text(&render(app, w, h, ColorDepth::None, &UNICODE));
+        t.lines()
+            .find(|l| l.contains("oomtop"))
+            .unwrap_or_default()
+            .to_string()
+    };
+    let app = app_for(fixtures::motivating(), 120, 36);
+    assert!(
+        top(&app, 120, 36).contains("mode pressure"),
+        "{}",
+        top(&app, 120, 36)
+    );
+    for (w, h) in [(60u16, 24u16), (80, 30), (100, 30), (120, 36), (200, 50)] {
+        let mut app = app_for(fixtures::motivating(), w, h);
+        press(&mut app, &["M"]);
+        let line = top(&app, w, h);
+        // the full badge where it fits, a shorter form on a narrow header — never nothing
+        let want = if w >= 120 {
+            "mode pressure (pinned)"
+        } else {
+            "pinned"
+        };
+        assert!(line.contains(want), "{w}: {line}");
+        assert!(
+            line.contains("Pressure"),
+            "{w}: the pressure badge stays too: {line}"
+        );
+    }
+}
+
+/// Audit finding 11: on a narrow terminal the help text wraps; the scroll stops at its real end, the last
+/// line is reachable, and one key back up moves at once.
+#[test]
+fn help_scrolls_to_its_wrapped_end_and_no_further() {
+    for (w, h) in [(60u16, 24u16), (80, 30), (120, 36)] {
+        let mut app = app_for(fixtures::motivating(), w, h);
+        press(&mut app, &["?"]);
+        let _ = render(&app, w, h, ColorDepth::None, &UNICODE);
+        let max = app.help_max_scroll.get();
+        assert!(max > 0 && max < 500, "{w}: {max}");
+        for _ in 0..40 {
+            press(&mut app, &["pagedown"]);
+            let _ = render(&app, w, h, ColorDepth::None, &UNICODE);
+        }
+        assert_eq!(app.help_scroll, app.help_max_scroll.get(), "{w}");
+        let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+        assert!(
+            t.contains("never part of reclaim"),
+            "{w}: last help line visible\n{t}"
+        );
+        let last_box_row = t.lines().rev().find(|l| l.contains('│')).unwrap_or_default();
+        assert!(
+            !last_box_row.trim_matches(|c| c == '│' || c == ' ').is_empty(),
+            "{w}: no blank rows past the end\n{t}"
+        );
+        press(&mut app, &["k"]);
+        assert_eq!(app.help_scroll + 1, app.help_max_scroll.get(), "{w}");
+    }
+}
+
+/// Audit finding 16: on a short terminal the palette window follows the highlight.
+#[test]
+fn palette_selection_stays_visible_on_short_terminals() {
+    let (w, h) = (80, 14);
+    let mut app = app_for(fixtures::motivating(), w, h);
+    press(&mut app, &["ctrl-k"]);
+    let n = app.palette.len();
+    assert!(n >= 6, "{n}");
+    for _ in 0..n {
+        press(&mut app, &["down"]);
+        let sel = app.palette[app.palette_sel].label.clone();
+        let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+        let row = t.lines().find(|l| l.contains(&format!("▸ {sel}")));
+        assert!(row.is_some(), "selected {sel:?} not drawn:\n{t}");
+    }
+    assert_eq!(app.palette_sel, n - 1);
+}
+
+/// Audit finding 7: the Swp meter measures against the same limit as the header's swap line — on macOS
+/// the swap volume's ceiling, not the current swap file size (which is always nearly full).
+#[test]
+fn swap_meter_uses_the_swap_limit() {
+    let bar = |s: oomtop_core::Snapshot| {
+        let app = app_for(s, 160, 40);
+        let buf = render(&app, 160, 40, ColorDepth::Ansi16, &UNICODE);
+        let t = text(&buf);
+        let (y, line) = t.lines().enumerate().find(|(_, l)| l.contains("Swp[")).unwrap();
+        let col = line[..line.find("Swp[").unwrap()].chars().count() + 4;
+        let fill = line[line.find("Swp[").unwrap()..]
+            .chars()
+            .take_while(|c| *c != ']')
+            .filter(|c| *c == '|')
+            .count();
+        (fill, buf[(col as u16, y as u16)].fg)
+    };
+    // fixture: 6.1G used, limit = total = 7G → 87 %: warning colour, a nearly full bar
+    let (full, warn_fg) = bar(fixtures::motivating());
+    // same usage, but the volume could take 64G of swap: 9.5 % — a short bar in the swap colour
+    let mut s = fixtures::motivating();
+    s.memory.swap_limit = oomtop_core::Measured::estimate(64u64 << 30, "test");
+    let (short, fg) = bar(s);
+    assert!(short * 4 < full, "bar follows the limit: {short} vs {full}");
+    assert_ne!(fg, warn_fg, "no warning colour at 9.5 % of the limit");
+}
+
+/// Audit finding 12: the hints in the views name the keys of the active keymap.
+#[test]
+fn view_hints_follow_the_keymap() {
+    let (w, h) = (120, 36);
+    let mut km = preset("htop").unwrap();
+    for binds in km.contexts.values_mut() {
+        binds.retain(|(k, _)| k != "x" && k != "h" && k != "l" && k != "g" && k != "G");
+    }
+    let mut app = app_for(fixtures::motivating(), w, h);
+    app.set_keymap(&km);
+    let stop = app.key_for("stop").unwrap();
+    assert_ne!(stop, "x");
+    let _ = app.on_key("5", &km);
+    let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t.contains(&format!("{stop} stop (confirms)")), "{t}");
+    assert!(!t.contains("x stop (confirms)"));
+    let _ = app.on_key("6", &km);
+    let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(
+        !t.contains("h/l scrub") && !t.contains("g oldest"),
+        "unbound keys are not advertised:\n{t}"
+    );
+    // the default keymap still reads as before
+    let mut app = app_for(fixtures::motivating(), w, h);
+    press(&mut app, &["6"]);
+    let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(
+        t.contains("h/l scrub · pgup/pgdn 1 min · g oldest · G live"),
+        "{t}"
+    );
+}
+
+/// Marker keys of the form `KEY=<hash16>` (a process with several *SESSION_ID keys) show the key name only.
+#[test]
+fn marker_hashes_are_not_shown() {
+    let mut s = fixtures::motivating();
+    let pid = s
+        .groups
+        .iter()
+        .find(|g| g.id == "daemon:gradle")
+        .and_then(|g| g.root)
+        .unwrap();
+    for p in s.processes.iter_mut().filter(|p| p.id == pid) {
+        p.markers.keys = vec![
+            "CLAUDE_CODE_SESSION_ID=0123456789abcdef".into(),
+            "CODEX_SESSION_ID=fedcba9876543210".into(),
+            "CLAUDE_CODE_SESSION_ID=aaaaaaaaaaaaaaaa".into(),
+            "TERM_PROGRAM".into(),
+        ];
+    }
+    let (w, h) = (200, 50);
+    let mut app = app_for(s, w, h);
+    press(&mut app, &["2"]);
+    let i = app.rows.iter().position(|r| r.key == RowKey::Proc(pid)).unwrap();
+    press(&mut app, &["g"]);
+    for _ in 0..i {
+        press(&mut app, &["j"]);
+    }
+    press(&mut app, &["enter"]);
+    let t = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    let squashed = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert!(
+        squashed.contains("markers CLAUDE_CODE_SESSION_ID,CODEX_SESSION_ID,TERM_PROGRAM"),
+        "{t}"
+    );
+    assert!(
+        !t.contains("0123456789abcdef") && !t.contains("fedcba98") && !t.contains("ID="),
+        "{t}"
+    );
+}

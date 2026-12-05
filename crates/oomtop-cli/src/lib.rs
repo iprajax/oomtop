@@ -23,14 +23,22 @@ pub fn parse_size(s: &str) -> Result<u64, String> {
     oomtop_core::units::parse_bytes(s).map_err(|e| format!("{e} (examples: 13G, 500M, 1.5GiB)"))
 }
 
-/// `2s`, `500ms`, `1m` → duration (clap value parser).
+/// Longest `--interval` / `--wait` accepted: one year. Anything longer is a typo, and durations near
+/// `u64::MAX` seconds cannot be represented (or added to a clock) at all.
+pub const MAX_DURATION: Duration = Duration::from_secs(366 * 86_400);
+
+/// `2s`, `500ms`, `1m` → duration (clap value parser). Zero, negative, non-finite and absurdly long values
+/// are usage errors (exit 2), never a panic.
 pub fn parse_interval(s: &str) -> Result<Duration, String> {
     let secs =
         oomtop_core::units::parse_duration_s(s).map_err(|e| format!("{e} (examples: 2s, 500ms, 1m)"))?;
     if !secs.is_finite() || secs <= 0.0 {
         return Err("must be greater than zero".into());
     }
-    Ok(Duration::from_secs_f64(secs))
+    match Duration::try_from_secs_f64(secs) {
+        Ok(d) if d <= MAX_DURATION => Ok(d),
+        _ => Err("too long (at most 366d)".into()),
+    }
 }
 
 #[derive(Debug, Parser)]
@@ -148,7 +156,7 @@ pub enum Cmd {
         /// Time between snapshots (min 250ms).
         #[arg(long, default_value = "2s", value_parser = parse_interval)]
         interval: Duration,
-        /// Stop after N snapshots.
+        /// Stop after N snapshots (0 prints none). A replay also stops after its last frame.
         #[arg(long, value_name = "N")]
         count: Option<u64>,
         /// Run the sampling pipeline but print nothing (perf measurement, SPEC §14).
@@ -160,6 +168,10 @@ pub enum Cmd {
         /// Listen address (default from serve.listen: 127.0.0.1:9469).
         #[arg(long, value_name = "ADDR")]
         listen: Option<String>,
+        /// Also accept requests whose Host header is NAME (repeatable), e.g. a reverse proxy's public name.
+        /// Always accepted: loopback names; on a non-loopback bind also IP addresses and this host's name.
+        #[arg(long = "allow-host", value_name = "NAME")]
+        allow_host: Vec<String>,
         /// Exit after N requests (testing).
         #[arg(long, hide = true)]
         max_requests: Option<usize>,
@@ -422,6 +434,33 @@ mod tests {
             "--ctx requires --model"
         );
         assert_eq!(run(["oomtop", "ndjson", "--interval", "0s"]), 2);
+        // Out-of-range durations are usage errors too (these used to abort in `Duration::from_secs_f64`).
+        assert_eq!(
+            run([
+                "oomtop",
+                "ndjson",
+                "--interval",
+                "99999999999999999999s",
+                "--count",
+                "1"
+            ]),
+            2
+        );
+        assert_eq!(
+            run([
+                "oomtop",
+                "reclaim",
+                "--dry-run",
+                "--wait",
+                "99999999999999999999s"
+            ]),
+            2
+        );
+        assert_eq!(
+            run(["oomtop", "reclaim", "--dry-run", "--wait", "9000000000000000000s"]),
+            2
+        );
+        assert_eq!(run(["oomtop", "ndjson", "--interval", "400d"]), 2);
         assert_eq!(run(["oomtop", "--color", "purple", "json"]), 2);
         assert_eq!(run(["oomtop", "nope"]), 2);
         assert_eq!(run(["oomtop", "--version"]), 0);
@@ -433,6 +472,12 @@ mod tests {
         assert!(parse_size("13 bananas").is_err());
         assert_eq!(parse_interval("500ms").unwrap(), Duration::from_millis(500));
         assert!(parse_interval("-1s").is_err());
+        assert_eq!(parse_interval("366d").unwrap(), MAX_DURATION);
+        assert!(parse_interval("367d").unwrap_err().contains("too long"));
+        assert!(parse_interval("99999999999999999999s")
+            .unwrap_err()
+            .contains("too long"));
+        assert!(parse_interval(&format!("{}s", "9".repeat(400))).is_err());
     }
 
     #[test]

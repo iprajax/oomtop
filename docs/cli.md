@@ -8,7 +8,7 @@
 |---|---|
 | 0 | ok · for `headroom`: **yes**, it fits now |
 | 1 | error (or `headroom`: couldn't measure; `config validate` / `theme check`: problems found) |
-| 2 | usage error (bad flag or value, e.g. `--need banana`) |
+| 2 | usage error (bad flag or value, e.g. `--need banana`; a duration above `366d`; a `--config` / `OOMTOP_CONFIG` file that does not exist, except for `config init`, `edit` and `set`) |
 | 3 | `headroom`: **yes after reclaim** — fits if the listed idle groups are stopped |
 | 4 | `headroom`: **no** — doesn't fit even after reclaim |
 
@@ -70,6 +70,16 @@ Idle build daemons, orphans and idle model servers, largest estimated gain first
    interactive confirmation (`--yes` never escalates).
 4. Reports the memory actually freed.
 
+`--groups` takes the ids printed by `oomtop reclaim` itself (raw ids) and also the exported ids that MCP, `json`
+and `serve` print (`…redacted-<8 hex>…`); the command's own output keeps the raw id. When `--groups` names only
+groups that can't be reclaimed, nothing is stopped and the exit code is 1, also with `--dry-run`. A model
+server that is busy is skipped for a gentle unload too, unless named with `--groups`. `--dry-run` never creates
+or writes the state store.
+
+`--json` prints exactly one JSON document on stdout; the plan and progress go to stderr. Its `status` is one of
+`dry_run`, `nothing_to_do`, `refused`, `cancelled`, `needs_confirmation`, `replay`, `done`, `still_running`,
+`failed`.
+
 Never targeted: oomtop itself, its terminal/shell ancestry, the calling agent's session, protected names
 (`protected.names`), system groups, and anything owned by another user. Suspend is not reclaim.
 
@@ -85,13 +95,24 @@ that). `--json` prints the index with home-relative (`~/…`) paths.
 ### `oomtop json [--compact]` · `oomtop ndjson [--interval 2s] [--count N]`
 
 A snapshot (schema version 1) as JSON, or one per interval as newline-delimited JSON (minimum interval 250 ms).
+`--count 0` prints nothing. With `--replay`, `ndjson` ends after the fixture's last frame even when `--count`
+asks for more (`fixtures/linux/nvidia-oom-trend.json` gives 16 lines).
 Every measured number is `{ "value", "source", "quality" }`; unavailable values are `null` with the reason,
 never 0. Command lines are redacted; environments are never included.
 
-### `oomtop serve [--listen 127.0.0.1:9469]`
+### `oomtop serve [--listen 127.0.0.1:9469] [--allow-host NAME]`
 
-HTTP: `/snapshot` (redacted JSON), `/headroom`, `/metrics` (Prometheus: host series and per-group series labelled
-by `kind` and `label`; no per-pid series), `/healthz`. Binds loopback unless told otherwise, with a warning.
+HTTP: `/api/snapshot` (redacted JSON), `/api/headroom`, `/api/why`, `/api` (the route list), `/metrics`
+(Prometheus: host series and per-group series labelled by `kind` and `label`; no per-pid series), `/healthz`.
+`/snapshot`, `/headroom` and `/why` without the prefix still answer as aliases. Binds loopback unless told
+otherwise, with a warning. `--listen` takes `host:port` with an IP address or a host name.
+
+The `Host` header is checked on every bind. Loopback names are always accepted; on a non-loopback bind so are IP
+addresses and this host's name; `--allow-host NAME` (repeatable) adds another, such as a reverse proxy's public
+name. One request is served per connection. Errors: 408 when a request takes too long to arrive, 431 when its
+headers are too large, and `/healthz` answers 503 when sampling has stalled. Prometheus has at most 50 group
+series per metric: the largest groups keep their own, the rest fold into `label="(other)"` per kind, and
+those count toward the 50.
 
 ### `oomtop mcp [--allow-actions]`
 
@@ -121,7 +142,7 @@ See [config.md](config.md).
 ### `oomtop keys list [--conflicts] [--preset default|vim|emacs|htop]`
 
 Effective key bindings per context (preset plus `keymap.toml`); `--conflicts` prints only conflicting bindings and
-exits 1 if there are any, or one line — `no conflicts (preset default, 46 bindings checked)` — and exits 0.
+exits 1 if there are any, or one line — `no conflicts (preset default, 56 bindings checked)` — and exits 0.
 
 ### `oomtop profile show [--json] | export | reset [--yes] | stats [--json]`
 

@@ -735,11 +735,13 @@ fn open_path(path: &str) -> String {
 
 /// Saves settings changes to one layer file with comment-preserving edits. Returns the file name.
 pub fn save_settings(
+    paths: &ConfigPaths,
     path: &Path,
     changes: &[(String, String)],
 ) -> Result<String, oomtop_config::ConfigError> {
     for (k, v) in changes {
-        oomtop_config::write::set_value(path, k, v)?;
+        // checked: a theme or layout that does not exist is refused before anything is written
+        oomtop_config::write::set_value_checked(paths, path, k, v)?;
     }
     Ok(path
         .file_name()
@@ -775,6 +777,17 @@ struct Session {
     unfocused: bool,
     /// Light/dark variant `appearance = "auto"` resolves to on this terminal.
     auto_variant: Variant,
+    /// Settings previewed in the open settings screen (key, TOML literal), not yet applied or reverted.
+    previewed: Vec<(String, String)>,
+    /// Settings applied for this session (`a` / enter in settings): they outlive a config reload, like the
+    /// command-line flags do, until they are saved or the session ends.
+    applied: Vec<(String, String)>,
+}
+
+/// Records `(key, value)`, replacing an earlier value of the same key.
+fn remember(list: &mut Vec<(String, String)>, key: &str, value: &str) {
+    list.retain(|(k, _)| k != key);
+    list.push((key.to_string(), value.to_string()));
 }
 
 /// The variant `appearance = "auto"` means on this terminal: the OSC 11 background when the CLI probed it,
@@ -881,7 +894,17 @@ impl Session {
         for (k, v) in &self.flags {
             let _ = l.set_runtime(k, v);
         }
-        let errs: Vec<String> = l.errors.iter().map(|e| e.to_string()).collect();
+        let mut errs: Vec<String> = l.errors.iter().map(|e| e.to_string()).collect();
+        // What the user applied in the settings screen this session stays applied: an unrelated file edit
+        // (or oomtop's own save of another key) must not silently undo it.
+        let mut dropped = Vec::new();
+        for (k, v) in &self.applied {
+            if let Err(e) = l.set_runtime(k, v) {
+                errs.push(format!("{k} (set this session) no longer applies: {}", e.message));
+                dropped.push(k.clone());
+            }
+        }
+        self.applied.retain(|(k, _)| !dropped.contains(k));
         self.loaded = l.clone();
         self.saved = l;
         let (km, kerrs) = load_keymap(&self.loaded.config.keys.preset, Some(&self.paths.keymap));
@@ -1004,7 +1027,10 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
         }
         Effect::Settings(cmd) => match cmd {
             SettingsCmd::Preview(k, v) => match s.loaded.set_runtime(&k, &v) {
-                Ok(()) => s.rebuild_look(app),
+                Ok(()) => {
+                    remember(&mut s.previewed, &k, &v);
+                    s.rebuild_look(app)
+                }
                 Err(e) => {
                     // Invalid value: roll the row back so it is neither shown as effective nor saved.
                     if let Some(st) = app.settings.as_mut() {
@@ -1013,11 +1039,15 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
                 }
             },
             SettingsCmd::Revert => {
+                s.previewed.clear();
                 s.loaded = s.saved.clone();
                 s.rebuild_look(app);
                 app.status = Some("settings reverted".into());
             }
             SettingsCmd::Apply => {
+                for (k, v) in std::mem::take(&mut s.previewed) {
+                    remember(&mut s.applied, &k, &v);
+                }
                 s.saved = s.loaded.clone();
                 app.status = Some("settings applied for this session (s in settings saves them)".into());
             }
@@ -1027,9 +1057,13 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
                     SaveLayer::Host => s.paths.host_file(&s.hostname),
                     SaveLayer::Dropin => s.paths.config_d.join(DROPIN_NAME),
                 };
-                match save_settings(&path, &changes) {
+                match save_settings(&s.paths, &path, &changes) {
                     Ok(name) => {
                         s.saved = s.loaded.clone();
+                        // now in a file: no longer a session-only value
+                        let saved_key = |k: &String| changes.iter().any(|(c, _)| c == k);
+                        s.previewed.retain(|(k, _)| !saved_key(k));
+                        s.applied.retain(|(k, _)| !saved_key(k));
                         // A higher layer (host file, drop-in, env, flag) may still win over the file just
                         // written: say so instead of letting the saved value silently not apply next start.
                         let check = load_layered(&s.load_options);
@@ -1103,8 +1137,8 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
 // Terminal lifecycle
 // ---------------------------------------------------------------------------------------------------------
 
-/// Restores the modes oomtop enabled on top of ratatui's (mouse, keyboard flags, focus reports). Safe to call
-/// more than once and from the panic hook.
+/// Restores the modes oomtop enabled on top of ratatui's (mouse, keyboard flags, focus reports, bracketed
+/// paste). Safe to call more than once, for modes that were never enabled, and from the panic hook.
 fn restore_modes() {
     use ratatui::crossterm::{event as ev, execute};
     let mut out = std::io::stdout();
@@ -1112,8 +1146,10 @@ fn restore_modes() {
         out,
         ev::PopKeyboardEnhancementFlags,
         ev::DisableMouseCapture,
-        ev::DisableFocusChange
+        ev::DisableFocusChange,
+        ev::DisableBracketedPaste
     );
+    let _ = out.flush();
 }
 
 /// On panic, give the terminal back (mouse reporting off, keyboard flags popped, main screen) before the
@@ -1130,15 +1166,16 @@ fn install_panic_hook() {
     });
 }
 
-fn enter_terminal(
+/// The escape sequences that switch the terminal into TUI input mode, in order. Bracketed paste comes
+/// first: from then on pasted text arrives as one `Event::Paste`, never as a run of key presses.
+fn enable_modes(
+    out: &mut impl Write,
     mouse: bool,
     caps: &mut caps::TermCaps,
     known_kitty: Option<bool>,
-) -> std::io::Result<ratatui::DefaultTerminal> {
+) -> std::io::Result<()> {
     use ratatui::crossterm::{event as ev, execute};
-    let terminal = ratatui::try_init()?;
-    install_panic_hook();
-    let mut out = std::io::stdout();
+    execute!(out, ev::EnableBracketedPaste)?;
     if mouse && caps.mouse {
         execute!(out, ev::EnableMouseCapture)?;
     }
@@ -1154,6 +1191,23 @@ fn enter_terminal(
             ev::PushKeyboardEnhancementFlags(ev::KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
         )?;
     }
+    Ok(())
+}
+
+fn enter_terminal(
+    mouse: bool,
+    caps: &mut caps::TermCaps,
+    known_kitty: Option<bool>,
+) -> std::io::Result<ratatui::DefaultTerminal> {
+    let terminal = ratatui::try_init()?;
+    install_panic_hook();
+    if let Err(e) = enable_modes(&mut std::io::stdout(), mouse, caps, known_kitty) {
+        // Half-way in (raw mode, alternate screen, maybe mouse reporting): give the terminal back before
+        // the error is reported, or the shell is left unusable.
+        restore_modes();
+        ratatui::restore();
+        return Err(e);
+    }
     Ok(terminal)
 }
 
@@ -1166,8 +1220,125 @@ fn leave_terminal(mouse: bool, caps: &caps::TermCaps) {
     if mouse && caps.mouse {
         let _ = execute!(out, ev::DisableMouseCapture);
     }
-    let _ = execute!(out, ev::DisableFocusChange);
+    let _ = execute!(out, ev::DisableFocusChange, ev::DisableBracketedPaste);
     ratatui::restore();
+    let _ = out.flush();
+}
+
+/// SIGTERM / SIGHUP / SIGINT while the TUI owns the terminal: the handlers only set a flag; the loop sees it
+/// within one poll, leaves the alternate screen, restores every mode, flushes the learning queue, and only
+/// then lets the signal end the process the usual way. Dropping this removes the handlers again.
+struct Signals {
+    #[cfg(unix)]
+    hooks: Vec<(
+        i32,
+        std::sync::Arc<std::sync::atomic::AtomicBool>,
+        signal_hook::SigId,
+    )>,
+}
+
+impl Signals {
+    fn install() -> Signals {
+        #[cfg(unix)]
+        {
+            use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+            let hooks = [SIGTERM, SIGHUP, SIGINT]
+                .into_iter()
+                .filter_map(|sig| {
+                    let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+                    signal_hook::flag::register(sig, flag.clone())
+                        .ok()
+                        .map(|id| (sig, flag, id))
+                })
+                .collect();
+            Signals { hooks }
+        }
+        #[cfg(not(unix))]
+        Signals {}
+    }
+
+    /// The first signal received, if any.
+    fn caught(&self) -> Option<i32> {
+        #[cfg(unix)]
+        {
+            self.hooks
+                .iter()
+                .find(|(_, f, _)| f.load(std::sync::atomic::Ordering::Relaxed))
+                .map(|(sig, _, _)| *sig)
+        }
+        #[cfg(not(unix))]
+        None
+    }
+}
+
+impl Drop for Signals {
+    fn drop(&mut self) {
+        #[cfg(unix)]
+        for (_, _, id) in self.hooks.drain(..) {
+            signal_hook::low_level::unregister(id);
+        }
+    }
+}
+
+/// Events handled before one redraw: a burst (wheel, key repeat, a resize drag) costs one frame.
+const EVENT_BATCH: usize = 64;
+
+/// One terminal event → state change. Returns the effect to run and whether the screen can have changed
+/// (mouse motion, key releases and other events nothing listens to do not cause a redraw).
+fn dispatch(s: &mut Session, app: &mut App, ev: Event, at_ms: u64) -> (Option<Effect>, bool) {
+    app.input_clock_ms = Some(at_ms);
+    match ev {
+        Event::Key(k) if k.kind != KeyEventKind::Release => {
+            if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
+                (Some(Effect::Quit), true)
+            } else {
+                match key_string(k.code, k.modifiers) {
+                    Some(key) => (app.on_key(&key, &s.keymap), true),
+                    None => (None, false),
+                }
+            }
+        }
+        // Bracketed paste: text for an open input line, nothing else — it never reaches the keymap, the
+        // confirmation or an action.
+        Event::Paste(text) => (app.on_paste(&text), true),
+        Event::Mouse(m) => {
+            let kind = match m.kind {
+                MouseEventKind::Down(MouseButton::Left) => Some(MouseKind::Down),
+                MouseEventKind::Drag(MouseButton::Left) => Some(MouseKind::Drag),
+                MouseEventKind::ScrollUp => Some(MouseKind::ScrollUp),
+                MouseEventKind::ScrollDown => Some(MouseKind::ScrollDown),
+                _ => None,
+            };
+            match kind {
+                Some(kind) => (
+                    app.on_mouse(MouseInput {
+                        kind,
+                        col: m.column,
+                        row: m.row,
+                        at_ms,
+                    }),
+                    true,
+                ),
+                None => (None, false),
+            }
+        }
+        Event::Resize(w, h) => {
+            app.area = Rect::new(0, 0, w, h);
+            (None, true)
+        }
+        Event::FocusLost => {
+            s.unfocused = true;
+            (None, false)
+        }
+        Event::FocusGained => {
+            if s.unfocused {
+                s.unfocused = false;
+                s.next_refresh = Instant::now();
+            }
+            (None, false)
+        }
+        _ => (None, false),
+    }
 }
 
 fn draw_frame(term: &mut ratatui::DefaultTerminal, s: &Session, app: &App) -> std::io::Result<()> {
@@ -1294,23 +1465,10 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
     // Live reload (UX §12.2): watch the config dir and the system layer.
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let _watcher = if extras.watch && opts.config.general.live_reload {
-        // The config dir (or its nearest existing ancestor, so creating it is noticed), the directory of an
-        // explicit --config file, and the system layer.
-        let mut watch_paths = paths.watch_paths();
-        let system = load_options
-            .system_dir
-            .clone()
-            .unwrap_or_else(oomtop_config::paths::system_dir);
-        for p in [main_config.parent().map(Path::to_path_buf), Some(system)]
-            .into_iter()
-            .flatten()
-        {
-            if p.exists() && !p.as_os_str().is_empty() && !watch_paths.contains(&p) {
-                watch_paths.push(p);
-            }
-        }
+        // oomtop's own files and directories only (`watch_plan`): never a recursive watch of an ancestor such
+        // as ~/.config or $HOME when the config directory does not exist yet.
         let mode = oomtop_config::watch::WatchMode::from_poll_ms(opts.config.general.watch_poll_ms);
-        oomtop_config::watch::watch(watch_paths, mode, move || {
+        oomtop_config::watch::watch_config(&load_options, mode, move || {
             let _ = tx.send(());
         })
         .ok()
@@ -1319,6 +1477,7 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
     };
 
     let known_kitty = extras.kitty_keyboard;
+    let signals = Signals::install();
     let mut term = enter_terminal(mouse, &mut caps, known_kitty)?;
     let mut s = Session {
         saved: loaded.clone(),
@@ -1342,6 +1501,8 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
         layout_loaded: None,
         unfocused: false,
         auto_variant: Variant::Dark,
+        previewed: Vec::new(),
+        applied: Vec::new(),
     };
     s.auto_variant = auto_variant(
         extras.background,
@@ -1377,57 +1538,31 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
             } else {
                 Duration::from_millis(250)
             };
-            let events = if event::poll(timeout.min(cap))? {
+            let ready = match event::poll(timeout.min(cap)) {
+                Ok(r) => r,
+                // a signal can interrupt the wait: leave through the normal path
+                Err(_) if signals.caught().is_some() => break,
+                Err(e) => return Err(e.into()),
+            };
+            let mut events = if ready {
                 let ev = event::read()?;
                 replies.push(ev, Instant::now())
             } else {
                 replies.expire(Instant::now())
             };
+            // Coalesce: take what is already waiting, so a burst is drawn once.
+            let mut taken = events.len();
+            while taken < EVENT_BATCH && !events.is_empty() && event::poll(Duration::ZERO)? {
+                events.extend(replies.push(event::read()?, Instant::now()));
+                taken += 1;
+            }
+            if signals.caught().is_some() {
+                break;
+            }
             let mut quit = false;
             for ev in events {
-                let eff = match ev {
-                    Event::Key(k) if k.kind != KeyEventKind::Release => {
-                        if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
-                            Some(Effect::Quit)
-                        } else {
-                            key_string(k.code, k.modifiers).and_then(|key| app.on_key(&key, &s.keymap))
-                        }
-                    }
-                    Event::Mouse(m) => {
-                        let kind = match m.kind {
-                            MouseEventKind::Down(MouseButton::Left) => Some(MouseKind::Down),
-                            MouseEventKind::Drag(MouseButton::Left) => Some(MouseKind::Drag),
-                            MouseEventKind::ScrollUp => Some(MouseKind::ScrollUp),
-                            MouseEventKind::ScrollDown => Some(MouseKind::ScrollDown),
-                            _ => None,
-                        };
-                        kind.and_then(|kind| {
-                            app.on_mouse(MouseInput {
-                                kind,
-                                col: m.column,
-                                row: m.row,
-                                at_ms: started.elapsed().as_millis() as u64,
-                            })
-                        })
-                    }
-                    Event::Resize(w, h) => {
-                        app.area = Rect::new(0, 0, w, h);
-                        None
-                    }
-                    Event::FocusLost => {
-                        s.unfocused = true;
-                        None
-                    }
-                    Event::FocusGained => {
-                        if s.unfocused {
-                            s.unfocused = false;
-                            s.next_refresh = Instant::now();
-                        }
-                        None
-                    }
-                    _ => None,
-                };
-                dirty = true;
+                let (eff, changed) = dispatch(&mut s, &mut app, ev, started.elapsed().as_millis() as u64);
+                dirty |= changed;
                 if let Some(e) = eff {
                     match apply_effect(&mut s, &mut app, e) {
                         Flow::Quit => {
@@ -1483,6 +1618,7 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
                 } else {
                     s.opts.provider.snapshot()
                 };
+                app.input_clock_ms = Some(started.elapsed().as_millis() as u64);
                 app.update(snap, s.opts.provider.history());
                 s.next_refresh = Instant::now() + s.interval();
                 dirty = true;
@@ -1503,12 +1639,23 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
     if let (Some(db), false) = (s.opts.state.as_mut(), s.opts.no_learn) {
         flush_learning(db, &mut s.learning, &mut app, hl);
     }
+    let caught = signals.caught();
+    drop(signals);
+    #[cfg(unix)]
+    if let Some(sig) = caught {
+        // The terminal is restored and the profile is flushed: now end the way the signal asked, so the
+        // parent sees "terminated by SIGTERM", not a clean exit.
+        let _ = signal_hook::low_level::emulate_default_handler(sig);
+    }
+    #[cfg(not(unix))]
+    let _ = caught;
     result
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ratatui::crossterm::event::KeyEvent;
 
     #[test]
     fn ascii_plain_output_is_ascii_only() {
@@ -1698,7 +1845,9 @@ mod tests {
         let p = d.path().join("config.toml");
         let original = "# my oomtop settings\n[appearance]\n# the look\ntheme = \"terminal\"  # default\ndensity = \"compact\"\n\n[general]\n# slow machine\nrefresh_ms = 3000\n";
         std::fs::write(&p, original).unwrap();
+        let paths = ConfigPaths::new(d.path());
         let name = save_settings(
+            &paths,
             &p,
             &[
                 ("appearance.theme".into(), "\"none\"".into()),
@@ -1709,7 +1858,16 @@ mod tests {
         assert_eq!(name, "config.toml");
         let out = std::fs::read_to_string(&p).unwrap();
         insta::assert_snapshot!("settings_save_golden", out);
-        assert!(save_settings(&p, &[("general.refresh_ms".into(), "\"fast\"".into())]).is_err());
+        assert!(save_settings(&paths, &p, &[("general.refresh_ms".into(), "\"fast\"".into())]).is_err());
+        // a theme that does not exist is refused before anything is written
+        let before = std::fs::read_to_string(&p).unwrap();
+        assert!(save_settings(
+            &paths,
+            &p,
+            &[("appearance.theme".into(), "\"no-such-theme\"".into())]
+        )
+        .is_err());
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), before);
         assert_eq!(
             std::fs::read_to_string(&p).unwrap(),
             out,
@@ -1786,6 +1944,8 @@ mod tests {
             layout_loaded: None,
             unfocused: false,
             auto_variant: Variant::Dark,
+            previewed: Vec::new(),
+            applied: Vec::new(),
         }
     }
 
@@ -1892,6 +2052,191 @@ mod tests {
         }
         assert!(app.pinned.contains("fp-gradle"));
         assert!(app.affinity.get("fp-gradle").copied().unwrap_or(0.0) > 0.0);
+    }
+
+    /// Bracketed paste through the loop's dispatcher: "x", newline, "y" as one paste sends nothing — it is
+    /// never routed to the keymap or the confirmation — and only real keys reach the actuator.
+    #[test]
+    fn pasted_text_never_reaches_the_actuator() {
+        let d = tempfile::tempdir().unwrap();
+        let plans = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut s = test_session(d.path(), Recorder(plans.clone()), None);
+        let mut app = App::new(s.config());
+        app.set_protect(fixtures::protect());
+        app.update(fixtures::motivating(), &oomtop_core::history::History::default());
+        let i = app
+            .rows
+            .iter()
+            .position(|r| r.key == app::RowKey::Group("daemon:gradle".into()))
+            .unwrap();
+        for _ in 0..i {
+            key(&mut s, &mut app, "j");
+        }
+        let send = |s: &mut Session, app: &mut App, ev: Event, at: u64| -> bool {
+            let (eff, dirty) = dispatch(s, app, ev, at);
+            if let Some(e) = eff {
+                let _ = apply_effect(s, app, e);
+            }
+            dirty
+        };
+        for text in ["x\ny\n", "ry", "xy", "\u{1b}:quit\r"] {
+            assert!(send(&mut s, &mut app, Event::Paste(text.into()), 1_000));
+            assert!(app.confirm.is_none() && app.input.is_none(), "{text:?}");
+        }
+        let press = |c: char| Event::Key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        // a real x, then a paste of y: cancelled, not confirmed
+        send(&mut s, &mut app, press('x'), 2_000);
+        assert!(app.confirm.is_some());
+        send(&mut s, &mut app, Event::Paste("y".into()), 3_000);
+        assert!(app.confirm.is_none());
+        assert!(
+            plans.lock().unwrap().is_empty(),
+            "no paste ever sent a signal plan"
+        );
+        // x and y typed in one burst (no bracketed paste on this terminal): y is too early to be an answer
+        send(&mut s, &mut app, press('x'), 4_000);
+        send(&mut s, &mut app, press('y'), 4_001);
+        assert!(plans.lock().unwrap().is_empty());
+        assert!(app.confirm.is_some(), "still asking");
+        send(&mut s, &mut app, press('y'), 5_000);
+        assert_eq!(plans.lock().unwrap().len(), 1, "a real, later y confirms");
+    }
+
+    /// Events nothing listens to do not cost a frame (crossterm reports every mouse motion while capture
+    /// is on); events that change state do.
+    #[test]
+    fn ignored_events_do_not_redraw() {
+        let d = tempfile::tempdir().unwrap();
+        let plans = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut s = test_session(d.path(), Recorder(plans), None);
+        let mut app = App::new(s.config());
+        app.update(fixtures::motivating(), &oomtop_core::history::History::default());
+        let mouse = |kind| {
+            Event::Mouse(ratatui::crossterm::event::MouseEvent {
+                kind,
+                column: 3,
+                row: 3,
+                modifiers: KeyModifiers::NONE,
+            })
+        };
+        for ev in [
+            mouse(MouseEventKind::Moved),
+            mouse(MouseEventKind::Up(MouseButton::Left)),
+            mouse(MouseEventKind::Down(MouseButton::Right)),
+            Event::FocusLost,
+            Event::FocusGained,
+            Event::Key(KeyEvent::new_with_kind(
+                KeyCode::Char('q'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release,
+            )),
+        ] {
+            let (eff, dirty) = dispatch(&mut s, &mut app, ev.clone(), 1);
+            assert!(eff.is_none() && !dirty, "{ev:?}");
+        }
+        for ev in [
+            mouse(MouseEventKind::ScrollDown),
+            Event::Resize(100, 30),
+            Event::Key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE)),
+            Event::Paste("abc".into()),
+        ] {
+            assert!(dispatch(&mut s, &mut app, ev.clone(), 2).1, "{ev:?}");
+        }
+        assert_eq!(app.area, Rect::new(0, 0, 100, 30));
+    }
+
+    /// The terminal modes: bracketed paste is switched on before anything else and switched off again by
+    /// the restore path; a failing terminal reports the error instead of leaving modes half set.
+    #[test]
+    fn terminal_modes_enable_bracketed_paste_first() {
+        let mut caps = caps::detect_from(&[("TERM".into(), "xterm-256color".into())], Default::default());
+        let mut out: Vec<u8> = Vec::new();
+        enable_modes(&mut out, true, &mut caps, Some(true)).unwrap();
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.starts_with("\u{1b}[?2004h"), "{text:?}");
+        assert!(text.contains("\u{1b}[?1000h"), "mouse capture: {text:?}");
+        assert!(text.contains("\u{1b}[>1u"), "keyboard flags pushed: {text:?}");
+        assert!(caps.kitty_keyboard);
+
+        struct Broken;
+        impl Write for Broken {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::other("tty gone"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        assert!(enable_modes(&mut Broken, true, &mut caps, Some(false)).is_err());
+    }
+
+    /// The signal flags (no signal is sent here): nothing caught at first, the first set flag is reported,
+    /// and dropping the handle unregisters the handlers.
+    #[cfg(unix)]
+    #[test]
+    fn signal_flags_are_reported_and_unregistered() {
+        let sig = Signals::install();
+        assert_eq!(sig.hooks.len(), 3, "SIGTERM, SIGHUP, SIGINT");
+        assert_eq!(sig.caught(), None);
+        let (hup, flag, _) = &sig.hooks[1];
+        assert_eq!(*hup, signal_hook::consts::SIGHUP);
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(sig.caught(), Some(signal_hook::consts::SIGHUP));
+        drop(sig);
+    }
+
+    /// Finding 10: a value applied in the settings screen for this session survives a config reload (like
+    /// a flag); a reverted preview does not; a saved one comes from the file afterwards.
+    #[test]
+    fn session_applied_settings_survive_a_reload() {
+        let d = tempfile::tempdir().unwrap();
+        let cfg = d.path().join("config.toml");
+        std::fs::write(&cfg, "[general]\nrefresh_ms = 2000\n").unwrap();
+        let plans = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut s = test_session(d.path(), Recorder(plans), None);
+        let _ = load_layered_cached(&s.load_options, &mut s.cache);
+        let mut app = App::new(s.config());
+        app.update(fixtures::motivating(), &oomtop_core::history::History::default());
+
+        let preview = |s: &mut Session, app: &mut App, k: &str, v: &str| {
+            let _ = apply_effect(s, app, Effect::Settings(SettingsCmd::Preview(k.into(), v.into())));
+        };
+        // previewed, then reverted: gone after a reload
+        preview(&mut s, &mut app, "appearance.theme", "\"none\"");
+        let _ = apply_effect(&mut s, &mut app, Effect::Settings(SettingsCmd::Revert));
+        s.reload(&mut app);
+        assert_eq!(s.config().appearance.theme, "terminal");
+
+        // previewed and applied: kept when an unrelated key changes on disk
+        preview(&mut s, &mut app, "appearance.theme", "\"none\"");
+        let _ = apply_effect(&mut s, &mut app, Effect::Settings(SettingsCmd::Apply));
+        std::fs::write(&cfg, "[general]\nrefresh_ms = 1000\n").unwrap();
+        s.reload(&mut app);
+        assert_eq!(s.refresh, Duration::from_millis(1000), "the file edit applied");
+        assert_eq!(
+            s.config().appearance.theme,
+            "none",
+            "the session's choice was kept"
+        );
+        assert_eq!(s.palette.theme_name(), "none");
+        assert_eq!(
+            s.saved.config.appearance.theme, "none",
+            "a later esc in settings does not undo it"
+        );
+
+        // saved: the file owns the key again
+        let _ = apply_effect(
+            &mut s,
+            &mut app,
+            Effect::Settings(SettingsCmd::Save(
+                SaveLayer::User,
+                vec![("appearance.theme".into(), "\"none\"".into())],
+            )),
+        );
+        assert!(s.applied.is_empty());
+        std::fs::write(&cfg, "[appearance]\ntheme = \"terminal\"\n").unwrap();
+        s.reload(&mut app);
+        assert_eq!(s.config().appearance.theme, "terminal");
     }
 
     #[test]

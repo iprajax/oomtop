@@ -41,7 +41,8 @@ impl std::fmt::Display for RuleWarning {
 }
 
 /// Parses a rules file (`[[group]]` tables). Unknown fields are errors (typos should not silently match
-/// nothing).
+/// nothing) — in a rule, in its `match`/`exclude` tables, and at the top level (`[[groups]]`, `[[rule]]`
+/// would otherwise load as an empty file).
 pub fn parse_rules(text: &str, origin: &str) -> Result<RuleSet, RuleLoadError> {
     toml::from_str::<RuleSet>(text).map_err(|e| RuleLoadError::Parse {
         path: origin.to_string(),

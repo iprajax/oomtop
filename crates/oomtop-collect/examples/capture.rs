@@ -6,7 +6,8 @@
 //!     --name m5-air --description "M5 Air, 4 agent sessions" --note "thermal: nominal" --note "battery: 80%"
 //! ```
 //! Redaction: argv through `oomtop_core::redact::redact_cmdline`; home directories → `/Users/<user>` /
-//! `/home/<user>`; hostname → `<host>`. Environments are never captured (Sources store hashed markers only).
+//! `/home/<user>`; hostname → `<host>`; Linux account names (`@users`) → `<user>` except system accounts;
+//! open model-file paths (`<pid>/@model_files`) home-scrubbed. Environments are never captured (Sources store hashed markers only).
 
 use oomtop_collect::raw::{RawPayload, RawSample};
 use oomtop_collect::replay::{fixture_to_json, Fixture, FixtureMeta};
@@ -63,6 +64,20 @@ fn redact_argv(argv: &[String]) -> Vec<String> {
     out
 }
 
+/// `@users` (`<uid> <name>` per line): login names of human accounts are personal data. System accounts
+/// (uid < 1000 and `nobody`: root, daemons) keep theirs — attribution rules and the user column still read sensibly.
+fn redact_users(text: &str) -> String {
+    text.lines()
+        .map(|l| {
+            let uid = l.split_whitespace().next().unwrap_or("");
+            match uid.parse::<u32>() {
+                Ok(u) if u < 1000 || u == 65534 => format!("{l}\n"),
+                _ => format!("{uid} <user>\n"),
+            }
+        })
+        .collect()
+}
+
 fn redact_sample(raw: &mut RawSample) {
     match &mut raw.payload {
         RawPayload::MacProcs(ps) => {
@@ -93,6 +108,11 @@ fn redact_sample(raw: &mut RawSample) {
                     *v = scrub_home(v);
                 } else if k == "sys/kernel/hostname" {
                     *v = "<host>\n".into();
+                } else if k == "@users" {
+                    *v = redact_users(v);
+                } else if k.ends_with("/@model_files") {
+                    // One open model path per line, often under a home directory.
+                    *v = scrub_home(v);
                 }
             }
         }
@@ -204,6 +224,35 @@ mod tests {
             scrub_home("/Users/<user>/.claude/projects/-Users-bob-ws-x"),
             "/Users/<user>/.claude/projects/-Users-<user>-ws-x"
         );
+    }
+
+    #[test]
+    fn linux_user_names_and_model_paths_are_redacted() {
+        use oomtop_collect::raw::LinuxFilesRaw;
+        let mut f = LinuxFilesRaw::default();
+        f.files
+            .insert("@users".into(), "0 root\n1000 alice\n65534 nobody\n".into());
+        f.files.insert(
+            "4242/@model_files".into(),
+            "/home/alice/models/qwen.gguf\n/srv/models/x.safetensors\n".into(),
+        );
+        f.files.insert("4242/cwd".into(), "/home/alice/work".into());
+        let mut raw = RawSample {
+            source: "linux.procs".into(),
+            taken_at_ms: 1,
+            read_us: 0,
+            payload: RawPayload::LinuxFiles(f),
+        };
+        redact_sample(&mut raw);
+        let RawPayload::LinuxFiles(f) = &raw.payload else {
+            panic!("payload")
+        };
+        assert_eq!(f.files["@users"], "0 root\n1000 <user>\n65534 nobody\n");
+        assert_eq!(
+            f.files["4242/@model_files"],
+            "/home/<user>/models/qwen.gguf\n/srv/models/x.safetensors\n"
+        );
+        assert!(!format!("{f:?}").contains("alice"));
     }
 
     #[test]

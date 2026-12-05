@@ -128,6 +128,8 @@ pub struct JetsamScanner {
     cache: HashMap<CacheKey, Option<JetsamRecord>>,
     last_scan: Option<Instant>,
     last: Result<Vec<(String, JetsamRecord)>, String>,
+    /// Recent reports the last rescan left unparsed because its budget was spent.
+    skipped: usize,
 }
 
 impl Default for JetsamScanner {
@@ -151,6 +153,7 @@ impl JetsamScanner {
             cache: HashMap::new(),
             last_scan: None,
             last: Ok(Vec::new()),
+            skipped: 0,
         }
     }
 
@@ -163,10 +166,18 @@ impl JetsamScanner {
             .unwrap_or(true);
         if due {
             let start = Instant::now();
+            self.skipped = 0;
             self.last = self.rescan(start, budget);
-            self.last_scan = Some(Instant::now());
+            // Reports skipped for lack of budget are parsed on the very next call, not after RESCAN_MS.
+            self.last_scan = (self.skipped == 0).then(Instant::now);
         }
         self.last.clone()
+    }
+
+    /// Recent reports the last scan could not parse within its budget (the result is then incomplete and
+    /// the next call rescans).
+    pub fn skipped(&self) -> usize {
+        self.skipped
     }
 
     fn rescan(&mut self, start: Instant, budget: Duration) -> Result<Vec<(String, JetsamRecord)>, String> {
@@ -217,10 +228,7 @@ impl JetsamScanner {
             }
         }
         self.cache.retain(|k, _| files.contains(k));
-        if skipped > 0 {
-            // Force a rescan next time so the skipped files get parsed.
-            self.last_scan = None;
-        }
+        self.skipped = skipped;
         Ok(out)
     }
 }
@@ -311,5 +319,20 @@ mod tests {
         assert_eq!(s.scan(Duration::from_millis(50)).unwrap(), v);
         let mut missing = JetsamScanner::new(dir.path().join("nope"));
         assert!(missing.scan(Duration::from_millis(50)).is_err());
+    }
+
+    /// A spent budget leaves reports unparsed: that is reported (`skipped`) and the next call parses them
+    /// instead of waiting RESCAN_MS with an empty "available" list.
+    #[test]
+    fn skipped_reports_are_counted_and_parsed_on_the_next_call() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("JetsamEvent-2026-09-29-171321.ips"), REPORT).unwrap();
+        let mut s = JetsamScanner::new(dir.path());
+        let v = s.scan(Duration::ZERO).unwrap();
+        assert!(v.is_empty());
+        assert_eq!(s.skipped(), 1);
+        let v = s.scan(Duration::from_millis(500)).unwrap();
+        assert_eq!(v.len(), 1, "rescanned immediately, not after RESCAN_MS");
+        assert_eq!(s.skipped(), 0);
     }
 }

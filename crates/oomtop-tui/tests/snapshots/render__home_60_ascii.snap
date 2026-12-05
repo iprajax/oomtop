@@ -34,18 +34,18 @@ bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbb..............................................aa
    Claude desktop VM                                  >=1.5G
 bbbhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhaa
-   ChatGPT / Codex (6)                                  1.0G
-bbb..............................................aa
    Claude Code | d4e5 (2)                               383M
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
+   ChatGPT / Codex (6)                                  1.0G
+bbb..............................................aa
    chrome-headless-shell                          !     450M
 bbb
    Claude                                               420M
 bbb..............................................aa
-   clang                                                120M
-bbb..............................................aa
    Claude Code | a90b (2)                               372M
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
+   clang                                                120M
+bbb..............................................aa
    .. 4 more
 aaaaaaaaaaaa
 F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit

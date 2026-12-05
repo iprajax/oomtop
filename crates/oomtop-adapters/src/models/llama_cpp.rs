@@ -2,14 +2,14 @@
 //! disabled with `--no-slots`), `/metrics` (only with `--metrics`). Endpoints needing an API key answer 401;
 //! oomtop never reads or sends keys.
 
-use super::{arg_value, basename, file_size};
+use super::{arg_value, basename, file_size, resolve, Deadline};
 use crate::http::get;
 use crate::prober::Caches;
 use crate::prom::Metrics;
 use crate::AdapterError;
 use oomtop_core::model_estimate::{estimate_llm, kv_type_bytes, KvParams};
 use oomtop_core::{Device, LoadedModel, Measured, ModelServer, Process, SourceStatus};
-use std::time::Duration;
+use std::path::Path;
 
 /// Fields of `/props` that matter here.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -135,10 +135,10 @@ pub(crate) fn enrich(
     ms: &mut ModelServer,
     p: &Process,
     ep: &str,
-    timeout: Duration,
+    dl: Deadline,
     caches: &mut Caches,
 ) -> Result<(), AdapterError> {
-    let props_r = get(&format!("{ep}/props"), timeout)?;
+    let props_r = get(&format!("{ep}/props"), dl.left()?)?;
     if props_r.status == 401 || props_r.status == 403 {
         ms.status = SourceStatus::Partial("API key required; oomtop sends none".into());
         return Ok(());
@@ -146,7 +146,22 @@ pub(crate) fn enrich(
     let props = parse_props(&props_r.json()?);
     let mut missing: Vec<&str> = Vec::new();
 
-    if let Some(path) = &props.model_path {
+    if let Some(raw) = &props.model_path {
+        // `/props` echoes `-m` as it was given: a relative path is relative to the *server's* working
+        // directory. If the file still cannot be found (cwd unknown, server in another mount namespace)
+        // and argv already named the same file with a path that exists, that entry is the better one.
+        let mut path = resolve(raw, p.cwd.as_deref());
+        if !Path::new(&path).is_file() {
+            if let Some(better) = ms
+                .models
+                .iter()
+                .filter_map(|m| m.file.as_deref())
+                .find(|f| basename(f) == basename(&path) && Path::new(f).is_file())
+            {
+                path = better.to_string();
+            }
+        }
+        let path = &path;
         let ctx = total_ctx(p, &props);
         let kv = ctx.and_then(|c| kv_estimate(caches, path, c, kv_bytes_per_elem(p)));
         let model = LoadedModel {
@@ -168,7 +183,11 @@ pub(crate) fn enrich(
         ms.models.insert(0, model);
     }
 
-    match get(&format!("{ep}/slots"), timeout) {
+    // An optional endpoint that times out is not asked twice in one sample, and the server is backed off
+    // (`Caches::slow`) so it does not cost a timeout on every refresh.
+    let slots = dl.left().and_then(|t| get(&format!("{ep}/slots"), t));
+    let slots_timed_out = matches!(slots, Err(AdapterError::Timeout));
+    match slots {
         Ok(r) if r.is_success() => match r.json().ok().as_ref().and_then(parse_slots) {
             Some((busy, total)) => {
                 ms.busy = Measured::exact(busy > 0, format!("llama.cpp /slots ({busy}/{total} processing)"));
@@ -178,7 +197,15 @@ pub(crate) fn enrich(
         _ => missing.push("/slots"),
     }
 
-    match get(&format!("{ep}/metrics"), timeout) {
+    let metrics = if slots_timed_out {
+        Err(AdapterError::Timeout)
+    } else {
+        dl.left().and_then(|t| get(&format!("{ep}/metrics"), t))
+    };
+    if matches!(metrics, Err(AdapterError::Timeout)) {
+        caches.slow.insert(p.id);
+    }
+    match metrics {
         Ok(r) if r.is_success() => {
             let m = Metrics::parse(&r.body);
             ms.tok_s = current_tok_s(&m, p, caches)

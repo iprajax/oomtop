@@ -1,7 +1,8 @@
 # tools/groundtruth
 
 Compares oomtop with the operating system's own memory tools (SPEC §17). Target: every host metric and every
-process above 16 MiB within **±5 %**. Runs on real machines, not in CI (CI runs `perf_budget.py`).
+process above 16 MiB within **±5 %**. The ±5 % gate is for real machines. CI runs only the parser self-test
+(`--selftest`) and an informational live comparison that never fails the job, plus `perf_budget.py` nightly.
 
 | Platform | oomtop metric | Ground truth |
 |---|---|---|

@@ -556,6 +556,8 @@ pub fn parse_keymap_file(
         }
     };
     let lines = key_lines(text);
+    // (context, canonical key) → the spelling that bound it
+    let mut spelled: BTreeMap<(String, String), String> = BTreeMap::new();
     for (ctx, v) in &table {
         let line = lines.get(ctx.as_str()).copied();
         let Some(binds) = v.as_table() else {
@@ -604,6 +606,18 @@ pub fn parse_keymap_file(
                 ));
                 continue;
             }
+            // two spellings of one key ("C-k" and "ctrl-k") would silently overwrite each other
+            if let Some(first) = spelled.get(&(ctx.clone(), key.clone())) {
+                errors.push(err(
+                    path,
+                    line,
+                    format!(
+                        "[{ctx}] {k:?} and {first:?} are the same key ({key}); keeping {first:?} — remove one"
+                    ),
+                ));
+                continue;
+            }
+            spelled.insert((ctx.clone(), key.clone()), k.clone());
             out.entry(ctx.clone()).or_default().insert(key, a.to_string());
         }
     }
@@ -864,6 +878,22 @@ mod tests {
         let (_, errs) = load_keymap("default", Some(&f));
         assert_eq!(errs.len(), 1);
         assert_eq!(errs[0].line, Some(3));
+        // two spellings of the same key: reported with a line; one spelling is kept, never a silent overwrite
+        std::fs::write(
+            &f,
+            "[global]\n\"ctrl-k\" = \"palette\"\n\"C-K\" = \"quit\"\n\"ctrl+k\" = \"help\"\n",
+        )
+        .unwrap();
+        let (km, errs) = load_keymap("default", Some(&f));
+        assert_eq!(errs.len(), 2, "{errs:?}");
+        assert!(
+            errs.iter()
+                .all(|e| e.message.contains("are the same key (ctrl-k)")),
+            "{errs:?}"
+        );
+        assert!(errs.iter().all(|e| e.line.is_some()), "{errs:?}");
+        let bound = km.action("global", "ctrl-k");
+        assert!(bound.is_some() && km.conflicts().is_empty(), "{bound:?}");
         let (_, errs) = load_keymap("bogus", None);
         assert!(errs[0].message.contains("unknown key preset"));
     }

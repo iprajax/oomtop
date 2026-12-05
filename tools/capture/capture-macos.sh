@@ -39,7 +39,7 @@ out=$root/fixtures/macos/$name.json
 gt=$root/fixtures/macos/$name.groundtruth.txt
 mkdir -p ${out:h}
 
-# Context notes (thermal/battery matter for every number, CLAUDE.md "Verification habits").
+# Context notes (thermal/battery matter for every number, CONTRIBUTING.md "Fixtures" and "Ground truth").
 batt=$(pmset -g batt 2>/dev/null | awk -F'\t' 'NR==2 {print $2}' | cut -d';' -f1-2 | tr -d '\n')
 src=$(pmset -g batt 2>/dev/null | head -1 | sed "s/.*'\(.*\)'.*/\1/")
 lpm=$(pmset -g 2>/dev/null | awk '/lowpowermode/ {print $2}')
@@ -66,6 +66,8 @@ cargo run --release --quiet --manifest-path "$ws/Cargo.toml" -p oomtop-collect -
 } > "$gt"
 
 # Redaction: user and host names must not appear (process names in `top` are the only free text).
+# The email check removes only the known package-scope tokens (`@openai`, `@anthropic-ai`, `@…-bundled`), not
+# the whole line they are on, so a real address on the same line is still caught.
 # Matching is case-insensitive and literal (-F: names with regex characters are not patterns).
 user=$(id -un); host=$(hostname -s); full=$(id -F 2>/dev/null || true)
 esc() { print -r -- "$1" | sed -e 's/[][\/.*^$&]/\\&/g'; }
@@ -75,12 +77,12 @@ for f in "$out" "$gt"; do
   if grep -q -i -F -e "$user" -e "$host" "$f" \
      || { [[ -n "$full" ]] && grep -q -i -F -e "$full" "$f"; } \
      || grep -q -E '(sk-ant-|ghp_[A-Za-z0-9]{20}|xox[bp]-|AKIA[0-9A-Z]{16}|Bearer [A-Za-z0-9._-]{16})' "$f" \
-     || grep -q -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}([^A-Za-z]|$)' <(grep -v -E '@(openai|anthropic-ai|[a-z0-9-]+-bundled)' "$f"); then
+     || grep -q -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z]{2,}([^A-Za-z]|$)' <(sed -E 's/@(openai|anthropic-ai|[a-z0-9-]+-bundled)//g' "$f"); then
     leaks+=("$f")
   fi
 done
 if (( ${#leaks} )); then
-  # Moved aside so a leaking capture can't be committed by accident.
+  # Moved aside so a leaking capture can't be committed by accident (`*.REJECTED` is in .gitignore).
   for f in "$out" "$gt"; do [[ -e "$f" ]] && mv "$f" "$f.REJECTED"; done
   print -u2 "capture: REJECTED: user/host/full name, an email or a token-like string appears in: ${leaks[*]}"
   print -u2 "capture: inspect the .REJECTED file(s) (grep -n -i), fix redaction, re-run; never commit them"

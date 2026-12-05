@@ -57,7 +57,7 @@ pointed at them, and nothing warned that the machine was heading for swap exhaus
 8. **Agent-native**: an MCP server so agents can check headroom before starting heavy work.
 9. **Linux + macOS** from day one, no root required by default (root adds detail, never required).
 
-**Platforms:** macOS 13+ on Apple Silicon is primary (Intel Macs: best effort, no IOReport GPU/power). Linux: kernel
+**Platforms:** macOS 11+ (the release binaries' deployment target; developed and measured on macOS 26), Apple Silicon primary (Intel Macs: best effort, no IOReport GPU/power). Linux: kernel
 ≥ 5.10 baseline (smaps_rollup, PSI, cgroup v2); accelerator features detect keys at runtime instead of gating on
 kernel versions.
 
@@ -132,7 +132,7 @@ Bazel, sccache, tsserver…), `system` [system], `other` [other].
 | `resident` | `/proc/<pid>/statm` | `ri_resident_size` from `proc_pid_rusage` |
 | `footprint_or_pss` | `Pss` from `/proc/<pid>/smaps_rollup` (rotating, §6.2); between reads `RSS − Shared` as *estimate* | `ri_phys_footprint` from `proc_pid_rusage` — includes Metal/IOAccelerator and compressed; same-user processes only; ✓ matches `top` MEM within 0.2 % |
 | `gpu` | NVML per-process used memory; `/proc/<pid>/fdinfo` `drm-memory-*` / `drm-resident-*` (amdgpu, i915, xe) | inside footprint; per-process split is a spike (§19 Q3); host-level GPU memory in use from IOAccelerator |
-| `compressed` | host-level only (zswap/zram) | host-level from `vm_statistics64`; per-process needs a task port (✓ `top` is setuid root + `com.apple.system-task-ports.read`) → `unavailable(needs root)` unless run with sudo |
+| `compressed` | host-level only: zswap (`/proc/meminfo`) plus zram **swap** devices (`/sys/block/zramN/mm_stat` `mem_used_total` / `orig_data_size`, only devices listed in `/proc/swaps`) | host-level from `vm_statistics64`; per-process needs a task port (✓ `top` is setuid root + `com.apple.system-task-ports.read`) → `unavailable(needs root)` unless run with sudo |
 | `swapped` | `SwapPss` from smaps_rollup | not attributable per process (the compressor swaps segments, not a process's pages); host-level only |
 | `non_resident_est` | — | `max(0, footprint − resident)` labeled "compressed or swapped (est.)" |
 
@@ -180,7 +180,9 @@ fn decode(raw: &RawSample, prev: Option<&RawSample>) -> Partial<Snapshot>;      
 `RawSample` is serde-serializable (file contents on Linux; syscall result structs on macOS). The fixture tool
 records `RawSample`s; tests replay them through `decode` on any OS. Each Source reports `available |
 partial(reason) | unavailable(reason)`, honors a ≤ 50 ms budget and backs off when slow or failing; missing or
-changed OS data yields `unavailable`, never a panic.
+changed OS data yields `unavailable`, never a panic. A Linux sample also records `/proc/swaps`, the `mm_stat` of
+each zram swap device, and one synthetic key, `@btime`: the boot time, pinned at the first read so process
+start times do not shift when the wall clock is corrected.
 
 ### 6.2 Sampling model
 - **Tiers:** host stats every 1 s; per-process basics every 2 s; expensive reads every 5–10 s or on demand.
@@ -188,13 +190,21 @@ changed OS data yields `unavailable`, never a panic.
   processes by RSS every 5 s and round-robin the rest within 60 s; values between reads are marked *estimate*.
 - **First frame:** memory values from the first sample (< 300 ms); CPU % needs a delta, so a second sample is taken
   at +500 ms.
+- **Slow or failing sources:** a read that takes more than 2× its budget is an overrun. From the second overrun
+  in a row the source is read less often (interval × 2, × 4 … at most 60 s) and reports `partial` with the
+  reason, until a read fits again. A failed read backs off the same way, and the values kept from the last good
+  read become `estimate` with "(carried over: last read failed)" in their source. On-demand sampling (MCP,
+  one-shot commands) ignores the back-off. A process listing cut short by its budget resumes where it stopped.
 - **No daemon.** The TUI and `serve` sample continuously while running. `oomtop mcp` samples **on each call**
   (two samples 150 ms apart, or one when the previous call is ≤ 30 s old), so four agents with four MCP servers cost nothing when idle.
 - **Lineage journal** (`oomtop-state`): whenever oomtop samples, it records `(pid, start_time) → ppid, group,
   markers, last_active`. It lets any later instance know that a daemon now parented to `launchd`/`init` was spawned
   by an agent session, and for how long it has been idle. Without journal data, `idle_for` is "≥ observed window".
+  The journal is bounded: rows older than 30 days go, and beyond 100 000 rows the least recently seen go first.
 - **History:** in-memory ring buffer of the last 10 min, compact (per group full resolution; per process u32 KiB
-  footprint + u16 CPU permille for the top 200), for sparklines, trends and the forecast.
+  footprint + u16 CPU permille for the top 200), for sparklines, trends and the forecast. Timestamps are wall
+  clock: a sample up to 2 s behind the newest one is stored at the newest timestamp, a larger step back restarts
+  the ring (a frozen ring would leave a stale forecast for as long as the step was).
 - **Output schema** (`json`, `ndjson`, `serve`, MCP) is versioned (`schema_version: 1`); bytes are integers;
   every measured field carries `source` and `quality`.
 
@@ -219,6 +229,17 @@ Each membership carries a **confidence** (high/medium/low) shown in the UI. Proc
 everywhere, so pid reuse never merges two processes. oomtop's own processes form an `oomtop` group; an
 `oomtop mcp` child stays inside its agent session but is excluded from that session's reclaim candidates.
 
+**Session group ids.** A session's group id is `agent:<rule-id>:<root pid>`, stable for the life of the session
+root; it never depends on which children happen to be running. `agent:<hash12>` (the hashed session id) is the
+session's *alias*: marker lookups, the owner of a dead session's leftovers and journals written by older
+versions use it, and it resolves to the live group. The session id is read from the rule's own `session_key`
+(an agent started inside another agent carries both ids). When several sessions match, the one the parent
+already belongs to wins, else the innermost (the youngest root).
+
+**Rule files.** `[[group]]` is the only top-level table; any other top-level key is an error (reported with
+file:line by `oomtop config validate` and `oomtop doctor`). `match.exe` globs are tried against the executable
+path, its basename and `argv[0]`.
+
 **Orphans:** a process whose group root has exited, that was spawned by an agent session or tool (lineage journal or
 session marker), and that is older than 10 min (configurable). **Idle:** CPU < 0.5 % of one core and no disk I/O
 for ≥ 30 min (configurable). **Idle cost** = reclaim gain of idle members (§8.1); the Reclaim view sorts by it.
@@ -235,18 +256,28 @@ available_now  Linux: MemAvailable, capped by (memory.max − memory.current) of
                       vm_statistics64 — speculative pages are counted once (free_count includes them and so
                       does external_page_count) — cross-checked against kern.memorystatus_level (% available);
                       anonymous inactive pages are NOT counted — reclaiming them means compression
-safety_margin  max(1.5 GB, 8 % of RAM); +50 % when pressure ≥ warn or swap is growing; configurable
+safety_margin  max(1.5 GiB, 8 % of effective RAM); +50 % when pressure ≥ warn or swap is growing; configurable.
+               Effective RAM = physical RAM, or oomtop's own cgroup memory.max when that is smaller (a 16 GiB
+               container on a 256 GiB host keeps 1.5 GiB, not 20 GiB). `Headroom.total` stays physical RAM
+               and a note names the cgroup limit the margin is based on
 headroom       available_now − safety_margin
 reclaim_gain   per group: RAM freed if stopped = private resident (+ compressed share when known);
                swap freed is reported separately; always quality=estimate
 reclaimable    Σ reclaim_gain of groups oomtop may suggest (build daemons, orphans, idle model servers)
 ```
-After a reclaim, oomtop re-measures and reports the actual gain next to the estimate ("freed 5.6 GB, est. 5.9").
+After a reclaim, oomtop re-measures and reports the actual gain next to the estimate ("freed 5.6 GiB, est. 5.9").
 
 **GPU budget.** On Apple Silicon, Metal allocations are capped by the device's `recommendedMaxWorkingSetSize`
 (overridable via `sysctl iogpu.wired_limit_mb`; ✓ readable, `0` = OS default). A GPU-resident model must fit
 **both** host headroom and the GPU budget minus GPU memory in use. On discrete GPUs, check VRAM free per device and
 host RAM separately.
+
+**Unified memory is decided per device.** Host RAM is charged for a GPU need only when the host is unified
+(Apple Silicon, or every accelerator is an iGPU/APU) or the device picked for the need is. An iGPU next to a
+discrete GPU does not turn a VRAM need into a RAM need. A discrete device the need fits on is preferred (most
+free VRAM first), then a unified device it fits on, else the device with the most room, which gives the
+shortfall. The "2/3 of RAM up to 36 GiB, 3/4 above" default budget is Metal's and applies to Apple GPUs only; a
+Linux iGPU/APU without a readable budget uses its reported memory total.
 
 ### 8.2 can_fit
 `can_fit(need)` → `yes | yes_after_reclaim(list, gain) | no(shortfall)` with `as_of` and `valid_for_s = 10`.
@@ -258,7 +289,7 @@ CLI exit codes: `0` yes · `3` yes after reclaim · `4` no · `1` error · `2` u
 need     = weights + kv + overhead
 weights  = Σ tensor file sizes (files are already quantized — no quant multiplier)
 kv       = 2 × n_layers × n_kv_heads × head_dim × ctx × bytes(kv_type) × n_parallel
-overhead = max(512 MB, 5 % of weights)          # compute buffers
+overhead = max(512 MiB, 5 % of weights)         # compute buffers
 ```
 Diffusion (sd.cpp): Σ all component files (diffusion model, text encoders, VAE) + activation estimate by
 resolution from a table calibrated on the qwen-image-studio fixture. Without metadata: 1.2 × file size, `estimate`.
@@ -270,10 +301,15 @@ resolution from a table calibrated on the qwen-image-studio fixture. Without met
   swap are exhausted.
 - **Forecast:** linear fit of the last 2–5 min of available memory, swap used and PSI against the nearest applicable
   threshold. Shown only when the trend is consistent (R² ≥ 0.6) and ETA < 30 min; otherwise "stable". Never an
-  alarm on a single spike.
-- **Likely victim:** Linux — highest `/proc/<pid>/oom_score` (readable unprivileged). macOS — jetsam bands are not
-  readable without root, so: largest footprint among background apps, labeled as a heuristic.
-- **Recent kills:** Linux — cgroup `memory.events` `oom_kill` counters and the oomd journal where readable; macOS —
+  alarm on a single spike. A window is the shortest run of newest samples that spans at least its length: the
+  sample up to 10 s before the cutoff completes it, so jittered timestamps still give the 2-min window 2 min.
+- **Likely victim** (one rule, `oomtop_core::forecast::likely_victim`, used by every frontend): Linux — the
+  process with the highest `/proc/<pid>/oom_score` (readable unprivileged) among those with a score above 0 and
+  pid > 1; ties go to the larger footprint. macOS — jetsam bands are not readable without root, so: the root
+  process of the largest non-system, non-protected group by footprint (never `kernel_task`, `launchd`,
+  `WindowServer`, `loginwindow`, or oomtop itself), labeled as a heuristic.
+- **Recent kills:** Linux — kernel OOM kills only (`/proc/vmstat` `oom_kill`, cgroup v2 `memory.events`
+  `oom_kill`); kills by systemd-oomd or earlyoom are not attributed (§21). macOS —
   `JetsamEvent-*.ips` in `/Library/Logs/DiagnosticReports` (✓ readable by admin users via `_analyticsusers`).
 
 ## 9. Throttling & "why is it slow"
@@ -286,19 +322,27 @@ resolution from a table calibrated on the qwen-image-studio fixture. Without met
   powercap permissions — degrade), NVML clock throttle reasons, amdgpu `gpu_metrics`, PSI `/proc/pressure/*`.
 - **Throttle factor** (0..1) = observed ÷ max frequency per cluster/GPU, computed **only while that unit is busy**
   (active residency ≥ 50 %); otherwise `n/a (idle)`. Blended by utilization; shown as "running at 45 % speed".
+  On Linux a cluster's frequency is busy-weighted: it is that of the cores doing the work.
 - **Swap storm:** swap-ins/outs per minute (`vm_statistics64` swapins/swapouts; Linux `/proc/vmstat`
   `pswpin/pswpout`).
 - `oomtop why` ranks likely causes with evidence lines ("swap in +600 MB/min for 5 min", "GPU at 42 % of max clock
-  with thermal pressure *heavy*", "Low Power Mode on", "on battery at 29 %").
+  with thermal pressure *heavy*", "Low Power Mode on", "on battery at 29 %"). Swap growth is measured over the
+  growing part of the history only (a flat lead-in is not counted). A forecast without a byte rate (a PSI
+  threshold, or a swap-% rule with unknown swap size) reads "rising steadily toward the threshold".
 
 ## 10. Model-server adapters
 
-Adapters probe `127.0.0.1` only, only when a matching process exists (no port scanning), with 200 ms timeouts.
+Adapters probe loopback only (`127.0.0.1`; a server started with `--host localhost` is tried on `127.0.0.1`,
+then `[::1]`), only when a matching process exists (no port scanning), with 200 ms timeouts
+(`adapters.timeout_ms`, 10–2000 ms). All model-server HTTP in one sample shares a budget of 2 × the timeout;
+servers that do not fit are listed process-level for that sample. A server that failed to answer is not asked
+again for 4 s, doubling up to 30 s. A default port is attributed to one server only (which pid owns the
+listener is not verified).
 
 | Server | Discovery | Data | Gentle action |
 |---|---|---|---|
-| Ollama | process + `:11434` | `/api/ps` (model, size, size_vram), `/api/tags` | unload model (`keep_alive: 0`) without stopping the server |
-| llama.cpp server | process + `--port` | `/metrics`, `/slots`, `/props` | SIGTERM |
+| Ollama | process + `:11434` | `/api/ps` (model, size, size_vram); installed models come from the on-disk index, not `/api/tags` | unload model (`keep_alive: 0`) without stopping the server |
+| llama.cpp server | process + `--port` | `/metrics`, `/slots`, `/props` (a relative `model_path` resolves against the server's cwd) | SIGTERM |
 | stable-diffusion.cpp (`sd-server`) | process + `--listen-port` | `/sdcpp/v1/capabilities`, job/queue endpoints, weight files from argv | SIGTERM (refuse while a job runs unless confirmed) |
 | vLLM | process + port | Prometheus `/metrics` (KV cache usage, running/waiting requests, tok/s) | SIGTERM |
 | LM Studio | app + local API | `/api/v0/models` (loaded state) | `lms unload` |
@@ -307,6 +351,7 @@ Adapters probe `127.0.0.1` only, only when a matching process exists (no port sc
 
 **Model files on disk:** index `~/.cache/huggingface`, `~/.ollama/models`, the LM Studio models dir and user-added
 folders; show size, last-used, duplicates (same size + hash of first/last MiB), and which server has it loaded.
+`-m` is read as a model flag for llama.cpp-style servers only, not for vLLM or MLX (there it means something else).
 
 ## 11. Sandboxes / VMs / containers
 
@@ -318,6 +363,12 @@ folders; show size, last-used, duplicates (same size + hash of first/last MiB), 
 
 Host-side cost is always shown; VM groups show configured memory next to footprint (§5 under-count). App-owned VMs
 (Claude desktop, Docker Desktop) belong to their app's group and are reclaimed by quitting the app.
+
+Container stats share a budget per refresh. A container that did not fit shows its previous value as an
+`estimate` ("stats from an earlier refresh"), and the VM's container sum then says it is a lower bound and how
+many values were carried over. Container memory is `usage − inactive_file`; on cgroup v1 the hierarchical
+`total_inactive_file` is used. A relative Firecracker `--config-file` or Lima `--pidfile` resolves against the
+target process's cwd.
 
 ## 12. Interfaces
 
@@ -335,11 +386,13 @@ pressure, thermal/throttle badge, accelerator mini-bars. Views: `1` Home (ranked
 oomtop                                   # TUI
 oomtop headroom [--need 13G | --model path.gguf] [--json]    # exit 0 yes · 3 after reclaim · 4 no
 oomtop why [--json]                      # ranked causes of slowness / pressure
-oomtop reclaim [--dry-run] [--yes]       # idle/orphan groups; stops only with confirmation (or --yes)
-oomtop json | oomtop ndjson [--interval 2s]
-oomtop serve [--listen 127.0.0.1:9469]   # HTTP JSON + Prometheus /metrics
+oomtop reclaim [--dry-run] [--yes] [--groups a,b] [--wait 5s] [--json]
+                                         # idle/orphan groups; stops only with confirmation (or --yes)
+oomtop models [--json]                   # model files on disk
+oomtop json | oomtop ndjson [--interval 2s] [--count N]
+oomtop serve [--listen 127.0.0.1:9469] [--allow-host NAME]   # HTTP JSON + Prometheus /metrics
 oomtop mcp [--allow-actions]             # MCP server over stdio
-oomtop doctor                            # detected capabilities, unavailable sources and why
+oomtop doctor [--no-probe]               # detected capabilities, unavailable sources and why
 oomtop config … | theme … | keys … | profile …   # see UX §12.9, §6
 ```
 Prometheus: host series plus per-group series labeled by `kind` and `label`; no per-pid series by default
@@ -364,13 +417,20 @@ Read-only by default, annotated `readOnlyHint`; structured results with an `outp
   extra detail (per-process compressed on macOS, other users' processes); it doesn't widen actions (below).
 - **Actions:** confirmation always; group roots only (§7); adapter-graceful action first (§10); then SIGTERM;
   SIGKILL only on an explicit second confirmation. `(pid, start_time)` is re-verified immediately before any signal.
+  A pending TUI confirmation is re-validated on every sample and again on `y`; when what it would do has changed
+  it is asked again as "Updated: …", and a `y` that arrives within 150 ms of the prompt (800 ms after an update)
+  is ignored (UX §7).
 - **Protected:** kernel threads, pid 1/launchd/systemd, WindowServer, loginwindow, the terminal and shell running
   oomtop, the agent session hosting an MCP call, anything owned by another user, plus a user list in config.
 - **Suspend (`z`, SIGSTOP):** offered as a CPU/GPU/thermal relief only — it frees no memory, so it never appears in
   Reclaim or `can_fit` plans.
-- **Privacy:** command lines redacted in exports (`--token=…`, `KEY=…`, URLs with credentials); environments are
-  read only for allowlisted marker keys and never stored or exported; fingerprints hash placeholder-ized templates.
-- `serve` binds 127.0.0.1 unless `--listen` says otherwise; MCP runs over stdio.
+- **Privacy:** command lines redacted in exports (`--token=…`, `KEY=…`, URLs with credentials; the full list is
+  in §21); environments are read only for allowlisted marker keys and never stored or exported; fingerprints
+  hash placeholder-ized templates. A group id that embeds a redacted label, a UUID or a long hex string is
+  exported as `…redacted-<8 hex>…`; MCP `reclaim` and `oomtop reclaim --groups` accept that form back.
+  `Process.user` (the login name) is exported as is.
+- `serve` binds 127.0.0.1 unless `--listen` says otherwise and checks the `Host` header on every bind
+  (`--allow-host NAME` adds a name, e.g. a reverse proxy's); MCP runs over stdio.
 - No telemetry, no network calls except to local adapter endpoints.
 
 ## 14. Performance budget
@@ -379,6 +439,9 @@ Read-only by default, annotated `readOnlyHint`; structured results with an `outp
 - Per Source ≤ 50 ms per sample (hard cap); UX layer ≤ 5 ms per frame.
 - First frame < 300 ms (memory); CPU % within 1 s.
 - `oomtop mcp` idle cost: zero CPU between calls; a call answers in < 400 ms.
+- Reads are sized to what is needed: a GGUF header is read incrementally (256 KiB first, more only while the
+  metadata continues, 32 MiB cap); on macOS the rusage of an idle process is repeated for at most 2 reads and
+  never when older than 4.5 s (its `source` says so), and thread counts are cached for at most 5 reads / 10 s.
 - Measured by a bench on this Mac with thermal pressure and battery state recorded alongside the numbers —
   the whole process over ≥ 11 min (`tools/groundtruth/soak.py`, headless and TUI), not a pipeline microbench.
   The process listing may use 4× the per-source budget (§21). Latest numbers and status: §21.
@@ -410,7 +473,7 @@ session_key = "env:CLAUDE_CODE_SESSION_ID"          # one group per session (val
   uses jemalloc (statically linked, BSD-2-Clause — its notice ships with release archives) so RSS stays within §14
   (§21); Linux uses the system allocator.
 - Channels: GitHub Releases + install script (checksum verified), Homebrew (tap → homebrew-core), `cargo install
-  oomtop-cli` (the crate is `oomtop-cli`; the binary is `oomtop`), `.deb`/`.rpm`; AUR/Nix later. Names on GitHub, crates.io, npm and PyPI are reserved by the owner.
+  oomtop-cli` (the crate is `oomtop-cli`; the binary is `oomtop`), `.deb`/`.rpm`; packaging for cargo-binstall, npm, PyPI, AUR, a Nix flake and Docker/GHCR is in the repo (`packaging/`, `flake.nix`, `Dockerfile`, `publish.yml`). The GitHub repo is `iprajax/oomtop`; publishing to crates.io, npm, PyPI and the AUR needs the owner's accounts (status per channel: `docs/INSTALL.md`).
 
 ## 17. Testing
 
@@ -513,6 +576,17 @@ names the reason; the code is the reference for details.
   `macos.host` when absent.
 - The fanless model table is hard-coded (`Mac17,3` verified; older Air ids from Apple's lists); unknown models
   report `fanless = null`, not `false`.
+- Audit round (2026-12): **userspace OOM kills are not attributed.** `oom.recent_kills` on Linux lists kernel
+  kills only (`/proc/vmstat` `oom_kill`, cgroup v2 `memory.events`). Reading the oomd journal or walking cgroup
+  xattrs does not fit the unprivileged, ≤ 50 ms, replayable collector model (§6.1). systemd-oomd and earlyoom
+  are still detected and their thresholds decoded for the forecast.
+- Audit round (2026-12): Linux `compressed` = zswap + zram swap devices (§5); zram mounted as a filesystem is
+  not swap and is not counted. The sampler's overrun back-off, carried-over values and resumed process listings
+  are in §6.2. JetsamEvent reports skipped for lack of budget make `macos.jetsam` `partial` and are parsed on the
+  next sample, not after the rescan interval. AMD unified memory = `gpu_metrics` format 2/3; without a readable
+  table, VRAM ≤ 2 GiB on PCI bus 00 (an old discrete Radeon behind a bridge stays discrete).
+- Audit round (2026-12): the capture tool also redacts Linux login names (`@users`) and home directories in
+  `@model_files` (`fixtures/linux/README.md`).
 
 **§7 attribution**
 - Order actually implemented: adapter truth → rule root (merging into a same-rule ancestor or the session group) →
@@ -529,6 +603,10 @@ names the reason; the code is the reference for details.
   fallback when the executable path is not a bundle.
 - Orphan roots are keyed by pid with `owner_group` set; App/System rule roots use label-only keys; session ids
   that are not hash-shaped are hashed before taking 12 characters.
+- Audit round (2026-12): session group ids are keyed by the root pid (`agent:<rule-id>:<pid>`, §7); the id
+  used to flip between that form and `agent:<hash12>` depending on which children were alive. A re-parented
+  root of the same rule that carries a live session's id joins that session. Nested roots of the same rule
+  split into their own group only when their children carry a different session id.
 - Idle: a process that never had a measurable CPU sample is `unavailable("no CPU data")`, not "≥ observed
   window" — otherwise other users' processes (no CPU data without root) would all look idle. The first frame
   shows idle as unknown until the second sample.
@@ -551,6 +629,14 @@ names the reason; the code is the reference for details.
   newest value far off the fitted line; the ETA is measured from the newest actual value. So a drop against the
   trend (an OOM kill, a stopped hog, a reclaim) clears the ETA on the next sample (golden
   `forecast_rise_then_drop`, replay test on `nvidia-oom-trend`).
+- Audit round (2026-12): the safety margin scales with the own cgroup's `memory.max` when that is below
+  physical RAM (§8.1). `unified_memory` is false on hybrid hosts (iGPU + discrete GPU); the device decides.
+  **Open owner decision:** a GPU-resident model estimate is charged in full to host RAM as well, also on a
+  discrete GPU (`Need::from_estimate`; conservative, because loaders map or stage the file through host memory) —
+  callers that know better pass the two parts themselves. The reclaim model compares `compressed_logical` with
+  `swap_used` as if both were logical bytes (not verified against XNU). On macOS a group's reclaim gain has no
+  per-process Metal share until acceptance #1 is run live. The systemd-oomd pressure threshold is evaluated on
+  PSI `some`, in the forecast and in `nearest_killer` alike.
 - Model estimate: default context `min(model ctx, 8192)`; `block_count > 65536` is treated as corrupt metadata
   (1.2× fallback); GGUF string values decode lossily. The diffusion activation table has one calibration point
   (256² warm-up on the studio); larger resolutions extrapolate.
@@ -570,6 +656,9 @@ names the reason; the code is the reference for details.
   job can run with an idle CPU). The CLI reclaim skips busy servers unless named with `--groups`, and the TUI
   prompt says when a job runs, requests are queued, or idle is unconfirmed.
 - sd-server exposes job state only per job id; without the ids from its parent the busy signal is heuristic.
+- Audit round (2026-12): Ollama's `/api/tags` is not probed per sample; installed models come from the on-disk
+  index (`oomtop models`). The shared probe budget, the per-server back-off and the `localhost` → `127.0.0.1`
+  then `[::1]` order are in §10. Listener ownership of a default port is not verified by pid.
 - `oomtop models` and the TUI Models view ("On disk") show the model-file index: size, last use (atime), duplicate
   sets (same size + hash of the first and last MiB) and which server or process has each file loaded.
 
@@ -589,15 +678,22 @@ names the reason; the code is the reference for details.
   the core's short "4.5G"). The core stores its `reason` in IEC and exposes `can_fit::reason_with(answer, fmt)` so
   each frontend re-renders the sentence in its own units; `CanFitAnswer` gained `host_shortfall` and
   `reclaimable` (additive) for that, and `McpOptions` gained `units` (the CLI passes the config's).
-- `oomtop --help` and the Cargo metadata carry no placeholder URL: `repository`/`homepage` are added when the
-  GitHub repo exists (the `OWNER` placeholder stays only in the not-yet-live install script, Homebrew template
-  and README install section, which say so).
+- `oomtop --help` and the Cargo metadata carry no placeholder URL. The GitHub repo is `iprajax/oomtop`:
+  `repository`/`homepage`, the install script, the Homebrew template and the README install section all use it
+  (the earlier `OWNER` placeholder is gone everywhere).
 - MCP `get_headroom`'s `summary` (round 3) is the UX headline — which reports *available now* ("All good — 4.8 GiB
   free.") — followed by the headroom `can_fit` and `oomtop headroom` decide with: "Headroom 2.9 GiB (4.8 GiB
   available minus 1.9 GiB safety margin)." An agent that reads only the summary no longer plans against memory
   the margin keeps back. Headroom notes stored by the core (memorystatus, own-cgroup cap) use IEC with one decimal
   like `CanFitAnswer::reason` ("13.9 GiB", not the table form "13.9G").
 - `oomtop keys list --conflicts` prints `no conflicts (preset …, N bindings checked)` when clean.
+- Audit round (2026-12), CLI: durations above 366 d are a usage error; `ndjson --count 0` prints nothing and a
+  replay ends after its last frame; `reclaim` exits 1 when `--groups` names only groups that can't be
+  reclaimed; `reclaim --json` prints one document with a `status`, plan and progress on stderr; `--dry-run`
+  never creates the state store. `serve` is a std-only HTTP/1.1 server (one request per connection; 408, 431;
+  `/healthz` 503 when sampling stalled) that checks `Host` on every bind (`--allow-host`). MCP `reclaim` reports
+  `outcomes[].state` and `waited_ms` after re-sampling for up to 2 s. Group ids are exported in redacted form
+  where needed and accepted back in either form (§13).
 - `oomtop doctor` lists expected-but-missing sources as `missing` (live runs only) and rule-file lint warnings.
   `linux.nvml` is not expected: it reports under its own name only where an NVIDIA driver exists, and
   `linux.gpu` already says "no NVML device" elsewhere (the first real-Linux run showed a `missing` row on a box
@@ -628,6 +724,11 @@ names the reason; the code is the reference for details.
   Free-text secrets with no recognizable key, format or entropy cannot be detected; exports rely on the
   secret-flag list for those. `privacy.redact_exports = false` affects json/ndjson only (serve and MCP always
   redact).
+- Audit round (2026-12): redaction also covers bare secret keys (`password=`, `token=`, `key=` …), secret
+  assignments inside comma lists (`-o username=u,password=x`), `--pass` / `--pwd` / `--key` flags, `sshpass -p`,
+  and URL passwords that contain `@` or `/`; the `sk-` token rule needs a word boundary on its left. Group ids
+  that embed a redacted label are exported as `redacted-<8 hex>` (a hash of the original, so two exports agree).
+  `Process.user` is exported as is: a login name is not treated as a secret.
 - `plan_stop` refuses a group whose root process is missing from the sample or protected per
   `is_protected_process`; the CLI, TUI and MCP paths check the root process as well. The TUI offers SIGKILL only
   after a sample taken after the SIGTERM still shows the target.
@@ -733,7 +834,7 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
 - **Real Linux (round 3):** the whole suite runs on Linux in a Lima guest on this Mac (`tools/linux-vm/`: Ubuntu
   24.04, `vz`, no host sudo): `cargo fmt --check`, `clippy --workspace --all-targets --locked -D warnings` and
   `cargo test --workspace --locked` are green for **aarch64-unknown-linux-gnu natively and
-  x86_64-unknown-linux-gnu under Rosetta — 689 passed, 0 failed, 1 ignored on each** (macOS: 718 passed, 3
+  x86_64-unknown-linux-gnu under Rosetta — 832 passed, 0 failed, 1 ignored on each** (macOS: 866 passed, 3
   ignored). The first run found two things the x86_64-only cross-lint could not: `c_char` is `u8` on aarch64
   Linux (clippy `unnecessary_cast` in the NVML name decoder — now `to_ne_bytes`), and the install-script test
   assumed the test binary's arch instead of `uname -m`. Live on the guest: `oomtop doctor` (every Linux source
@@ -743,12 +844,11 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   with `SHA256SUMS`, installed through `packaging/install.sh` (`OOMTOP_BASE_URL=file://…`, `--gnu`), verified
   its checksum and ran. Not covered by the guest: real GPUs (NVML, amdgpu, i915), thermal zones/RAPL/cpufreq,
   cgroup memory limits under systemd-oomd pressure, and x86_64 *hardware* (Rosetta runs the binaries).
-- M0's exit ("green **in CI** on Linux + macOS") and M9's (published brew/cargo/deb installs, signed + notarized
-  binary, 1.0) still need the owner's GitHub repo, name reservations and signing secrets:
-  `.github/workflows/{ci,release}.yml` have never run on GitHub. What CI would run now passes locally on macOS
-  arm64 and both Linux arches (above). The `OWNER` placeholder is gone from `--help` and Cargo metadata; it stays
-  only in the not-yet-live install script, Homebrew template and README install lines until the repo exists
-  (the owner's GitHub name is unknown to the build and is not guessed).
+- M0's exit ("green **in CI** on Linux + macOS"): the repo is `iprajax/oomtop`, CI has run on GitHub since the
+  first push (2026-10-01), and `v0.1.0` was tagged and released on GitHub on 2026-10-02. What CI runs also passes
+  locally on macOS arm64 and both Linux arches (above). M9's exit (published brew/cargo/deb installs, signed +
+  notarized binary, 1.0) is still open: the registry channels need the owner's accounts and the macOS build
+  needs signing secrets (`docs/INSTALL.md`, `docs/ROADMAP.md`).
 - Acceptance #7 on macOS: shown by the nearly-full-disk golden only (live on Linux it is the kernel/oomd path the
   Linux goldens cover; the guest was not driven to OOM either). With ample free space on the VM volume the
   swap ceiling is hundreds of GB away and steady swap growth honestly gives no ETA; the compressor-segment limit

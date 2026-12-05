@@ -56,9 +56,7 @@ fn get<'a>(f: &'a LinuxFilesRaw, k: &str) -> Option<&'a str> {
 }
 
 fn btime_s(f: &LinuxFilesRaw) -> Option<u64> {
-    get(f, "stat")?
-        .lines()
-        .find_map(|l| l.strip_prefix("btime ").and_then(|v| v.trim().parse().ok()))
+    crate::decode::linux::btime_of(f)
 }
 
 /// Keys under `prefix` whose remainder is `<dir>/<leaf>`: returns the distinct `<dir>` names.
@@ -458,8 +456,11 @@ fn drm_accel(f: &LinuxFilesRaw, card: &str, nvml_reason: Option<&str>) -> (Accel
             if let Some(v) = vram_total {
                 a.mem_total = Measured::exact(v, format!("{base}/device/mem_info_vram_total"));
             }
-            // APU: gpu_metrics format 2/3, else a small BIOS carve-out.
-            a.unified = m.map(|m| m.apu).unwrap_or(false) || vram_total.is_some_and(|v| v <= 2 << 30);
+            a.unified = amd_is_apu(
+                metrics.as_ref().map(|r| r.as_ref().ok().map(|m| m.apu)),
+                vram_total,
+                uevent_value(dev("uevent").unwrap_or(""), "PCI_SLOT_NAME"),
+            );
             // On an APU most GPU allocations live in GTT (host RAM): used and total cover both, matching
             // the budget below (budget − used = GPU headroom).
             if a.unified {
@@ -624,6 +625,32 @@ fn decode_accelerators(f: &LinuxFilesRaw) -> (Vec<Accelerator>, BTreeMap<String,
 // Thermal
 // ---------------------------------------------------------------------------------------------------------
 
+/// Whether an amdgpu card is an APU / integrated GPU (shares host RAM through GTT).
+///
+/// `gpu_metrics` settles it when the driver exposes a table it can parse: format 2/3 is an APU, format 1 a
+/// discrete card — whatever its VRAM size. Without a readable table (older kernels and chips) a small
+/// "VRAM" is only taken as a BIOS carve-out when the device also sits on PCI bus 00, where pre-Zen and
+/// early Zen APUs put their graphics; a discrete card is always behind a bridge (bus ≥ 01), so an old
+/// 1–2 GiB Radeon is not mistaken for unified memory.
+fn amd_is_apu(metrics_apu: Option<Option<bool>>, vram_total: Option<u64>, pci_slot: Option<&str>) -> bool {
+    match metrics_apu {
+        Some(Some(apu)) => apu,
+        _ => {
+            let bus0 = pci_slot
+                .and_then(|s| s.split(':').nth(1))
+                .is_some_and(|bus| bus == "00");
+            bus0 && vram_total.is_some_and(|v| v <= 2 << 30)
+        }
+    }
+}
+
+fn uevent_value<'a>(uevent: &'a str, key: &str) -> Option<&'a str> {
+    uevent
+        .lines()
+        .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
+        .map(str::trim)
+}
+
 struct Policy {
     cur_mhz: f64,
     max_mhz: f64,
@@ -676,11 +703,20 @@ fn cpu_clusters(f: &LinuxFilesRaw, prev: Option<&LinuxFilesRaw>) -> Vec<ClusterF
         .map(|ps| {
             let max = ps.iter().map(|p| p.max_mhz).fold(0.0, f64::max).round() as u64;
             let ncpu: usize = ps.iter().map(|p| p.cpus.len().max(1)).sum();
-            let cur = ps
-                .iter()
-                .map(|p| p.cur_mhz * p.cpus.len().max(1) as f64)
-                .sum::<f64>()
-                / ncpu as f64;
+            // Frequency of the cores doing the work: each policy weighted by the busy share of its CPUs (as
+            // the macOS path weights cluster residency). A plain mean would let idle cores parked at their
+            // minimum frequency drag a cluster with one busy core at full speed below the "throttled"
+            // threshold. Without busy data (first sample) or with nothing running, the plain mean stands.
+            let weight = |p: &Policy| p.cpus.iter().filter_map(|c| busy.get(c)).sum::<f64>();
+            let total_w: f64 = ps.iter().map(|p| weight(p)).sum();
+            let cur = if total_w > 1.0 {
+                ps.iter().map(|p| p.cur_mhz * weight(p)).sum::<f64>() / total_w
+            } else {
+                ps.iter()
+                    .map(|p| p.cur_mhz * p.cpus.len().max(1) as f64)
+                    .sum::<f64>()
+                    / ncpu as f64
+            };
             let cpus: Vec<u32> = ps.iter().flat_map(|p| p.cpus.iter().copied()).collect();
             let b: Vec<f64> = cpus.iter().filter_map(|c| busy.get(c).copied()).collect();
             let active = if b.is_empty() {
@@ -1303,13 +1339,55 @@ mod tests {
         assert_eq!((c[1].max_mhz, c[1].cur_mhz), (3800.0, 2500.0));
     }
 
+    /// One core pinned at full speed while seven idle ones sit at their minimum frequency: the cluster is
+    /// not throttled. The frequency reported is that of the cores doing the work (busy-weighted).
+    #[test]
+    fn cluster_frequency_is_weighted_by_busy_share() {
+        let mut now = LinuxFilesRaw::default();
+        policy(&mut now, 0, 5_000_000, 5_000_000);
+        for n in 1..8 {
+            policy(&mut now, n, 800_000, 5_000_000);
+        }
+        let mut prev = now.clone();
+        let stat = |busy0: u64, idle0: u64, t: u64| {
+            let mut s = String::from("cpu  0 0 0 0 0 0 0 0 0 0\n");
+            s.push_str(&format!("cpu0 {busy0} 0 0 {idle0} 0 0 0 0 0 0\n"));
+            for n in 1..8 {
+                s.push_str(&format!("cpu{n} 0 0 0 {t} 0 0 0 0 0 0\n"));
+            }
+            s
+        };
+        prev.files.insert("stat".into(), stat(0, 0, 0));
+        now.files.insert("stat".into(), stat(100, 0, 100));
+        let c = cpu_clusters(&now, Some(&prev));
+        assert_eq!(c.len(), 1, "{c:?}");
+        assert_eq!(
+            c[0].cur_mhz, 5000.0,
+            "the busy core's frequency, not the 1325 MHz mean"
+        );
+        assert_eq!(c[0].active_pct, 12.5);
+        // No previous sample (or an idle machine): the plain mean, as before.
+        let c = cpu_clusters(&now, None);
+        assert_eq!(c[0].cur_mhz, 1325.0);
+        // Two busy cores at different speeds: weighted by how busy each is (75 % and 25 %).
+        let mut now2 = now.clone();
+        let mut s2 = String::from("cpu  0 0 0 0 0 0 0 0 0 0\n");
+        s2.push_str("cpu0 75 0 0 25 0 0 0 0 0 0\ncpu1 25 0 0 75 0 0 0 0 0 0\n");
+        for n in 2..8 {
+            s2.push_str(&format!("cpu{n} 0 0 0 100 0 0 0 0 0 0\n"));
+        }
+        now2.files.insert("stat".into(), s2);
+        let c = cpu_clusters(&now2, Some(&prev));
+        assert_eq!(c[0].cur_mhz, 3950.0); // 5000 × 0.75 + 800 × 0.25
+    }
+
     #[test]
     fn apu_memory_includes_gtt_and_budget_matches() {
         let mut f = LinuxFilesRaw::default();
         let d = "/sys/class/drm/card0/device";
         for (k, v) in [
             ("vendor", "0x1002"),
-            ("uevent", "DRIVER=amdgpu\nPCI_SLOT_NAME=0000:c4:00.0\n"),
+            ("uevent", "DRIVER=amdgpu\nPCI_SLOT_NAME=0000:00:01.0\n"),
             ("mem_info_vram_total", "536870912"),
             ("mem_info_vram_used", "268435456"),
             ("mem_info_gtt_total", "4294967296"),
@@ -1329,5 +1407,48 @@ mod tests {
         let (a, _) = drm_accel(&f, "card0", None);
         assert!(!a.unified);
         assert_eq!(a.mem_used.value, Some(256 << 20));
+    }
+
+    /// An old discrete Radeon with 1–2 GiB of VRAM is not an APU: only `gpu_metrics` format 2/3, or (with
+    /// no readable table) a small carve-out on PCI bus 00, marks unified memory.
+    #[test]
+    fn small_vram_alone_does_not_make_a_card_unified() {
+        let gib = 1u64 << 30;
+        // No gpu_metrics: bus 00 + small VRAM = old APU; behind a bridge = discrete.
+        assert!(amd_is_apu(None, Some(gib / 2), Some("0000:00:01.0")));
+        assert!(!amd_is_apu(None, Some(2 * gib), Some("0000:01:00.0")));
+        assert!(!amd_is_apu(None, Some(gib), Some("0000:03:00.0")));
+        assert!(!amd_is_apu(None, Some(gib), None));
+        assert!(!amd_is_apu(None, Some(8 * gib), Some("0000:00:01.0")));
+        assert!(!amd_is_apu(None, None, Some("0000:00:01.0")));
+        // An unparseable table decides nothing.
+        assert!(!amd_is_apu(Some(None), Some(gib), Some("0000:01:00.0")));
+        assert!(amd_is_apu(Some(None), Some(gib), Some("0000:00:01.0")));
+        // A parsed table is authoritative either way.
+        assert!(amd_is_apu(Some(Some(true)), Some(16 * gib), Some("0000:c4:00.0")));
+        assert!(!amd_is_apu(Some(Some(false)), Some(gib), Some("0000:00:01.0")));
+        assert_eq!(
+            uevent_value("DRIVER=amdgpu\nPCI_SLOT_NAME=0000:01:00.0\n", "PCI_SLOT_NAME"),
+            Some("0000:01:00.0")
+        );
+
+        // End to end: a 2 GiB discrete card behind a bridge reports VRAM only.
+        let mut f = LinuxFilesRaw::default();
+        let d = "/sys/class/drm/card0/device";
+        for (k, v) in [
+            ("vendor", "0x1002"),
+            ("uevent", "DRIVER=radeon\nPCI_SLOT_NAME=0000:01:00.0\n"),
+            ("mem_info_vram_total", "2147483648"),
+            ("mem_info_vram_used", "268435456"),
+            ("mem_info_gtt_total", "8589934592"),
+            ("mem_info_gtt_used", "1073741824"),
+        ] {
+            f.files.insert(format!("{d}/{k}"), format!("{v}\n"));
+        }
+        let (a, _) = drm_accel(&f, "card0", None);
+        assert!(!a.unified);
+        assert_eq!(a.mem_total.value, Some(2 << 30));
+        assert_eq!(a.mem_used.value, Some(256 << 20));
+        assert_eq!(a.gpu_budget.value, Some(2 << 30));
     }
 }

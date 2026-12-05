@@ -14,8 +14,15 @@
 //! operational data for orphans/idle, not personalization), and explicit pins/mutes/renames are still saved
 //! because the user asked for them.
 //!
-//! **Retention** (UX §5.6): the log is capped at 30 days and 5 MB ([`StateDb::prune`]); negative signals
-//! decay with a 30-day half-life.
+//! **Retention** (UX §5.6): the log is capped at 30 days and 5 MB by default — the frontends pass config
+//! `personalization.retention_days` / `log_max_mb` through [`StateDb::set_limits`], and both the hourly prune
+//! and `profile show` use them ([`StateDb::prune`]); negative signals decay with a 30-day half-life. The
+//! lineage journal is not part of that log: it is kept for at most [`LINEAGE_RETENTION_MS`] and
+//! [`LINEAGE_MAX_ROWS`] rows (least recently seen go first).
+//!
+//! **Write failures** (full disk, read-only state dir, another writer holding the lock): the batch is kept and
+//! retried, but no more often than every [`FAILURE_RETRY`], and the queue is trimmed to
+//! [`MAX_PENDING_ROWS`] / [`MAX_PENDING_LINEAGE`] (oldest first) so it cannot grow without bound.
 //!
 //! **Privacy** (SPEC §13): only fingerprints (hashes of placeholder-ized templates), derived display names,
 //! user aliases, hashed session ids and the user's own queries (secret-looking parts redacted) are stored —
@@ -50,6 +57,15 @@ pub const MAX_PENDING_LINEAGE: usize = 50_000;
 pub const MAX_PENDING_ROWS: usize = 5_000;
 /// How often a flush also prunes.
 const PRUNE_EVERY: Duration = Duration::from_secs(3600);
+/// After a failed flush, size-triggered flushes wait this long before trying again (the interval flush and
+/// explicit [`StateDb::flush`] calls still run).
+pub const FAILURE_RETRY: Duration = Duration::from_secs(5);
+/// Lineage rows are kept at most this long after they were last seen, whatever the log retention is.
+pub const LINEAGE_RETENTION_MS: u64 = RETENTION_MS;
+/// Row cap of the lineage journal (least recently seen rows go first).
+pub const LINEAGE_MAX_ROWS: u64 = 100_000;
+/// Display names remembered in memory while learning is off (for explicit pins / mutes / renames).
+const MAX_NAMES: usize = 10_000;
 
 #[derive(Debug, Error)]
 pub enum StateError {
@@ -227,6 +243,13 @@ pub struct StateDb {
     interval: Duration,
     last_flush: Instant,
     last_prune: Option<Instant>,
+    /// When the last flush failed (cleared by a successful one).
+    last_failure: Option<Instant>,
+    retention_ms: u64,
+    log_cap_bytes: u64,
+    /// fingerprint → display name seen while learning is off (never written unless the user pins, mutes or
+    /// renames that entity).
+    names: HashMap<String, String>,
     pending: Pending,
 }
 
@@ -368,17 +391,32 @@ impl StateDb {
             interval: BATCH_INTERVAL,
             last_flush: Instant::now(),
             last_prune: None,
+            last_failure: None,
+            retention_ms: RETENTION_MS,
+            log_cap_bytes: LOG_CAP_BYTES,
+            names: HashMap::new(),
             pending: Pending::default(),
         }
     }
 
+    /// Log limits from config (`personalization.retention_days`, `personalization.log_max_mb`); values below
+    /// 1 are raised to 1. Used by the hourly prune, [`Self::prune`] and `profile show`.
+    pub fn set_limits(&mut self, retention_days: u32, log_max_mb: u32) {
+        self.retention_ms = u64::from(retention_days.max(1)) * 86_400_000;
+        self.log_cap_bytes = u64::from(log_max_mb.max(1)) * 1024 * 1024;
+    }
+
+    /// Log retention in effect (ms).
+    pub fn retention_ms(&self) -> u64 {
+        self.retention_ms
+    }
+
+    /// Log size cap in effect (bytes).
+    pub fn log_cap_bytes(&self) -> u64 {
+        self.log_cap_bytes
+    }
+
     fn init(&mut self) -> Result<()> {
-        // auto_vacuum must be set before the first table exists; harmless afterwards.
-        self.conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
-        // WAL is a no-op for in-memory databases.
-        let _: String = self.conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))?;
-        self.conn
-            .execute_batch("PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=2000; PRAGMA foreign_keys=ON;")?;
         let found: u32 = self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         if found > SCHEMA_VERSION {
             return Err(StateError::NewerSchema {
@@ -390,7 +428,24 @@ impl StateDb {
                     .unwrap_or_else(|| ":memory:".into()),
             });
         }
-        let tx = self.conn.transaction()?;
+        // WAL is a no-op for in-memory databases.
+        let _: String = self.conn.query_row("PRAGMA journal_mode=WAL", [], |r| r.get(0))?;
+        self.conn
+            .execute_batch("PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=2000; PRAGMA foreign_keys=ON;")?;
+        // A current database needs no write at all: opening must not wait for (or lose a snapshot race
+        // against) another oomtop that is flushing.
+        if found == SCHEMA_VERSION && self.schema_is_current() {
+            return Ok(());
+        }
+        // auto_vacuum must be set before the first table exists. It takes the write lock itself, which is
+        // why it is not run against a current database.
+        self.conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;")?;
+        // IMMEDIATE: take the write lock up front, so the busy timeout applies. A deferred transaction that
+        // reads first and then upgrades fails at once with SQLITE_BUSY_SNAPSHOT when another process commits
+        // in between.
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         tx.execute_batch(SCHEMA)?;
         // future migrations: `if found < 2 { … }`
         tx.execute(
@@ -401,6 +456,20 @@ impl StateDb {
         tx.execute_batch(&format!("PRAGMA user_version = {SCHEMA_VERSION};"))?;
         tx.commit()?;
         Ok(())
+    }
+
+    /// True when every table of [`SCHEMA`] exists and `meta` records this schema version (read-only check).
+    fn schema_is_current(&self) -> bool {
+        let tables: i64 = self
+            .conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN
+                 ('meta', 'lineage', 'entity', 'event', 'impression', 'query', 'machine_profile')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or(0);
+        tables == 7 && self.schema_version().ok() == Some(SCHEMA_VERSION)
     }
 
     pub fn path(&self) -> Option<&Path> {
@@ -443,14 +512,60 @@ impl StateDb {
     }
 
     fn after_write(&mut self) -> Result<()> {
-        if self.interval.is_zero()
-            || self.last_flush.elapsed() >= self.interval
-            || self.pending.lineage.len() >= MAX_PENDING_LINEAGE
-            || self.pending.rows() >= MAX_PENDING_ROWS
-        {
-            self.flush()?;
+        if self.interval.is_zero() {
+            return self.flush();
+        }
+        let due = self.last_flush.elapsed() >= self.interval;
+        let full =
+            self.pending.lineage.len() >= MAX_PENDING_LINEAGE || self.pending.rows() >= MAX_PENDING_ROWS;
+        // After a failure the size trigger would fire on every call: wait, and keep the queue bounded.
+        let cooling = self.last_failure.is_some_and(|t| t.elapsed() < FAILURE_RETRY);
+        if due || (full && !cooling) {
+            return self.flush();
+        }
+        if full {
+            self.trim_pending();
         }
         Ok(())
+    }
+
+    /// Drops the oldest queued rows beyond the queue limits (only reached while writes keep failing).
+    fn trim_pending(&mut self) {
+        let p = &mut self.pending;
+        if p.events.len() > MAX_PENDING_ROWS {
+            let n = p.events.len() - MAX_PENDING_ROWS;
+            p.events.drain(..n);
+        }
+        if p.impressions.len() > MAX_PENDING_ROWS {
+            let n = p.impressions.len() - MAX_PENDING_ROWS;
+            p.impressions.drain(..n);
+        }
+        while p.queries.len() > MAX_PENDING_ROWS {
+            let Some(oldest) = p.queries.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            p.queries.remove(&oldest);
+        }
+        while p.entities.len() > MAX_PENDING_ROWS {
+            let Some(oldest) = p.entities.iter().min_by_key(|(_, v)| v.2).map(|(k, _)| k.clone()) else {
+                break;
+            };
+            p.entities.remove(&oldest);
+        }
+        if p.lineage.len() > MAX_PENDING_LINEAGE {
+            let mut seen: Vec<u64> = p.lineage.values().map(|e| e.last_seen_ms).collect();
+            seen.sort_unstable();
+            let cut = seen[seen.len() - MAX_PENDING_LINEAGE];
+            let mut excess = p.lineage.len() - MAX_PENDING_LINEAGE;
+            p.lineage.retain(|_, e| {
+                if excess > 0 && e.last_seen_ms <= cut {
+                    excess -= 1;
+                    false
+                } else {
+                    true
+                }
+            });
+        }
     }
 
     /// Writes everything queued in one transaction (also prunes about once an hour).
@@ -464,8 +579,11 @@ impl StateDb {
             // keep the batch (e.g. SQLITE_BUSY from another oomtop); it is retried on the next flush. The queue
             // cannot have grown meanwhile: `flush` holds `&mut self`.
             self.pending = p;
+            self.last_failure = Some(Instant::now());
+            self.trim_pending();
             return Err(e);
         }
+        self.last_failure = None;
         if self.last_prune.is_none_or(|t| t.elapsed() >= PRUNE_EVERY) {
             self.last_prune = Some(Instant::now());
             let now = p
@@ -653,11 +771,62 @@ impl StateDb {
         Ok(out)
     }
 
-    /// Entries seen at or after `since_ms` (what a new instance seeds its idle tracker with).
+    /// Entries seen at or after `since_ms` (what a new instance seeds its idle tracker with). Only those
+    /// rows are read (index `lineage_seen`), not the whole journal.
     pub fn lineage_since(&self, since_ms: u64) -> Result<BTreeMap<ProcId, LineageEntry>> {
-        let mut all = self.lineage_all()?;
-        all.retain(|_, e| e.last_seen_ms >= since_ms);
-        Ok(all)
+        let mut out = BTreeMap::new();
+        {
+            let mut st = self.conn.prepare_cached(&format!(
+                "SELECT {} FROM lineage WHERE last_seen_ms >= ?1",
+                Self::LINEAGE_COLS
+            ))?;
+            let rows = st.query_map(params![since_ms.min(i64::MAX as u64) as i64], Self::lineage_row)?;
+            for r in rows {
+                let e = r?;
+                out.insert(e.id, e);
+            }
+        }
+        // Queued entries merge with their stored row even when that row is older than `since_ms`.
+        let queued: Vec<ProcId> = self
+            .pending
+            .lineage
+            .iter()
+            .filter(|(id, e)| e.last_seen_ms >= since_ms && !out.contains_key(id))
+            .map(|(id, _)| *id)
+            .collect();
+        out.extend(self.lineage_for(&queued)?);
+        let want: HashSet<ProcId> = out.keys().copied().collect();
+        self.overlay(&mut out, Some(&want));
+        out.retain(|_, e| e.last_seen_ms >= since_ms);
+        Ok(out)
+    }
+
+    /// Number of journal entries (stored + queued), counted in SQL: the journal is never loaded for this.
+    pub fn lineage_count(&self) -> Result<u64> {
+        let stored = self.count("lineage")?;
+        let mut st = self
+            .conn
+            .prepare_cached("SELECT 1 FROM lineage WHERE pid = ?1 AND start_time = ?2")?;
+        let mut queued_new = 0u64;
+        for id in self.pending.lineage.keys() {
+            if !st.exists(params![id.pid, id.start_time as i64])? {
+                queued_new += 1;
+            }
+        }
+        Ok(stored + queued_new)
+    }
+
+    /// Caps the stored journal at `max_rows`, dropping the least recently seen rows. Returns rows removed.
+    pub fn prune_lineage_rows(&mut self, max_rows: u64) -> Result<u64> {
+        let rows = self.count("lineage")?;
+        if rows <= max_rows {
+            return Ok(0);
+        }
+        let n = self.conn.execute(
+            "DELETE FROM lineage WHERE rowid IN (SELECT rowid FROM lineage ORDER BY last_seen_ms ASC LIMIT ?1)",
+            params![(rows - max_rows) as i64],
+        )?;
+        Ok(n as u64)
     }
 
     /// Removes entries not seen since `before_ms`.
@@ -678,6 +847,16 @@ impl StateDb {
     /// learning off).
     pub fn upsert_entity(&mut self, fingerprint: &str, display_name: &str, now_ms: u64) -> Result<()> {
         if !self.learn {
+            // Not a learning signal while it stays in memory: the name is written only if the user pins,
+            // mutes or renames this entity (those are saved with learning off), so it does not show up as
+            // a bare fingerprint.
+            if self.names.get(fingerprint).map(String::as_str) != Some(display_name) {
+                if self.names.len() >= MAX_NAMES {
+                    self.names.clear();
+                }
+                self.names
+                    .insert(fingerprint.to_string(), display_name.to_string());
+            }
             return Ok(());
         }
         let e = self
@@ -714,9 +893,13 @@ impl StateDb {
             .entities
             .get(fingerprint)
             .map(|e| (e.0.clone(), e.1.min(now_ms)))
+            .or_else(|| self.names.get(fingerprint).map(|n| (n.clone(), now_ms)))
             .unwrap_or_else(|| (fingerprint.to_string(), now_ms));
+        // A row that only has its fingerprint as a name (created before a name was known) takes the name.
         self.conn.execute(
-            "INSERT OR IGNORE INTO entity(fingerprint, display_name, first_seen_ms, last_seen_ms) VALUES (?1, ?2, ?3, ?4)",
+            "INSERT INTO entity(fingerprint, display_name, first_seen_ms, last_seen_ms) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(fingerprint) DO UPDATE SET display_name = excluded.display_name
+               WHERE entity.display_name = entity.fingerprint AND excluded.display_name <> excluded.fingerprint",
             params![fingerprint, name, first as i64, now_ms as i64],
         )?;
         Ok(())
@@ -1046,7 +1229,7 @@ impl StateDb {
             "frecency": fr,
             "events": self.event_counts()?,
             "queries": self.top_queries(100, now_ms, half_life_s)?,
-            "ux_stats": self.ux_stats(now_ms.saturating_sub(RETENTION_MS))?,
+            "ux_stats": self.ux_stats(now_ms.saturating_sub(self.retention_ms))?,
             "machine_profile": self.machine_profile()?.map(|(j, _)| j),
         }))
     }
@@ -1089,14 +1272,17 @@ impl StateDb {
             .max(0) as u64)
     }
 
-    /// Drops log rows older than 30 days and caps the log at 5 MB (UX §5.6).
+    /// Drops log rows older than the retention window and caps the log size (UX §5.6): 30 days / 5 MB unless
+    /// [`Self::set_limits`] passed the configured values.
     pub fn prune(&mut self, now_ms: u64) -> Result<()> {
-        self.prune_with(now_ms, RETENTION_MS, LOG_CAP_BYTES).map(|_| ())
+        self.prune_with(now_ms, self.retention_ms, self.log_cap_bytes)
+            .map(|_| ())
     }
 
-    /// [`Self::prune`] with explicit limits (config `personalization.retention_days` / `log_max_mb`).
-    /// Positive events older than the retention window go; negative ones (mute / show less) are kept while
-    /// their mute lasts, since they decay on their own 30-day half-life. When the log is still over the cap,
+    /// [`Self::prune`] with explicit limits.
+    /// Positive events older than the retention window go; negative ones (mute / show less) are kept for four
+    /// retention windows, since they decay on their own 30-day half-life. Lineage rows go after
+    /// `min(retention, LINEAGE_RETENTION_MS)` and beyond [`LINEAGE_MAX_ROWS`]. When the log is still over the cap,
     /// the oldest impressions go first, then the oldest positive events, then the least recent queries.
     pub fn prune_with(&mut self, now_ms: u64, retention_ms: u64, cap_bytes: u64) -> Result<PruneReport> {
         let cutoff = now_ms.saturating_sub(retention_ms) as i64;
@@ -1108,12 +1294,17 @@ impl StateDb {
             params![cutoff, now_ms.saturating_sub(4 * retention_ms) as i64],
         )? as u64;
         rep.queries = tx.execute("DELETE FROM query WHERE last_ms < ?1", params![cutoff])? as u64;
-        rep.lineage = tx.execute("DELETE FROM lineage WHERE last_seen_ms < ?1", params![cutoff])? as u64;
+        let lineage_cutoff = now_ms.saturating_sub(retention_ms.min(LINEAGE_RETENTION_MS)) as i64;
+        rep.lineage = tx.execute(
+            "DELETE FROM lineage WHERE last_seen_ms < ?1",
+            params![lineage_cutoff],
+        )? as u64;
         rep.expired_mutes = tx.execute(
             "UPDATE entity SET muted_until_ms = NULL WHERE muted_until_ms IS NOT NULL AND muted_until_ms <= ?1",
             params![now_ms as i64],
         )? as u64;
         tx.commit()?;
+        rep.lineage += self.prune_lineage_rows(LINEAGE_MAX_ROWS)?;
         // size cap: drop the globally oldest log rows (impressions and positive events alike), then the least
         // recent queries
         let mut guard = 0;
@@ -1195,7 +1386,7 @@ impl StateDb {
             self.count("event")? + self.pending.events.len() as u64,
             self.count("impression")? + self.pending.impressions.len() as u64,
             self.top_queries(usize::MAX, 0, 1.0)?.len() as u64,
-            self.lineage_all()?.len() as u64,
+            self.lineage_count()?,
         ))
     }
 

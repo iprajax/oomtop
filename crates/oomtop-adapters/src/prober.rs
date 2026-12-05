@@ -8,7 +8,7 @@
 //!
 //! [`crate::probe`] uses one process-wide `Prober`, so callers get caching without holding state.
 
-use crate::docker::{engine_sockets, merge_engine, probe_engine, EngineProbe};
+use crate::docker::{carry_over, engine_sockets, merge_engine, probe_engine, EngineProbe};
 use crate::env::HostEnv;
 use crate::models::{self, classify, merge_status};
 use crate::sandboxes::{detect_sandboxes, detect_seatbelt, enrich_live, seatbelt_check};
@@ -54,9 +54,53 @@ impl Default for ProberConfig {
     }
 }
 
+/// First wait after a failed or timed-out probe of one server; doubles per consecutive failure.
+pub const BACKOFF_BASE: Duration = Duration::from_secs(4);
+/// Longest wait between probes of a failing server.
+pub const BACKOFF_MAX: Duration = Duration::from_secs(30);
+
+/// A server (or API socket) that is not asked again before `until`.
+#[derive(Debug, Clone)]
+pub(crate) struct Backoff {
+    pub(crate) failures: u32,
+    pub(crate) until: Instant,
+    /// What the failed probe reported; shown unchanged while waiting.
+    pub(crate) status: SourceStatus,
+}
+
+/// Records a failure of `id` and schedules the next attempt.
+pub(crate) fn note_failure(map: &mut HashMap<ProcId, Backoff>, id: ProcId, status: SourceStatus) {
+    let failures = map.get(&id).map_or(0, |b| b.failures).saturating_add(1);
+    let delay = BACKOFF_BASE
+        .saturating_mul(1u32 << (failures - 1).min(8))
+        .min(BACKOFF_MAX);
+    map.insert(
+        id,
+        Backoff {
+            failures,
+            until: Instant::now() + delay,
+            status,
+        },
+    );
+}
+
+/// The stored status of `id` while it is still backing off.
+pub(crate) fn backing_off(map: &HashMap<ProcId, Backoff>, id: ProcId) -> Option<&SourceStatus> {
+    map.get(&id)
+        .filter(|b| Instant::now() < b.until)
+        .map(|b| &b.status)
+}
+
 /// Caches shared by the model-server adapters.
 #[derive(Debug, Default)]
 pub struct Caches {
+    /// Servers whose API failed or timed out, with the time of the next attempt.
+    pub(crate) backoff: HashMap<ProcId, Backoff>,
+    /// Servers that answered but had an endpoint time out in this probe (set by the adapter, consumed by
+    /// `models::detect`, which backs them off like a failure).
+    pub(crate) slow: HashSet<ProcId>,
+    /// `--host localhost` servers that answered on `[::1]` (tried first from then on).
+    pub(crate) v6_localhost: HashSet<ProcId>,
     pub(crate) kv: HashMap<(String, u64, u64), Option<u64>>,
     pub(crate) vllm_prev: HashMap<ProcId, (Instant, f64)>,
     /// llama.cpp `(tokens_predicted_total, tokens_predicted_seconds_total)` of the previous probe.
@@ -87,6 +131,8 @@ pub struct Prober {
     engines: EngineCache,
     /// Seatbelt state per process (fixed after exec for tools; only definite answers are cached).
     seatbelt: HashMap<ProcId, bool>,
+    /// Sandbox API sockets (Firecracker) that did not answer.
+    sandbox_backoff: HashMap<ProcId, Backoff>,
 }
 
 impl Default for Prober {
@@ -104,6 +150,7 @@ impl Prober {
             scans: HashMap::new(),
             engines: EngineCache::default(),
             seatbelt: HashMap::new(),
+            sandbox_backoff: HashMap::new(),
         }
     }
 
@@ -123,7 +170,14 @@ impl Prober {
         let model_servers = models::detect(s, opts, &files, &mut self.caches, &self.env, &mut status);
         let mut sandboxes = detect_sandboxes(s);
         if opts.http {
-            enrich_live(&mut sandboxes, s, &self.env, opts.timeout, &mut status);
+            enrich_live(
+                &mut sandboxes,
+                s,
+                &self.env,
+                opts.effective_timeout(),
+                &mut self.sandbox_backoff,
+                &mut status,
+            );
             self.engines(s, opts, &mut sandboxes, &mut status);
             let cache = &mut self.seatbelt;
             let seatbelt = detect_seatbelt(s, &sandboxes, self.env.uid, |id| {
@@ -238,12 +292,16 @@ impl Prober {
                     &ep,
                     s,
                     &self.env,
-                    opts.timeout,
+                    opts.effective_timeout(),
                     left,
                     self.cfg.engine_max_stats,
                     self.engines.rotation,
                 ) {
-                    Ok(e) => {
+                    Ok(mut e) => {
+                        // Containers that did not fit this round keep what the last round read.
+                        if let Some(old) = self.engines.engines.iter().find(|o| o.socket == e.socket) {
+                            carry_over(&mut e, old);
+                        }
                         let s2 = if e.stats_skipped > 0 {
                             SourceStatus::Partial(format!(
                                 "{} containers without fresh stats",
@@ -258,11 +316,20 @@ impl Prober {
                     Err(err) => merge_status(&mut st, key, &SourceStatus::Unavailable(err.to_string())),
                 }
             }
+            // Advance by what was actually read (the smallest engine's count), so every container gets its
+            // turn even when the time budget, not `engine_max_stats`, is the limit.
+            let step = engines
+                .iter()
+                .filter(|e| !e.containers.is_empty())
+                .map(|e| e.stats_done)
+                .min()
+                .unwrap_or(self.cfg.engine_max_stats)
+                .max(1);
             self.engines = EngineCache {
                 at: Some(Instant::now()),
                 engines,
                 status: st,
-                rotation: self.engines.rotation.wrapping_add(self.cfg.engine_max_stats),
+                rotation: self.engines.rotation.wrapping_add(step),
             };
         }
         let alive: HashSet<ProcId> = s.processes.iter().map(|p| p.id).collect();
@@ -282,6 +349,10 @@ impl Prober {
         self.seatbelt.retain(|id, _| alive.contains(id));
         self.caches.vllm_prev.retain(|id, _| alive.contains(id));
         self.caches.llama_prev.retain(|id, _| alive.contains(id));
+        self.caches.backoff.retain(|id, _| alive.contains(id));
+        self.caches.slow.retain(|id| alive.contains(id));
+        self.caches.v6_localhost.retain(|id| alive.contains(id));
+        self.sandbox_backoff.retain(|id, _| alive.contains(id));
         if self.caches.kv.len() > 256 {
             self.caches.kv.clear();
         }

@@ -1,5 +1,6 @@
 //! LM Studio: `/api/v0/models` (REST beta; `state: loaded | not-loaded`) and `lms unload <id>`.
 
+use super::Deadline;
 use crate::http::get_json;
 use crate::AdapterError;
 use oomtop_core::{Device, LoadedModel, Measured, ModelServer, SourceStatus};
@@ -47,8 +48,8 @@ pub fn parse_models(v: &serde_json::Value) -> Vec<LmsModel> {
         .unwrap_or_default()
 }
 
-pub(crate) fn enrich(ms: &mut ModelServer, ep: &str, timeout: Duration) -> Result<(), AdapterError> {
-    let v = get_json(&format!("{ep}/api/v0/models"), timeout)?;
+pub(crate) fn enrich(ms: &mut ModelServer, ep: &str, dl: Deadline) -> Result<(), AdapterError> {
+    let v = get_json(&format!("{ep}/api/v0/models"), dl.left()?)?;
     let loaded: Vec<LmsModel> = parse_models(&v).into_iter().filter(|m| m.loaded()).collect();
     // Weight files seen open/mapped by LM Studio's processes: attributable only when one model is loaded.
     let mapped: Vec<LoadedModel> = std::mem::take(&mut ms.models);

@@ -31,7 +31,7 @@ expression: view(&s)
     - 521 cgroup/medium
   flags:
     - idle
-- id: "agent:b2f66a0ae127"
+- id: "agent:builtin:claude-code:602"
   kind: agent
   label: Claude Code
   root: 602
@@ -50,7 +50,7 @@ expression: view(&s)
   footprint_mib: 450
   members:
     - 603 rule/high
-  owner: "agent:b2f66a0ae127"
+  owner: "agent:builtin:claude-code:602"
   flags:
     - idle
 - id: "sandbox:docker-4b1d6c9e0f2a"
@@ -73,7 +73,7 @@ expression: view(&s)
   footprint_mib: 90
   members:
     - 611 heuristic/low
-  owner: "agent:b2f66a0ae127"
+  owner: "agent:builtin:claude-code:602"
 - id: "system:docker"
   kind: system
   label: docker

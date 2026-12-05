@@ -65,7 +65,8 @@ jobs:
           HAS_MCP: ${{ vars.MCP_REGISTRY_PUBLISH == 'true' }}
         run: |
           set -euo pipefail
-          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]] || { echo "::error::not a version tag: $TAG"; exit 1; }
+          # Anchored at both ends: the tag and version are used by every job below.
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::not a version tag: $TAG"; exit 1; }
           version="${TAG#v}"
           pre=false; [[ "$version" == *-* ]] && pre=true
           {
@@ -83,6 +84,7 @@ jobs:
     needs: meta
     if: needs.meta.outputs.has_cargo == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 150 # ten new crates can spend an hour waiting on the new-crate rate limit
     steps:
       - uses: actions/checkout@v4
         with:
@@ -91,9 +93,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: check workspace version
         shell: bash
+        env:
+          V: ${{ needs.meta.outputs.version }}
         run: |
           crate_version=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          test "$crate_version" = "${{ needs.meta.outputs.version }}" || { echo "::error::Cargo.toml has $crate_version"; exit 1; }
+          test "$crate_version" = "$V" || { echo "::error::Cargo.toml has $crate_version"; exit 1; }
       - name: dry run (packages + verifies all 10 crates against a local overlay registry)
         if: needs.meta.outputs.dry_run == 'true'
         run: cargo publish --workspace --locked --dry-run
@@ -105,15 +109,35 @@ jobs:
           V: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
+          published() {
+            [ "$(curl -s -o /dev/null -w '%{http_code}' -A 'oomtop-publish (github.com/iprajax/oomtop)' \
+              "https://crates.io/api/v1/crates/$1/$V")" = 200 ]
+          }
+          # crates.io rate-limits *new* crates (a small burst, then about one every 10 minutes), so the first
+          # release of all ten runs into HTTP 429 part-way. Wait and retry on a rate-limit answer only; any
+          # other failure stops the job at once. Re-running the job is also safe (published versions are skipped).
+          publish() {
+            local c=$1 try log="$RUNNER_TEMP/publish-$1.log"
+            for try in 1 2 3 4 5 6; do
+              if cargo publish --locked -p "$c" 2>&1 | tee "$log"; then return 0; fi
+              if published "$c"; then echo "$c $V: published (the upload succeeded, a later step failed)"; return 0; fi
+              if grep -qiE '429|too many requests|rate limit|try again (after|in)' "$log"; then
+                echo "::notice::crates.io rate limit while publishing $c (attempt $try of 6): waiting 10.5 minutes"
+                sleep 630
+              else
+                return 1
+              fi
+            done
+            echo "::error::$c: still rate-limited after 6 attempts; re-run this job later"
+            return 1
+          }
           # leaf first; cargo publish waits until each crate is in the index before returning
           for c in oomtop-core \
                    oomtop-adapters oomtop-collect oomtop-config oomtop-detect oomtop-serve oomtop-state \
                    oomtop-mcp oomtop-tui \
                    oomtop-cli; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -A 'oomtop-publish (github.com/iprajax/oomtop)' \
-              "https://crates.io/api/v1/crates/$c/$V")
-            if [ "$code" = 200 ]; then echo "$c $V: already published"; continue; fi
-            cargo publish --locked -p "$c"
+            if published "$c"; then echo "$c $V: already published"; continue; fi
+            publish "$c"
           done
 
   npm:
@@ -129,6 +153,8 @@ jobs:
         working-directory: packaging/npm
     env:
       V: ${{ needs.meta.outputs.version }}
+      PRERELEASE: ${{ needs.meta.outputs.prerelease }}
+      DRY: ${{ needs.meta.outputs.dry_run }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -155,8 +181,8 @@ jobs:
         run: |
           set -euo pipefail
           if npm view "oomtop@$V" version > /dev/null 2>&1; then echo "oomtop@$V already on npm"; exit 0; fi
-          tag=latest; [ "${{ needs.meta.outputs.prerelease }}" = true ] && tag=next
-          dry=(); [ "${{ needs.meta.outputs.dry_run }}" = true ] && dry=(--dry-run)
+          tag=latest; [ "$PRERELEASE" = true ] && tag=next
+          dry=(); [ "$DRY" = true ] && dry=(--dry-run)
           npm publish --provenance --access public --tag "$tag" "${dry[@]}"
 
   pypi:
@@ -177,9 +203,12 @@ jobs:
       - name: download release archives
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download "${{ needs.meta.outputs.tag }}" -R "$GITHUB_REPOSITORY" -p 'oomtop-*.tar.gz' -p SHA256SUMS -D dist
+          TAG: ${{ needs.meta.outputs.tag }}
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'oomtop-*.tar.gz' -p SHA256SUMS -D dist
       - name: build wheels (each archive verified against SHA256SUMS)
-        run: uv run packaging/pypi/build_wheels.py --dist dist --version "${{ needs.meta.outputs.version }}" --out dist/wheels
+        env:
+          V: ${{ needs.meta.outputs.version }}
+        run: uv run packaging/pypi/build_wheels.py --dist dist --version "$V" --out dist/wheels
       - name: check + smoke test
         shell: bash
         run: |
@@ -210,9 +239,11 @@ jobs:
       - name: render PKGBUILD + .SRCINFO from SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          V: ${{ needs.meta.outputs.version }}
         run: |
-          gh release download "${{ needs.meta.outputs.tag }}" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -D dist
-          uv run packaging/aur/render.py --version "${{ needs.meta.outputs.version }}" --sums dist/SHA256SUMS --out dist/aur/oomtop-bin
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p SHA256SUMS -D dist
+          uv run packaging/aur/render.py --version "$V" --sums dist/SHA256SUMS --out dist/aur/oomtop-bin
           cat dist/aur/oomtop-bin/PKGBUILD dist/aur/oomtop-bin/.SRCINFO
       - name: push to aur.archlinux.org/oomtop-bin
         shell: bash

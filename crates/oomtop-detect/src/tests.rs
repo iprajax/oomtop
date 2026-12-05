@@ -336,7 +336,11 @@ fn claude_sessions_group_by_marker_and_keep_children() {
         .filter(|g| g.kind == GroupKind::AgentSession)
         .collect();
     assert_eq!(agents.len(), 2, "{groups:#?}");
-    let a = groups.iter().find(|g| g.id == "agent:aaaaaaaaaaaa").unwrap();
+    // keyed by rule and root pid: the id does not depend on which marker-carrying children are alive
+    let a = groups
+        .iter()
+        .find(|g| g.id == "agent:builtin:claude-code:60")
+        .unwrap();
     assert_eq!(a.label, "Claude Code");
     assert_eq!(a.members.len(), 3);
     assert!(a.members.iter().any(|m| m.via == AttributionSignal::Marker));
@@ -625,6 +629,33 @@ fn user_rules_dir() {
     let (d0, errs) = Detector::with_user_rules(None);
     assert!(errs.is_empty());
     assert_eq!(d0.rules().rules.len(), builtin_rules().rules.len());
+}
+
+/// A misspelled top-level table used to load as an empty rule file without a word.
+#[test]
+fn misspelled_top_level_table_is_a_parse_error() {
+    for bad in [
+        "[[groups]]\nlabel = \"x\"\nmatch.exe = [\"x\"]\n",
+        "[[rule]]\nlabel = \"x\"\n",
+        "version = 2\n[[group]]\nlabel = \"x\"\nmatch.exe = [\"x\"]\n",
+    ] {
+        let e = crate::rules::parse_rules(bad, "typo.toml")
+            .unwrap_err()
+            .to_string();
+        assert!(
+            e.contains("typo.toml") && e.contains("unknown field"),
+            "{bad:?}: {e}"
+        );
+    }
+    let ok = crate::rules::parse_rules("[[group]]\nlabel = \"x\"\nmatch.exe = [\"x\"]\n", "ok.toml").unwrap();
+    assert_eq!(ok.rules.len(), 1);
+    assert_eq!(
+        crate::rules::parse_rules("# only a comment\n", "empty.toml")
+            .unwrap()
+            .rules
+            .len(),
+        0
+    );
 }
 
 #[test]

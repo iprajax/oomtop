@@ -28,7 +28,8 @@ use oomtop_core::query::{
     eval, link_entities, parse_filter, understand, EntityView, Expr, Intent, Metric, VocabEntity, Vocabulary,
 };
 use oomtop_core::ranking::{
-    explain_rank, group_candidates, rank, RankState, RankWeights, RankedRow, ScoreParts,
+    explain_rank, group_anomaly_score, group_candidates_with, query_scores, rank, ColdStartPriors,
+    RankContext, RankState, RankWeights, RankedRow, ScoreParts,
 };
 use oomtop_core::units::parse_bytes;
 use oomtop_core::why::{explain, Cause};
@@ -194,12 +195,117 @@ pub enum Overlay {
     Answer(String, Vec<String>),
 }
 
-/// An inline confirmation.
+/// What a confirmation was opened for, so it can be rebuilt from a newer snapshot.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ConfirmOrigin {
+    /// Stop the group of `Confirm::row` (SIGTERM, or the SIGKILL offer after an ignored SIGTERM).
+    Stop,
+    /// Suspend / resume the group of `Confirm::row`.
+    Suspend,
+    /// Stop every reclaim candidate.
+    ReclaimAll,
+}
+
+/// Where the last frame put the confirmation prompt in the list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ConfirmInline {
+    /// The row it names was not drawn (scrolled away, another view, an overlay).
+    #[default]
+    NotDrawn,
+    /// Drawn, but the row was too narrow for the whole prompt.
+    Clipped,
+    /// The whole prompt is on the row.
+    Full,
+}
+
+/// What the message line shows when no input line or confirmation is up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Notice<'a> {
+    /// An insight (auto-expiring).
+    Toast(&'a str),
+    /// The result of the last key, command or action.
+    Status(&'a str),
+}
+
+/// Result of re-validating a pending confirmation against the current snapshot.
+#[derive(Debug, Clone, PartialEq)]
+enum Recheck {
+    /// Same targets, signals and warnings.
+    Same,
+    /// The prompt was replaced with what applies now; the user has not agreed to it yet.
+    Changed,
+    /// A target's process is gone (exited or pid reused): the message says so.
+    Exited(String),
+    /// Nothing can be offered any more (no candidates left, now protected): the reason.
+    Refused(String),
+}
+
+/// An inline confirmation. `prompt` is the whole text (`question` + `tail`); the renderer may wrap it but
+/// never drops the tail (warnings and "y / n").
 #[derive(Debug, Clone, PartialEq)]
 pub struct Confirm {
     pub plan: ActionPlan,
     pub prompt: String,
+    /// What is stopped, with which signal, for which gain.
+    pub question: String,
+    /// Warnings the user must read before `y`, then "y / n".
+    pub tail: String,
     pub row: Option<RowKey>,
+    pub origin: ConfirmOrigin,
+    /// `y` arrived before the prompt could have been read (a paste, type-ahead) and was ignored.
+    pub too_soon: bool,
+    /// Input clock when the prompt (or its last material change) appeared.
+    opened_ms: Option<u64>,
+    /// `y` is ignored for this long after `opened_ms`.
+    hold_ms: u64,
+}
+
+impl Confirm {
+    fn new(
+        plan: ActionPlan,
+        question: String,
+        warnings: &str,
+        row: Option<RowKey>,
+        origin: ConfirmOrigin,
+    ) -> Confirm {
+        let w = warnings.trim();
+        let tail = if w.is_empty() {
+            "y / n".to_string()
+        } else {
+            format!("{w} y / n")
+        };
+        Confirm {
+            plan,
+            prompt: format!("{question} {tail}"),
+            question,
+            tail,
+            row,
+            origin,
+            too_soon: false,
+            opened_ms: None,
+            hold_ms: CONFIRM_HOLD_MS,
+        }
+    }
+
+    /// What the user agreed to, minus numbers that drift between samples: targets, signals, warnings.
+    fn material(&self) -> (Vec<(&str, ProcId, ActionKind)>, &str) {
+        (
+            self.plan
+                .targets
+                .iter()
+                .map(|t| (t.group_id.as_str(), t.root, t.kind))
+                .collect(),
+            self.tail.as_str(),
+        )
+    }
+
+    fn mark_changed(&mut self, now: Option<u64>) {
+        self.question = format!("{UPDATED}{}", self.question);
+        self.prompt = format!("{} {}", self.question, self.tail);
+        self.opened_ms = now;
+        self.hold_ms = CONFIRM_CHANGED_HOLD_MS;
+        self.too_soon = false;
+    }
 }
 
 /// A signal that was sent and is being followed up (SIGKILL offer, measured gain).
@@ -334,16 +440,22 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("view", "apply a saved view: :view gpu-work"),
     ("stop", "stop the selected group (confirms)"),
     ("suspend", "suspend/resume the selected group (confirms)"),
+    ("unpin", "unpin an entity: :unpin sd-server"),
+    ("unmute", "unmute an entity: :unmute chrome"),
     ("settings", "open settings"),
     ("help", "show keys"),
     ("quit", "quit"),
 ];
 
-/// Short tag telling same-named groups apart: the session hash for agent sessions (`agent:3f2a…` → `3f2a`),
-/// else the root pid.
+/// Short tag telling same-named groups apart: the root pid (session ids are `agent:<rule-id>:<pid>`); an id
+/// that still ends in a session hash (`agent:3f2a…`, older recordings) shows its first four characters. A
+/// decimal tail is a pid, never a hash.
 pub fn disambiguator(g: &Group) -> String {
     let tail = g.id.rsplit(':').next().unwrap_or(&g.id);
-    if tail.len() >= 6 && tail.chars().all(|c| c.is_ascii_hexdigit()) {
+    let hash = tail.len() >= 6
+        && tail.chars().all(|c| c.is_ascii_hexdigit())
+        && !tail.chars().all(|c| c.is_ascii_digit());
+    if hash {
         tail.chars().take(4).collect()
     } else if let Some(r) = g.root {
         format!("pid {}", r.pid)
@@ -356,7 +468,11 @@ pub fn disambiguator(g: &Group) -> String {
 pub fn display_key(k: &str) -> String {
     match k.strip_prefix("ctrl-") {
         Some(rest) if rest.chars().count() == 1 => format!("^{}", rest.to_uppercase()),
-        _ => k.to_string(),
+        _ => match k {
+            "pageup" => "pgup".into(),
+            "pagedown" => "pgdn".into(),
+            _ => k.to_string(),
+        },
     }
 }
 
@@ -455,6 +571,16 @@ const DEFAULT_HINTS: &[(&str, &str)] = &[
     ("quit", "q"),
     ("sort-by", "F6"),
     ("tree", "F5"),
+    ("collapse", "h"),
+    ("expand", "l"),
+    ("move:page-up", "pgup"),
+    ("move:page-down", "pgdn"),
+    ("move:top", "g"),
+    ("move:bottom", "G"),
+    ("less", "-"),
+    ("undo", "u"),
+    ("pin-mode", "M"),
+    ("view:reclaim", "5"),
 ];
 
 /// Double-click window.
@@ -467,6 +593,18 @@ pub const SPARK_POINTS: usize = 40;
 pub const MUTE_MS: u64 = 30 * 86_400_000;
 /// Toast lifetime.
 const TOAST_MS: u64 = 6_000;
+/// A `y` this soon after the prompt appeared cannot be an answer to it (pasted text, type-ahead): ignored.
+pub const CONFIRM_HOLD_MS: u64 = 150;
+/// The same guard after the prompt changed under the user (a new warning, a different target list).
+pub const CONFIRM_CHANGED_HOLD_MS: u64 = 800;
+/// Upper bound for the correction of the snapshot clock in [`App::on_outcomes`].
+const MAX_SNAPSHOT_LAG_MS: u64 = 10_000;
+/// Prefix of a confirmation that changed after it was first shown.
+const UPDATED: &str = "Updated: ";
+/// Longest pasted text accepted into an input line.
+const PASTE_MAX: usize = 512;
+/// Names listed in the reclaim-all prompt before "+N more" (the rows below list every candidate).
+const RECLAIM_NAMES: usize = 4;
 
 // ---------------------------------------------------------------------------------------------------------
 // App
@@ -614,9 +752,27 @@ pub struct App {
     pub view: View,
     pub overlay: Option<Overlay>,
     pub help_scroll: usize,
+    /// Last scroll position that still shows new help rows (set by the renderer from the wrapped text).
+    pub help_max_scroll: Cell<usize>,
     pub focus: Option<RowKey>,
     pub compare: Option<(RowKey, Option<RowKey>)>,
     pub input: Option<Input>,
+    /// Fingerprint the rename line was opened for (the selection may change while typing).
+    rename_target: Option<String>,
+    /// Monotonic time of the input event being handled, set by the event loop; `None` (tests, headless)
+    /// disables the "answered too fast" guard of confirmations.
+    pub input_clock_ms: Option<u64>,
+    /// Smoothed anomaly score per group id, recomputed once per sample (see `anomaly_from`).
+    anomaly: HashMap<String, f64>,
+    /// When the profile first saw each entity (fingerprint → ms), for the novelty term.
+    profile_first_seen: HashMap<String, u64>,
+    /// How the last frame drew the pending confirmation in the list (set by the renderer).
+    pub(crate) confirm_inline: Cell<ConfirmInline>,
+    /// The status text a toast may cover: the one that was showing when the insight arrived. A status set
+    /// later (an action's outcome, an error) is newer than the toast and is shown instead.
+    toast_covers: Option<Option<String>>,
+    /// `input_clock_ms` when the current snapshot arrived: how stale the snapshot clock is at any moment.
+    snapshot_clock_ms: Option<u64>,
     pub palette: Vec<Suggestion>,
     pub palette_sel: usize,
     pub filter: Option<String>,
@@ -704,9 +860,17 @@ impl App {
             view: View::Home,
             overlay: None,
             help_scroll: 0,
+            help_max_scroll: Cell::new(usize::MAX),
             focus: None,
             compare: None,
             input: None,
+            rename_target: None,
+            input_clock_ms: None,
+            anomaly: HashMap::new(),
+            profile_first_seen: HashMap::new(),
+            confirm_inline: Cell::new(ConfirmInline::NotDrawn),
+            toast_covers: None,
+            snapshot_clock_ms: None,
             palette: Vec::new(),
             palette_sel: 0,
             filter: None,
@@ -794,6 +958,28 @@ impl App {
                 .map(|(_, k)| k.to_string());
         }
         self.key_hints.get(action).cloned()
+    }
+
+    /// The key bound to `action`, or `fallback` (a `:command`, a word) when it is unbound, for texts that
+    /// name a key.
+    pub fn key_or(&self, action: &str, fallback: &str) -> String {
+        self.key_for(action).unwrap_or_else(|| fallback.to_string())
+    }
+
+    /// The one notice for the message line. A toast only covers the status that was already showing when it
+    /// arrived; anything reported since (an action outcome, an error) is shown instead of waiting 6 s behind
+    /// the toast.
+    pub fn notice(&self) -> Option<Notice<'_>> {
+        match (&self.toast, &self.status) {
+            (Some((t, _)), None) => Some(Notice::Toast(t)),
+            (Some((t, _)), Some(s)) => Some(if self.toast_covers.as_ref() == Some(&self.status) {
+                Notice::Toast(t)
+            } else {
+                Notice::Status(s)
+            }),
+            (None, Some(s)) => Some(Notice::Status(s)),
+            (None, None) => None,
+        }
     }
 
     /// Switches the layout (UX §12.6). A layout's `[columns.groups] sort` / `[columns.processes] sort` becomes
@@ -938,6 +1124,7 @@ impl App {
         if self.boot_ms.is_none() {
             self.boot_ms = Some(now);
         }
+        self.snapshot_clock_ms = self.input_clock_ms;
         self.fmt.cores = snapshot.host.cores_logical.max(1);
         self.headroom = compute(&snapshot, &self.headroom_cfg);
         let sig = signals(&snapshot, &self.headroom);
@@ -990,6 +1177,7 @@ impl App {
 
         self.compute_dup_labels();
         self.series_from(history);
+        self.anomaly_from(history);
         self.causes = explain(&self.snapshot, history);
         self.rank_home();
         self.build_chips();
@@ -997,7 +1185,11 @@ impl App {
         hin.your_things = self.chip_summaries();
         hin.units = Some(self.fmt.units.as_str().to_string());
         self.headline = render_headline(&hin);
+        let status_before = self.status.clone();
         self.follow_pending();
+        // an action's outcome reported by this sample ("exited — freed …", "still running") outranks any
+        // insight of the same sample
+        let outcome = self.status != status_before;
 
         // insights → markers/toasts
         let mut markers: Vec<Marker> =
@@ -1012,6 +1204,7 @@ impl App {
             let text = m.text.clone();
             if self.timeline.mark(m, yours) {
                 self.toast = Some((text, now + TOAST_MS));
+                self.toast_covers = (!outcome).then(|| self.status.clone());
             }
         }
         if self
@@ -1026,6 +1219,12 @@ impl App {
         self.had_prev = prev_for_insights.is_some();
         drop(prev_for_insights);
         self.rebuild_rows();
+        // A pending confirmation follows the data: a target that became busy, left the candidate list or is
+        // now protected changes the prompt (or closes it) before the user answers.
+        if let Recheck::Refused(why) = self.recheck_confirm() {
+            self.confirm = None;
+            self.status = Some(format!("{why} — nothing was sent"));
+        }
     }
 
     fn series_from(&mut self, history: &History) {
@@ -1110,10 +1309,53 @@ impl App {
         }
     }
 
+    /// Query match per group id for the active query (the filter being typed, else the committed one):
+    /// `ranking::query_scores` over the understood text. Empty without a query.
+    fn active_query_scores(&self) -> HashMap<String, f64> {
+        let text = match &self.input {
+            Some(Input::Filter(b)) => Some(b.as_str()),
+            _ => self.filter.as_deref(),
+        };
+        let Some(text) = text.map(str::trim).filter(|t| !t.is_empty()) else {
+            return HashMap::new();
+        };
+        let text = self.expand_alias(text).unwrap_or_else(|_| text.to_string());
+        query_scores(&understand(&text, &self.vocabulary()), &self.snapshot)
+    }
+
+    /// Per-sample anomaly of every group's footprint history (UX §5.4), smoothed: a spike counts fully in
+    /// its sample and then halves each sample, so a row lifted by a jump settles back instead of dropping
+    /// at once (no reshuffling on a single noisy delta). Runs once per sample, never per frame.
+    fn anomaly_from(&mut self, history: &History) {
+        let mut next: HashMap<String, f64> = HashMap::new();
+        for g in &self.snapshot.groups {
+            let fresh = group_anomaly_score(&history.group_series(&g.id));
+            let carried = self.anomaly.get(&g.id).copied().unwrap_or(0.0) * 0.5;
+            let a = fresh.max(carried);
+            if a >= 0.05 {
+                next.insert(g.id.clone(), a);
+            }
+        }
+        self.anomaly = next;
+    }
+
     fn rank_home(&mut self) {
+        let query = self.active_query_scores();
         let s = &self.snapshot;
-        let mut cands = group_candidates(s, self.mode, &self.affinity, &self.muted);
-        let cold = self.affinity.is_empty();
+        // The full ranking context (UX §5.4): affinity, pins, mutes, profile first-seen (novelty), the
+        // query match and the cold-start priors. The anomaly term is added below from the per-sample map
+        // (`anomaly_from`), because this also runs between samples (filter, pin, sort) without a history.
+        let ctx = RankContext {
+            mode: self.mode,
+            affinity: Some(&self.affinity),
+            muted: Some(&self.muted),
+            pinned: Some(&self.pinned),
+            first_seen_ms: Some(&self.profile_first_seen),
+            query: (!query.is_empty()).then_some(&query),
+            priors: ColdStartPriors::detect(s),
+            ..Default::default()
+        };
+        let mut cands = group_candidates_with(s, &ctx);
         let now = s.taken_at_ms;
         for c in cands.iter_mut() {
             let Some(g) = self.group_idx.get(&c.id).and_then(|i| s.groups.get(*i)) else {
@@ -1122,12 +1364,9 @@ impl App {
             if let Some(n) = self.less.get(&g.fingerprint) {
                 c.noise += 0.25 * *n as f64;
             }
-            if self.pinned.contains(&g.fingerprint) {
-                c.affinity = c.affinity.max(0.8);
-            }
-            // Cold start priors (UX §5.4): model servers and agent sessions start with a boost.
-            if cold && matches!(g.kind, GroupKind::ModelServer | GroupKind::AgentSession) {
-                c.affinity = c.affinity.max(0.15);
+            // same formula as `group_candidates_with` uses when it is handed the history
+            if let Some(a) = self.anomaly.get(&c.id) {
+                c.salience = (c.salience + 0.5 * a).min(1.5);
             }
             // Novelty is for entities that matter: a group holding < 1 % of RAM and < 1 % of the CPUs gets none,
             // so a 2 MB helper that just started never outranks a 450 MB app (UX §5.3 "new large process").
@@ -1143,7 +1382,7 @@ impl App {
                 let age = now.saturating_sub(*t0) as f64 / 1000.0;
                 // Only entities that appeared after oomtop started count as new.
                 if self.boot_ms.map(|b| *t0 > b).unwrap_or(false) && age < 60.0 {
-                    c.novelty = 0.1 * (1.0 - age / 60.0);
+                    c.novelty = c.novelty.max(0.1 * (1.0 - age / 60.0));
                 }
             }
         }
@@ -1407,6 +1646,10 @@ impl App {
         let mut msgs = Vec::new();
         let proc_idx = &self.proc_idx;
         let fmt = self.fmt.clone();
+        let again = match self.key_for("stop") {
+            Some(k) => format!("press {k} again"),
+            None => "run :stop again".to_string(),
+        };
         self.pending.retain_mut(|p| {
             if !proc_idx.contains_key(&p.target.root) {
                 let freed = match (p.available_before, avail) {
@@ -1429,7 +1672,7 @@ impl App {
                 {
                     p.nagged = true;
                     msgs.push(format!(
-                        "{} is still running {}s after SIGTERM — press x again to force kill (SIGKILL)",
+                        "{} is still running {}s after SIGTERM — {again} to force kill (SIGKILL)",
                         p.target.label,
                         now.saturating_sub(p.sent_ms) / 1000
                     ));
@@ -1810,10 +2053,10 @@ impl App {
         match &self.overlay {
             Some(Overlay::Help) => {
                 match key {
-                    "down" | "j" => self.help_scroll += 1,
-                    "up" | "k" => self.help_scroll = self.help_scroll.saturating_sub(1),
-                    "pagedown" => self.help_scroll += 10,
-                    "pageup" => self.help_scroll = self.help_scroll.saturating_sub(10),
+                    "down" | "j" => self.scroll_help(1),
+                    "up" | "k" => self.scroll_help(-1),
+                    "pagedown" => self.scroll_help(10),
+                    "pageup" => self.scroll_help(-10),
                     _ => {
                         self.overlay = None;
                         self.help_scroll = 0;
@@ -1854,13 +2097,47 @@ impl App {
         (false, None)
     }
 
-    fn on_confirm_key(&mut self, key: &str) -> Option<Effect> {
-        let c = self.confirm.take()?;
-        if !matches!(key, "y" | "Y") {
-            self.status = Some("cancelled — nothing was sent".into());
+    /// Moves the help text, never past its last row (the renderer reports the wrapped height).
+    fn scroll_help(&mut self, delta: isize) {
+        let max = self.help_max_scroll.get();
+        self.help_scroll = self.help_scroll.saturating_add_signed(delta).min(max);
+    }
+
+    /// Pasted text (bracketed paste). It only ever becomes text in an open input line or settings edit
+    /// buffer — first line, no control characters, never submitted. Anywhere else it is dropped, so pasted
+    /// characters can never run as keys; a pending confirmation is cancelled.
+    pub fn on_paste(&mut self, text: &str) -> Option<Effect> {
+        self.pending_chord = None;
+        if self.confirm.take().is_some() {
+            self.status = Some("paste cancelled the confirmation — nothing was sent".into());
             return None;
         }
-        // Re-verify identity against the latest snapshot: the exact (pid, start_time) must still be there.
+        if let Some(st) = self.settings.as_mut() {
+            st.paste(text);
+            return None;
+        }
+        let Some(input) = self.input.as_mut() else {
+            self.status = Some(format!(
+                "paste ignored — {} filters, {} runs a command",
+                self.key_or("filter", "filter"),
+                self.key_or("command", "command")
+            ));
+            return None;
+        };
+        let line = text.split(['\n', '\r']).next().unwrap_or("");
+        input
+            .buffer_mut()
+            .extend(line.chars().filter(|c| !c.is_control()).take(PASTE_MAX));
+        self.after_input_edit();
+        None
+    }
+
+    /// Rebuilds the pending confirmation from the current snapshot and compares it with what is on screen.
+    fn recheck_confirm(&mut self) -> Recheck {
+        let Some(c) = self.confirm.as_ref() else {
+            return Recheck::Same;
+        };
+        // Identity first: the exact (pid, start_time) of every target must still be there.
         let gone: Vec<&str> = c
             .plan
             .targets
@@ -1869,12 +2146,62 @@ impl App {
             .map(|t| t.label.as_str())
             .collect();
         if !gone.is_empty() {
-            self.status = Some(format!(
+            return Recheck::Exited(format!(
                 "{} changed (exited or pid reused) — nothing was sent",
                 gone.join(", ")
             ));
+        }
+        let mut new = match self.build_confirm(c.origin, c.row.as_ref()) {
+            Ok(n) => n,
+            Err(why) => return Recheck::Refused(why),
+        };
+        if new.material() == c.material() {
+            // Same targets, signals and warnings: only estimates moved. Keep the prompt's age.
+            new.opened_ms = c.opened_ms;
+            new.hold_ms = c.hold_ms;
+            new.too_soon = c.too_soon;
+            if c.question.starts_with(UPDATED) {
+                new.question = format!("{UPDATED}{}", new.question);
+                new.prompt = format!("{} {}", new.question, new.tail);
+            }
+            self.confirm = Some(new);
+            return Recheck::Same;
+        }
+        new.mark_changed(self.input_clock_ms);
+        self.confirm = Some(new);
+        Recheck::Changed
+    }
+
+    fn on_confirm_key(&mut self, key: &str) -> Option<Effect> {
+        if !matches!(key, "y" | "Y") {
+            self.confirm = None;
+            self.status = Some("cancelled — nothing was sent".into());
             return None;
         }
+        // A `y` that arrived before the prompt could be read is not an answer to it.
+        if let (Some(now), Some(c)) = (self.input_clock_ms, self.confirm.as_mut()) {
+            if c.opened_ms.is_some_and(|t| now.saturating_sub(t) < c.hold_ms) {
+                c.too_soon = true;
+                return None;
+            }
+        }
+        // Re-validate against the latest snapshot: what is sent is what the prompt on screen says.
+        match self.recheck_confirm() {
+            Recheck::Same => {}
+            // re-prompted with the new text; this `y` answered the old one
+            Recheck::Changed => return None,
+            Recheck::Exited(msg) => {
+                self.confirm = None;
+                self.status = Some(msg);
+                return None;
+            }
+            Recheck::Refused(why) => {
+                self.confirm = None;
+                self.status = Some(format!("{why} — nothing was sent"));
+                return None;
+            }
+        }
+        let c = self.confirm.take()?;
         let mut plan = c.plan;
         plan.confirmed = true;
         plan.confirmed_kill = plan.targets.iter().any(|t| t.kind == ActionKind::Kill);
@@ -1890,6 +2217,7 @@ impl App {
                     let before = self.filter_before_edit.take();
                     self.set_filter(before);
                 }
+                self.rename_target = None;
                 self.palette.clear();
                 None
             }
@@ -2099,8 +2427,11 @@ impl App {
                 eff
             }
             Input::Rename(name) => {
-                let g = self.selected_group()?;
-                let fp = g.fingerprint.clone();
+                // the entity the rename line was opened for, not whatever is selected at submit
+                let fp = match self.rename_target.take() {
+                    Some(fp) => fp,
+                    None => self.selected_group()?.fingerprint.clone(),
+                };
                 let old = self.renames.get(&fp).cloned();
                 let alias = Some(name.trim().to_string()).filter(|s| !s.is_empty());
                 match &alias {
@@ -2109,7 +2440,10 @@ impl App {
                 };
                 self.undo.push(Undo::Rename(fp.clone(), old));
                 self.status = Some(match &alias {
-                    Some(a) => format!("renamed to {a} (usable in queries; u to undo)"),
+                    Some(a) => match self.key_for("undo") {
+                        Some(k) => format!("renamed to {a} (usable in queries; {k} to undo)"),
+                        None => format!("renamed to {a} (usable in queries)"),
+                    },
                     None => "rename cleared".into(),
                 });
                 self.build_chips();
@@ -2218,10 +2552,15 @@ impl App {
                         }
                     ),
                     detail: "sort the Home list".into(),
-                    action: PaletteAction::Command(match m {
-                        Metric::Cpu => "sort cpu".into(),
-                        _ => "sort footprint".into(),
-                    }),
+                    action: PaletteAction::Command(
+                        match m {
+                            Metric::Mem => "sort footprint",
+                            Metric::Gpu => "sort gpu",
+                            Metric::Cpu => "sort cpu",
+                            Metric::Idle => "sort idle",
+                        }
+                        .into(),
+                    ),
                 },
                 Intent::Explain => Suggestion {
                     label: "Why is it slow?".into(),
@@ -2293,7 +2632,11 @@ impl App {
                 out.push(Suggestion {
                     label: q.clone(),
                     detail: "recent query".into(),
-                    action: PaletteAction::Filter(q.clone()),
+                    // a recorded `:command` runs as a command again, never as a filter text
+                    action: match q.strip_prefix(':') {
+                        Some(c) => PaletteAction::Command(c.to_string()),
+                        None => PaletteAction::Filter(q.clone()),
+                    },
                 });
             }
         }
@@ -2372,23 +2715,33 @@ impl App {
                 self.overlay = Some(Overlay::Answer("Headroom".into(), lines));
                 None
             }
-            "pin" | "mute" => {
-                if !rest.is_empty() {
-                    let id = self.find_group_by_name(&rest);
-                    match id {
-                        Some(id) => {
-                            if self.view != View::Home {
-                                self.set_view(View::Home);
-                            }
-                            self.select_key(RowKey::Group(id));
-                        }
-                        None => {
-                            self.status = Some(format!("no entity matches {rest:?}"));
-                            return None;
-                        }
-                    }
+            "pin" | "mute" | "unpin" | "unmute" => {
+                let on = !name.starts_with("un");
+                let pin = name.ends_with("pin");
+                if rest.is_empty() {
+                    // no name: the selected row — `:pin` / `:mute` toggle like their keys, `:un…` only clears
+                    let id = self.selected_group()?.id.clone();
+                    let want = if on { None } else { Some(false) };
+                    return if pin {
+                        self.set_pin(&id, want)
+                    } else {
+                        self.set_mute(&id, want)
+                    };
                 }
-                self.on_action(&name)
+                // A name acts on that entity whatever is selected or filtered, and sets the state (naming an
+                // already pinned entity never unpins it).
+                let Some(id) = self.find_group_by_name(&rest) else {
+                    self.status = Some(format!("no entity matches {rest:?}"));
+                    return None;
+                };
+                let eff = if pin {
+                    self.set_pin(&id, Some(on))
+                } else {
+                    self.set_mute(&id, Some(on))
+                };
+                // show it when it is on screen; the user's filter and view stay as they are
+                self.select_key(RowKey::Group(id));
+                eff
             }
             "rename" => {
                 if rest.is_empty() {
@@ -2523,7 +2876,10 @@ impl App {
                     self.set_filter(Some(a));
                     return None;
                 }
-                self.status = Some(format!("unknown command :{other} (try ctrl-k)"));
+                self.status = Some(match self.key_for("palette") {
+                    Some(k) => format!("unknown command :{other} (try {k})"),
+                    None => format!("unknown command :{other}"),
+                });
                 None
             }
         }
@@ -2531,20 +2887,16 @@ impl App {
 
     fn apply_sort(&mut self, what: &str) {
         let w = what.to_lowercase();
+        let procs = self.view == View::Processes;
         match w.as_str() {
             "rank" => self.home_sort = HomeSort::Rank,
-            "footprint" | "mem" | "memory" => {
-                self.home_sort = HomeSort::Footprint;
-                self.proc_sort = ProcSort::Footprint;
-            }
-            "cpu" => {
-                self.home_sort = HomeSort::Cpu;
-                self.proc_sort = ProcSort::Cpu;
-            }
-            "name" => {
-                self.home_sort = HomeSort::Name;
-                self.proc_sort = ProcSort::Name;
-            }
+            // keys both lists have: sort the one on screen, leave the other view's order alone
+            "footprint" | "mem" | "memory" if procs => self.proc_sort = ProcSort::Footprint,
+            "footprint" | "mem" | "memory" => self.home_sort = HomeSort::Footprint,
+            "cpu" if procs => self.proc_sort = ProcSort::Cpu,
+            "cpu" => self.home_sort = HomeSort::Cpu,
+            "name" if procs => self.proc_sort = ProcSort::Name,
+            "name" => self.home_sort = HomeSort::Name,
             "gpu" => self.home_sort = HomeSort::Gpu,
             "idle" => self.home_sort = HomeSort::Idle,
             "reclaim" => self.home_sort = HomeSort::Reclaim,
@@ -2602,15 +2954,18 @@ impl App {
         let a = can_fit(&need, h, &reclaim_candidates(&self.snapshot));
         out.push(match &a.fit {
             Fit::Yes => format!("{}: yes — fits now", f.bytes(bytes)),
+            // Names where to do it, not a key: the headline key stops *every* candidate (and only exists
+            // in some modes), while this answer needs just the ones listed.
             Fit::YesAfterReclaim { reclaim, gain } => format!(
-                "{}: yes after stopping {} (≈{} freed) — press r",
+                "{}: yes after stopping {} (≈{} freed) — stop them in the Reclaim view ({})",
                 f.bytes(bytes),
                 reclaim
                     .iter()
                     .map(|c| c.label.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),
-                f.bytes(*gain)
+                f.bytes(*gain),
+                self.key_or("view:reclaim", ":reclaim")
             ),
             Fit::No { shortfall } => {
                 if a.reason.is_empty() {
@@ -2667,8 +3022,13 @@ impl App {
         self.select(i);
     }
 
+    /// One page = the rows the list showed in the last frame (so the row after a page-down was not on screen
+    /// before); the old estimate from the terminal height is only used before the first frame.
     fn page(&self) -> isize {
-        (self.area.height as isize - 12).max(5)
+        match self.regions.borrow().list {
+            Some((r, _)) if r.height > 0 => r.height as isize,
+            _ => (self.area.height as isize - 12).max(5),
+        }
     }
 
     /// Handles a keymap action.
@@ -2796,14 +3156,16 @@ impl App {
                 let label = self.label(g);
                 *self.less.entry(fp.clone()).or_insert(0) += 1;
                 self.undo.push(Undo::Less(fp.clone()));
-                self.status = Some(format!("showing less like {label} (u to undo)"));
+                self.status = Some(format!("showing less like {label}{}", self.undo_hint()));
                 self.rank_home();
                 self.rebuild_rows();
                 return Some(Effect::Less { fingerprint: fp });
             }
             "rename" => {
                 let g = self.selected_group()?;
-                let cur = self.renames.get(&g.fingerprint).cloned().unwrap_or_default();
+                let fp = g.fingerprint.clone();
+                let cur = self.renames.get(&fp).cloned().unwrap_or_default();
+                self.rename_target = Some(fp);
                 self.input = Some(Input::Rename(cur));
             }
             "undo" => return self.undo_last(),
@@ -2813,7 +3175,11 @@ impl App {
                     self.status = Some("mode follows the situation again".into());
                 } else {
                     self.modes.pin(Some(self.mode));
-                    self.status = Some(format!("mode pinned: {} (M to unpin)", self.mode.as_str()));
+                    self.status = Some(format!(
+                        "mode pinned: {} ({} to unpin)",
+                        self.mode.as_str(),
+                        self.key_or("pin-mode", ":mode auto")
+                    ));
                 }
             }
             "why" => {
@@ -2848,14 +3214,12 @@ impl App {
             "tree" => match self.view {
                 View::Processes => {
                     self.proc_tree = !self.proc_tree;
-                    self.status = Some(
-                        if self.proc_tree {
-                            "tree: processes nested under their parents (F5 for a flat list)"
-                        } else {
-                            "flat list (F5 for the process tree)"
-                        }
-                        .into(),
-                    );
+                    let k = self.key_or("tree", "the tree action");
+                    self.status = Some(if self.proc_tree {
+                        format!("tree: processes nested under their parents ({k} for a flat list)")
+                    } else {
+                        format!("flat list ({k} for the process tree)")
+                    });
                     self.rebuild_rows();
                 }
                 View::Home | View::Reclaim => {
@@ -2865,7 +3229,10 @@ impl App {
                         self.status = Some("collapsed all groups".into());
                     } else {
                         self.expanded.extend(ids);
-                        self.status = Some("expanded all groups (F5 to collapse)".into());
+                        self.status = Some(format!(
+                            "expanded all groups ({} to collapse)",
+                            self.key_or("tree", "the tree action")
+                        ));
                     }
                     if self.view != View::Home {
                         self.set_view(View::Home);
@@ -3002,53 +3369,93 @@ impl App {
         }
     }
 
+    /// " (u to undo)" with the bound key, or nothing when undo is unbound.
+    fn undo_hint(&self) -> String {
+        self.key_for("undo")
+            .map(|k| format!(" ({k} to undo)"))
+            .unwrap_or_default()
+    }
+
     fn toggle_pin(&mut self) -> Option<Effect> {
-        let g = self.selected_group()?;
+        let id = self.selected_group()?.id.clone();
+        self.set_pin(&id, None)
+    }
+
+    fn toggle_mute(&mut self) -> Option<Effect> {
+        let id = self.selected_group()?.id.clone();
+        self.set_mute(&id, None)
+    }
+
+    /// Pins (`Some(true)`), unpins (`Some(false)`) or toggles (`None`) the group `id` — by identity, so it
+    /// works for an entity the current filter hides.
+    fn set_pin(&mut self, id: &str, want: Option<bool>) -> Option<Effect> {
+        let g = self.group(id)?;
         let fp = g.fingerprint.clone();
         let label = self.label(g);
         let was = self.pinned.contains(&fp);
-        if was {
-            self.pinned.remove(&fp);
-        } else {
+        let on = want.unwrap_or(!was);
+        if on == was {
+            self.status = Some(format!(
+                "{label} is {} — nothing changed",
+                if was { "already pinned" } else { "not pinned" }
+            ));
+            return None;
+        }
+        if on {
             self.pinned.insert(fp.clone());
             self.entity_names.insert(fp.clone(), label.clone());
+        } else {
+            self.pinned.remove(&fp);
         }
         self.undo.push(Undo::Pin(fp.clone(), was));
         self.status = Some(format!(
-            "{} {label} (u to undo)",
-            if was { "unpinned" } else { "pinned" }
+            "{} {label}{}",
+            if on { "pinned" } else { "unpinned" },
+            self.undo_hint()
         ));
         self.build_chips();
         self.rank_home();
         self.rebuild_rows();
         Some(Effect::Pin {
             fingerprint: fp,
-            pinned: !was,
+            pinned: on,
         })
     }
 
-    fn toggle_mute(&mut self) -> Option<Effect> {
-        let g = self.selected_group()?;
+    /// Mutes, unmutes or toggles the group `id` (see [`App::set_pin`]).
+    fn set_mute(&mut self, id: &str, want: Option<bool>) -> Option<Effect> {
+        let g = self.group(id)?;
         let fp = g.fingerprint.clone();
         let label = self.label(g);
         let was = self.muted.contains(&fp);
-        if was {
-            self.muted.remove(&fp);
-        } else {
+        let on = want.unwrap_or(!was);
+        if on == was {
+            self.status = Some(format!(
+                "{label} is {} — nothing changed",
+                if was { "already muted" } else { "not muted" }
+            ));
+            return None;
+        }
+        if on {
             self.muted.insert(fp.clone());
+        } else {
+            self.muted.remove(&fp);
         }
         self.undo.push(Undo::Mute(fp.clone(), was));
-        self.status = Some(if was {
-            format!("unmuted {label}")
+        self.status = Some(if on {
+            format!(
+                "muted {label} for 30 days — ranked lower, never hidden{}",
+                self.undo_hint()
+            )
         } else {
-            format!("muted {label} for 30 days — ranked lower, never hidden (u to undo)")
+            format!("unmuted {label}")
         });
         self.build_chips();
         self.rank_home();
         self.rebuild_rows();
         Some(Effect::Mute {
             fingerprint: fp,
-            until_ms: (!was).then(|| self.now_ms() + MUTE_MS),
+            until_ms: on.then(|| self.now_ms() + MUTE_MS),
         })
     }
 
@@ -3131,122 +3538,220 @@ impl App {
         Ok(t)
     }
 
-    fn begin_stop(&mut self) {
-        let Some(row) = self.selected_row().cloned() else {
-            self.status = Some("nothing selected".into());
-            return;
-        };
-        let f = self.fmt.clone();
-        if row.key == RowKey::ReclaimAll {
-            let (targets, refused) = self.reclaim_all_targets();
-            if targets.is_empty() {
-                self.status = Some(if refused.is_empty() {
-                    "nothing to reclaim".into()
-                } else {
-                    refused.join("; ")
-                });
-                return;
-            }
-            let gain: u64 = targets.iter().filter_map(|t| t.expected_gain).sum();
-            let names: Vec<&str> = targets.iter().map(|t| t.label.as_str()).collect();
-            let prompt = format!(
-                "Stop {} group{} ({}; ≈{} freed) with SIGTERM? y / n",
-                targets.len(),
-                if targets.len() == 1 { "" } else { "s" },
-                names.join(", "),
-                f.bytes(gain)
-            );
-            self.confirm = Some(Confirm {
-                plan: ActionPlan {
-                    targets,
-                    ..Default::default()
-                },
-                prompt,
-                row: Some(RowKey::ReclaimAll),
-            });
-            return;
+    /// The model-server caveat for stopping `group_id`. Same rule as the adapters' stop guard (SPEC §10): say
+    /// when a job runs, and when "idle" is only a CPU heuristic (a GPU-bound job can run with an idle CPU).
+    fn server_warning(&self, group_id: &str) -> Option<&'static str> {
+        let m = self
+            .snapshot
+            .model_servers
+            .iter()
+            .find(|m| m.group_id.as_deref() == Some(group_id))?;
+        if m.busy.value == Some(true) {
+            Some("A job is running.")
+        } else if m.queue.value.unwrap_or(0) > 0 {
+            Some("Requests are queued.")
+        } else if m.busy.quality != Quality::Exact {
+            Some("Idle state not confirmed by the server.")
+        } else {
+            None
         }
-        let Some(g) = self.group_for_key(&row.key) else {
-            self.status = Some("this row has no group to act on".into());
-            return;
+    }
+
+    /// Builds the confirmation for `origin` from the current snapshot. Used to open it and to re-validate
+    /// it, so the prompt and the plan always come from the same data. `Err` is the reason nothing can be
+    /// offered.
+    fn build_confirm(&self, origin: ConfirmOrigin, row: Option<&RowKey>) -> Result<Confirm, String> {
+        match origin {
+            ConfirmOrigin::ReclaimAll => self.build_reclaim_all(),
+            ConfirmOrigin::Stop => self.build_stop(row.ok_or("nothing selected")?),
+            ConfirmOrigin::Suspend => self.build_suspend(row.ok_or("nothing selected")?),
+        }
+    }
+
+    fn build_reclaim_all(&self) -> Result<Confirm, String> {
+        let (targets, refused) = self.reclaim_all_targets();
+        if targets.is_empty() {
+            return Err(if refused.is_empty() {
+                "nothing to reclaim".into()
+            } else {
+                refused.join("; ")
+            });
+        }
+        let gain: u64 = targets.iter().filter_map(|t| t.expected_gain).sum();
+        let mut names: Vec<&str> = targets
+            .iter()
+            .take(RECLAIM_NAMES)
+            .map(|t| t.label.as_str())
+            .collect();
+        let more = targets.len().saturating_sub(RECLAIM_NAMES);
+        let more_text = format!("+{more} more");
+        if more > 0 {
+            names.push(&more_text);
+        }
+        let question = format!(
+            "Stop {} group{} ({}; ≈{} freed) with SIGTERM?",
+            targets.len(),
+            if targets.len() == 1 { "" } else { "s" },
+            names.join(", "),
+            self.fmt.bytes(gain)
+        );
+        // every model server in the list gets the caveat the single stop shows, with its name
+        let warnings: Vec<String> = targets
+            .iter()
+            .filter_map(|t| {
+                self.server_warning(&t.group_id)
+                    .map(|w| format!("{}: {w}", t.label))
+            })
+            .collect();
+        Ok(Confirm::new(
+            ActionPlan {
+                targets,
+                ..Default::default()
+            },
+            question,
+            &warnings.join(" "),
+            Some(RowKey::ReclaimAll),
+            ConfirmOrigin::ReclaimAll,
+        ))
+    }
+
+    fn build_stop(&self, key: &RowKey) -> Result<Confirm, String> {
+        let f = &self.fmt;
+        let Some(g) = self.group_for_key(key) else {
+            return Err("this row has no group to act on".into());
         };
         let label = self.label(g);
-        // Second x on a target that ignored SIGTERM → SIGKILL offer (second explicit confirmation).
-        let root = g.root;
+        let one = |t: ActionTarget, question: String, warn: &str| {
+            Confirm::new(
+                ActionPlan {
+                    targets: vec![t],
+                    ..Default::default()
+                },
+                question,
+                warn,
+                Some(key.clone()),
+                ConfirmOrigin::Stop,
+            )
+        };
+        // Stop on a target that ignored SIGTERM → SIGKILL offer (second explicit confirmation).
         let pending_term = self
             .pending
             .iter()
-            .find(|p| Some(p.target.root) == root && p.target.kind == ActionKind::Terminate)
-            .cloned();
-        if let Some(p) = pending_term {
-            if self.process(p.target.root).is_some() {
-                // "Ignored SIGTERM" needs evidence: a sample taken after the signal still shows the process.
-                if self.now_ms() <= p.sent_ms {
-                    self.status = Some(format!(
-                        "{label}: SIGTERM sent — waiting for the next sample before SIGKILL can be offered"
-                    ));
-                    return;
-                }
-                let mut t = p.target.clone();
-                t.kind = ActionKind::Kill;
-                let secs = self.now_ms().saturating_sub(p.sent_ms) / 1000;
-                self.confirm = Some(Confirm {
-                    prompt: format!(
-                        "{label} ignored SIGTERM ({secs}s ago). Force kill with SIGKILL (≈{} freed, no cleanup)? y / n",
-                        f.opt_bytes(t.expected_gain)
-                    ),
-                    plan: ActionPlan {
-                        targets: vec![t],
-                        ..Default::default()
-                    },
-                    row: Some(row.key.clone()),
-                });
-                return;
+            .find(|p| Some(p.target.root) == g.root && p.target.kind == ActionKind::Terminate);
+        if let Some(p) = pending_term.filter(|p| self.process(p.target.root).is_some()) {
+            // "Ignored SIGTERM" needs evidence: a sample taken after the signal still shows the process.
+            if self.now_ms() <= p.sent_ms {
+                return Err(format!(
+                    "{label}: SIGTERM sent — waiting for the next sample before SIGKILL can be offered"
+                ));
             }
+            let mut t = p.target.clone();
+            t.kind = ActionKind::Kill;
+            let secs = self.now_ms().saturating_sub(p.sent_ms) / 1000;
+            let question = format!(
+                "{label} ignored SIGTERM ({secs}s ago). Force kill with SIGKILL (≈{} freed, no cleanup)?",
+                f.opt_bytes(t.expected_gain)
+            );
+            return Ok(one(t, question, ""));
         }
-        match self.plan_for(g, ActionKind::Terminate) {
-            Ok(t) => {
-                let helper = matches!(row.key, RowKey::Member(..) | RowKey::Proc(_))
-                    && self.selected_process_id() != Some(t.root);
-                let scope = if helper {
-                    format!(
-                        " — acts on the group root ({} process{})",
-                        g.totals.process_count,
-                        if g.totals.process_count == 1 { "" } else { "es" }
-                    )
-                } else if g.totals.process_count > 1 {
-                    format!(", {} processes", g.totals.process_count)
-                } else {
-                    String::new()
-                };
-                let gain = match t.expected_gain {
-                    Some(b) => format!("≈{} freed", f.bytes(b)),
-                    None => "gain unknown".into(),
-                };
-                // Same rule as the adapters' stop guard (SPEC §10): say when a job runs, and when "idle"
-                // is only a CPU heuristic (a GPU-bound job can run with an idle CPU).
-                let server = self
-                    .snapshot
-                    .model_servers
-                    .iter()
-                    .find(|m| m.group_id.as_deref() == Some(g.id.as_str()));
-                let warn = match server {
-                    Some(m) if m.busy.value == Some(true) => " A job is running.",
-                    Some(m) if m.queue.value.unwrap_or(0) > 0 => " Requests are queued.",
-                    Some(m) if m.busy.quality != Quality::Exact => " Idle state not confirmed by the server.",
-                    _ => "",
-                };
-                self.confirm = Some(Confirm {
-                    prompt: format!("Stop {label} (SIGTERM, {gain}{scope})?{warn} y / n"),
-                    plan: ActionPlan {
-                        targets: vec![t],
-                        ..Default::default()
-                    },
-                    row: Some(row.key.clone()),
-                });
+        let t = self
+            .plan_for(g, ActionKind::Terminate)
+            .map_err(|e| format!("can't stop: {e}"))?;
+        let helper = matches!(key, RowKey::Member(_, id) | RowKey::Proc(id) if *id != t.root);
+        let scope = if helper {
+            format!(
+                " — acts on the group root ({} process{})",
+                g.totals.process_count,
+                if g.totals.process_count == 1 { "" } else { "es" }
+            )
+        } else if g.totals.process_count > 1 {
+            format!(", {} processes", g.totals.process_count)
+        } else {
+            String::new()
+        };
+        let gain = match t.expected_gain {
+            Some(b) => format!("≈{} freed", f.bytes(b)),
+            None => "gain unknown".into(),
+        };
+        let warn = self.server_warning(&g.id).unwrap_or("");
+        Ok(one(t, format!("Stop {label} (SIGTERM, {gain}{scope})?"), warn))
+    }
+
+    fn build_suspend(&self, key: &RowKey) -> Result<Confirm, String> {
+        if *key == RowKey::ReclaimAll {
+            return Err("suspend frees no memory, so it is never part of reclaim".into());
+        }
+        let Some(g) = self.group_for_key(key) else {
+            return Err("this row has no group to act on".into());
+        };
+        let label = self.label(g);
+        let stopped = g
+            .root
+            .and_then(|r| self.process(r))
+            .map(|p| p.state == ProcState::Stopped)
+            .unwrap_or(false);
+        let kind = if stopped {
+            ActionKind::Resume
+        } else {
+            ActionKind::Suspend
+        };
+        let t = self
+            .plan_for(g, kind)
+            .map_err(|e| format!("can't suspend: {e}"))?;
+        let (question, warn) = if stopped {
+            (format!("Resume {label} (SIGCONT)?"), "")
+        } else {
+            // Suspend's gain is CPU (and heat), never memory: name it so the confirmation shows what it buys.
+            let cpu = g
+                .totals
+                .cpu_pct
+                .value
+                .map(|c| format!("≈{} CPU", self.fmt.cpu(c)))
+                .unwrap_or_else(|| "CPU n/a".into());
+            (
+                format!("Suspend {label} (SIGSTOP, {cpu} relief)?"),
+                "CPU/thermal relief only — frees no memory.",
+            )
+        };
+        Ok(Confirm::new(
+            ActionPlan {
+                targets: vec![t],
+                ..Default::default()
+            },
+            question,
+            warn,
+            Some(key.clone()),
+            ConfirmOrigin::Suspend,
+        ))
+    }
+
+    /// Opens a confirmation. It is the only modal while it is up: any half-typed input line is closed, so
+    /// the prompt can never sit hidden behind another line that also takes keys.
+    fn open_confirm(&mut self, origin: ConfirmOrigin) {
+        let Some(key) = self.selected_row().map(|r| r.key.clone()) else {
+            self.status = Some("nothing selected".into());
+            return;
+        };
+        let origin = if key == RowKey::ReclaimAll && origin == ConfirmOrigin::Stop {
+            ConfirmOrigin::ReclaimAll
+        } else {
+            origin
+        };
+        match self.build_confirm(origin, Some(&key)) {
+            Ok(mut c) => {
+                c.opened_ms = self.input_clock_ms;
+                self.input = None;
+                self.rename_target = None;
+                self.palette.clear();
+                self.pending_chord = None;
+                self.confirm = Some(c);
             }
-            Err(e) => self.status = Some(format!("can't stop: {e}")),
+            Err(why) => self.status = Some(why),
         }
+    }
+
+    fn begin_stop(&mut self) {
+        self.open_confirm(ConfirmOrigin::Stop);
     }
 
     /// Targets of "reclaim all" (the Reclaim view's first row and the headline key): every reclaim candidate
@@ -3277,68 +3782,20 @@ impl App {
         (targets, refused)
     }
 
-    fn selected_process_id(&self) -> Option<ProcId> {
-        match self.selected_row()?.key {
-            RowKey::Member(_, id) | RowKey::Proc(id) => Some(id),
-            _ => None,
-        }
-    }
-
     fn begin_suspend(&mut self) {
-        let Some(row) = self.selected_row().cloned() else {
-            return;
-        };
-        if row.key == RowKey::ReclaimAll {
-            self.status = Some("suspend frees no memory, so it is never part of reclaim".into());
-            return;
-        }
-        let Some(g) = self.group_for_key(&row.key) else {
-            self.status = Some("this row has no group to act on".into());
-            return;
-        };
-        let label = self.label(g);
-        let stopped = g
-            .root
-            .and_then(|r| self.process(r))
-            .map(|p| p.state == ProcState::Stopped)
-            .unwrap_or(false);
-        let kind = if stopped {
-            ActionKind::Resume
-        } else {
-            ActionKind::Suspend
-        };
-        // Suspend's gain is CPU (and heat), never memory: name it so the confirmation shows what it buys.
-        let cpu = g
-            .totals
-            .cpu_pct
-            .value
-            .map(|c| format!("≈{} CPU", self.fmt.cpu(c)))
-            .unwrap_or_else(|| "CPU n/a".into());
-        match self.plan_for(g, kind) {
-            Ok(t) => {
-                let prompt = if stopped {
-                    format!("Resume {label} (SIGCONT)? y / n")
-                } else {
-                    format!(
-                        "Suspend {label} (SIGSTOP, {cpu} relief)? CPU/thermal relief only — frees no memory. y / n"
-                    )
-                };
-                self.confirm = Some(Confirm {
-                    plan: ActionPlan {
-                        targets: vec![t],
-                        ..Default::default()
-                    },
-                    prompt,
-                    row: Some(row.key.clone()),
-                });
-            }
-            Err(e) => self.status = Some(format!("can't suspend: {e}")),
-        }
+        self.open_confirm(ConfirmOrigin::Suspend);
     }
 
     /// Records the actuator's outcomes: status line + follow-up for SIGTERM (kill offer, measured gain).
     pub fn on_outcomes(&mut self, outcomes: &[ActionOutcome]) {
-        let now = self.now_ms();
+        // The signal goes out now, but the snapshot clock stopped at the last sample: add the time since it
+        // arrived, so "ignored SIGTERM (Ns ago)" and the force-kill hint count from the signal, not from a
+        // sample taken up to one refresh earlier.
+        let lag = match (self.input_clock_ms, self.snapshot_clock_ms) {
+            (Some(now), Some(at)) => now.saturating_sub(at).min(MAX_SNAPSHOT_LAG_MS),
+            _ => 0,
+        };
+        let now = self.now_ms() + lag;
         let avail = self.headroom.available_now.value;
         let mut msgs = Vec::new();
         for o in outcomes {
@@ -3365,6 +3822,11 @@ impl App {
     pub fn show_settings(&mut self, model: SettingsModel) {
         self.settings = Some(SettingsState::new(model));
         self.overlay = None;
+        // one modal at a time: the settings screen takes every key
+        self.confirm = None;
+        self.input = None;
+        self.rename_target = None;
+        self.palette.clear();
     }
 
     /// Loads personalization state (from `oomtop-state`): frecency → affinity, pins, mutes, renames.
@@ -3384,6 +3846,10 @@ impl App {
         for e in entities {
             self.entity_names
                 .insert(e.fingerprint.clone(), e.display_name.clone());
+            if e.first_seen_ms > 0 {
+                self.profile_first_seen
+                    .insert(e.fingerprint.clone(), e.first_seen_ms);
+            }
             if e.pinned {
                 self.pinned.insert(e.fingerprint.clone());
             }
@@ -3414,13 +3880,19 @@ impl App {
             }
             return None;
         }
+        // An open input line (filter, command, palette, rename) or a settings edit buffer owns the session
+        // until it is submitted or cancelled: the mouse cannot start an action, change the selection the
+        // text will be applied to, or open a second modal behind it.
+        if self.input.is_some() || self.settings.as_ref().is_some_and(|s| s.editing.is_some()) {
+            return None;
+        }
         let regions = self.regions.borrow().clone();
         match m.kind {
             MouseKind::ScrollUp => {
                 if let Some(st) = self.settings.as_mut() {
                     st.move_by(-3);
                 } else if self.overlay == Some(Overlay::Help) {
-                    self.help_scroll = self.help_scroll.saturating_sub(3);
+                    self.scroll_help(-3);
                 } else {
                     self.move_sel(-3);
                 }
@@ -3430,7 +3902,7 @@ impl App {
                 if let Some(st) = self.settings.as_mut() {
                     st.move_by(3);
                 } else if self.overlay == Some(Overlay::Help) {
-                    self.help_scroll += 3;
+                    self.scroll_help(3);
                 } else {
                     self.move_sel(3);
                 }
@@ -3458,6 +3930,14 @@ impl App {
                             }
                         }
                     }
+                    return None;
+                }
+                // An overlay covers the list and the bars: a click closes it (like a key would) and does
+                // nothing else, so it can never start an action on something the overlay hides.
+                if self.overlay.is_some() {
+                    self.overlay = None;
+                    self.help_scroll = 0;
+                    self.last_click = None;
                     return None;
                 }
                 if let Some(t) = regions.hit(m.col, m.row).cloned() {
@@ -3962,7 +4442,11 @@ pub(crate) mod tests {
         }
         assert_eq!(app.palette[0].label, "Rank by GPU memory");
         press(&mut app, &["enter"]);
-        assert_eq!(app.home_sort, HomeSort::Footprint);
+        assert_eq!(
+            app.home_sort,
+            HomeSort::Gpu,
+            "GPU ranking sorts by GPU memory, not footprint"
+        );
         press(&mut app, &["ctrl-k", "m", "o", "d", "e", "l", "s", "enter"]);
         assert_eq!(app.view, View::Models);
     }
@@ -4309,5 +4793,668 @@ pub(crate) mod tests {
                 query: "kind:daemon".into()
             })
         );
+    }
+
+    // ---------------------------------------------------------------------------------------------------
+    // Regression tests for the TUI audit (paste, modals, re-validation, hints, sorts, …)
+    // ---------------------------------------------------------------------------------------------------
+
+    fn idle_server(s: &mut Snapshot, exact: bool) {
+        for m in s.model_servers.iter_mut() {
+            m.queue = oomtop_core::Measured::exact(0, "test");
+            m.busy = if exact {
+                oomtop_core::Measured::exact(false, "test")
+            } else {
+                oomtop_core::Measured::estimate(false, "cpu heuristic")
+            };
+        }
+    }
+
+    fn click(app: &mut App, col: u16, row: u16) -> Option<Effect> {
+        app.on_mouse(MouseInput {
+            kind: MouseKind::Down,
+            col,
+            row,
+            at_ms: 10_000,
+        })
+    }
+
+    /// Pasted text never runs as keys: "x\ny" neither opens nor answers a confirmation, a paste cancels a
+    /// pending one, and only an open input line receives text (first line, never submitted).
+    #[test]
+    fn paste_is_text_for_inputs_and_nothing_else() {
+        let mut app = app_with(fixture());
+        select_group(&mut app, "daemon:gradle");
+        assert_eq!(app.on_paste("x\ny\n"), None);
+        assert!(app.confirm.is_none(), "pasted x opens nothing");
+        assert!(app.status.as_deref().unwrap().starts_with("paste ignored"));
+        assert!(app.input.is_none() && app.overlay.is_none());
+
+        press(&mut app, &["x"]);
+        assert!(app.confirm.is_some());
+        assert_eq!(app.on_paste("y"), None, "pasted y confirms nothing");
+        assert!(app.confirm.is_none(), "and the confirmation is cancelled");
+        assert!(app.status.as_deref().unwrap().contains("nothing was sent"));
+        assert!(press(&mut app, &["y"]).is_empty());
+
+        press(&mut app, &["/"]);
+        assert_eq!(app.on_paste("kind:daemon\r:quit\ny"), None);
+        assert_eq!(
+            app.input,
+            Some(Input::Filter("kind:daemon".into())),
+            "first line only, not submitted"
+        );
+        app.on_paste("\u{1b}[31m\u{7}");
+        assert_eq!(
+            app.input.as_ref().unwrap().buffer(),
+            "kind:daemon[31m",
+            "no control characters"
+        );
+        press(&mut app, &["esc", ":"]);
+        assert_eq!(app.on_paste("quit\n"), None, "a pasted command is not run");
+        assert_eq!(app.input, Some(Input::Command("quit".into())));
+    }
+
+    /// A `y` in the same burst as the key that opened the prompt (a paste on a terminal without bracketed
+    /// paste, type-ahead) is not an answer.
+    #[test]
+    fn y_right_after_the_prompt_appeared_is_ignored() {
+        let mut app = app_with(fixture());
+        select_group(&mut app, "daemon:gradle");
+        app.input_clock_ms = Some(5_000);
+        press(&mut app, &["x"]);
+        app.input_clock_ms = Some(5_000 + CONFIRM_HOLD_MS - 1);
+        assert!(press(&mut app, &["y"]).is_empty());
+        assert!(app.confirm.as_ref().unwrap().too_soon, "still asking");
+        app.input_clock_ms = Some(5_000 + CONFIRM_HOLD_MS);
+        assert!(matches!(&press(&mut app, &["y"])[..], [Effect::Execute(_)]));
+    }
+
+    /// Finding 4: a click on the footer's stop item while an input line is open must not open a
+    /// confirmation behind it; an overlay swallows the click; settings close every other modal.
+    #[test]
+    fn mouse_respects_modals_and_only_one_is_open() {
+        let mut app = app_with(fixture());
+        select_group(&mut app, "daemon:gradle");
+        app.regions
+            .borrow_mut()
+            .hits
+            .push((Rect::new(0, 29, 8, 1), HitTarget::Action("stop".into())));
+        let sel = app.selected;
+        for open in ["ctrl-k", ":", "/", "n"] {
+            press(&mut app, &[open]);
+            assert!(app.input.is_some(), "{open}");
+            assert_eq!(click(&mut app, 2, 29), None);
+            assert!(app.confirm.is_none(), "{open}: no hidden confirmation");
+            app.on_mouse(MouseInput {
+                kind: MouseKind::ScrollDown,
+                col: 5,
+                row: 12,
+                at_ms: 1,
+            });
+            assert_eq!(
+                app.selected, sel,
+                "{open}: the wheel cannot move the selection under the input"
+            );
+            press(&mut app, &["esc"]);
+        }
+        press(&mut app, &["?"]);
+        assert_eq!(click(&mut app, 2, 29), None);
+        assert!(
+            app.overlay.is_none() && app.confirm.is_none(),
+            "the click only closed help"
+        );
+        // without a modal the same click asks
+        assert_eq!(click(&mut app, 2, 29), None);
+        assert!(app.confirm.is_some());
+        // a confirmation closes a half-typed line; settings close the confirmation
+        press(&mut app, &["n", "/"]);
+        app.run_command("stop");
+        assert!(app.confirm.is_some() && app.input.is_none() && app.palette.is_empty());
+        app.show_settings(SettingsModel::from_entries(vec![], vec![]));
+        assert!(app.confirm.is_none() && app.input.is_none());
+    }
+
+    /// Finding 5: the prompt follows the data. A server that got busy changes the prompt before `y` counts.
+    #[test]
+    fn confirmation_is_revalidated_when_the_target_gets_busy() {
+        let mut s = fixture();
+        idle_server(&mut s, true);
+        let mut app = app_with(s.clone());
+        select_group(&mut app, "model:sd-server");
+        press(&mut app, &["x"]);
+        let before = app.confirm.clone().unwrap();
+        assert_eq!(before.tail, "y / n", "{}", before.prompt);
+        // the data changes under the prompt (as a sample would): `y` answers the old text → not sent
+        for m in app.snapshot.model_servers.iter_mut() {
+            m.busy = oomtop_core::Measured::exact(true, "test");
+        }
+        assert!(
+            press(&mut app, &["y"]).is_empty(),
+            "nothing sent on the stale prompt"
+        );
+        let c = app.confirm.clone().unwrap();
+        assert!(c.prompt.starts_with("Updated: Stop sd-server"), "{}", c.prompt);
+        assert!(c.prompt.ends_with("A job is running. y / n"), "{}", c.prompt);
+        assert!(
+            matches!(&press(&mut app, &["y"])[..], [Effect::Execute(_)]),
+            "the new text can be confirmed"
+        );
+
+        // through a sample: the prompt is rewritten at once, and a `y` already under way does not count
+        let mut app = app_with(s.clone());
+        select_group(&mut app, "model:sd-server");
+        app.input_clock_ms = Some(1_000);
+        press(&mut app, &["x"]);
+        let mut busy = fixture();
+        busy.taken_at_ms += 2_000;
+        app.input_clock_ms = Some(3_000);
+        app.update(busy, &History::default());
+        let c = app.confirm.clone().unwrap();
+        assert!(
+            c.prompt.starts_with("Updated: ") && c.tail.starts_with("A job is running."),
+            "{}",
+            c.prompt
+        );
+        app.input_clock_ms = Some(3_000 + CONFIRM_CHANGED_HOLD_MS - 1);
+        assert!(press(&mut app, &["y"]).is_empty());
+        assert!(app.confirm.is_some());
+        app.input_clock_ms = Some(3_000 + CONFIRM_CHANGED_HOLD_MS);
+        assert!(matches!(&press(&mut app, &["y"])[..], [Effect::Execute(_)]));
+
+        // an unchanged sample keeps the prompt as it is (no "Updated", no new hold)
+        let mut app = app_with(s.clone());
+        select_group(&mut app, "model:sd-server");
+        press(&mut app, &["x"]);
+        let mut same = s.clone();
+        same.taken_at_ms += 2_000;
+        app.update(same, &History::default());
+        assert_eq!(app.confirm.as_ref().unwrap().prompt, before.prompt);
+    }
+
+    /// Finding 5: reclaim-all names the model servers whose idle state is a guess, and a candidate that
+    /// stopped being one is not signalled on the old confirmation.
+    #[test]
+    fn reclaim_all_warns_about_model_servers_and_drops_stale_targets() {
+        let mut s = fixture();
+        idle_server(&mut s, false);
+        // the server is an idle candidate, but "idle" is only the CPU heuristic
+        for g in s.groups.iter_mut().filter(|g| g.id == "model:sd-server") {
+            g.idle = true;
+        }
+        let mut app = app_with(s.clone());
+        let (targets, _) = app.reclaim_all_targets();
+        assert!(
+            targets.iter().any(|t| t.group_id == "model:sd-server"),
+            "{targets:?}"
+        );
+        app.on_action("view:reclaim");
+        app.on_action("move:top");
+        app.on_action("stop");
+        let c = app.confirm.clone().unwrap();
+        assert_eq!(c.origin, ConfirmOrigin::ReclaimAll);
+        assert!(
+            c.tail.contains("sd-server") && c.tail.contains("Idle state not confirmed by the server."),
+            "{}",
+            c.prompt
+        );
+        press(&mut app, &["n"]);
+        let mut app = app_with(fixture());
+        press(&mut app, &["r"]);
+        let c = app.confirm.clone().unwrap();
+        assert_eq!(c.plan.targets.len(), 3);
+        let gone = c.plan.targets[0].group_id.clone();
+        // that group stops being a candidate (protected as the caller's own session) while the prompt is up
+        let mut ctx = fixtures::protect();
+        ctx.caller_group = Some(gone.clone());
+        app.set_protect(ctx);
+        assert!(press(&mut app, &["y"]).is_empty(), "the old list is not sent");
+        let c = app.confirm.clone().unwrap();
+        assert!(c.prompt.starts_with("Updated: Stop 2 groups"), "{}", c.prompt);
+        assert!(c.plan.targets.iter().all(|t| t.group_id != gone));
+        match &press(&mut app, &["y"])[..] {
+            [Effect::Execute(p)] => assert_eq!(p.targets.len(), 2),
+            other => panic!("{other:?}"),
+        }
+        // nothing left to stop: the prompt closes by itself and says why
+        let mut app = app_with(fixture());
+        press(&mut app, &["r"]);
+        app.set_filter(Some("name:no-such-thing".into()));
+        assert!(press(&mut app, &["y"]).is_empty());
+        assert!(app.confirm.is_none());
+        assert!(
+            app.status.as_deref().unwrap().ends_with("nothing was sent"),
+            "{:?}",
+            app.status
+        );
+    }
+
+    /// Finding 6: `:pin NAME` / `:mute NAME` act on the named entity even when a filter hides it, set the
+    /// state instead of toggling, and leave the filter and the selection alone.
+    #[test]
+    fn pin_and_mute_by_name_act_on_the_named_entity() {
+        let mut app = app_with(fixture());
+        app.set_filter(Some("kind:daemon".into()));
+        select_group(&mut app, "daemon:gradle");
+        let eff = app.run_command("pin chrome");
+        assert_eq!(
+            eff,
+            Some(Effect::Pin {
+                fingerprint: "fp-chrome".into(),
+                pinned: true
+            })
+        );
+        assert!(app.pinned.contains("fp-chrome"));
+        let gradle_fp = app.group("daemon:gradle").unwrap().fingerprint.clone();
+        assert!(
+            !app.pinned.contains(&gradle_fp),
+            "the selected row was not touched"
+        );
+        assert_eq!(app.filter.as_deref(), Some("kind:daemon"), "filter kept");
+        assert_eq!(
+            app.selected_group().unwrap().id,
+            "daemon:gradle",
+            "selection kept"
+        );
+        // naming it again does not unpin it
+        assert_eq!(app.run_command("pin chrome"), None);
+        assert!(app.pinned.contains("fp-chrome"));
+        assert!(app.status.as_deref().unwrap().contains("already pinned"));
+        assert_eq!(
+            app.run_command("unpin chrome"),
+            Some(Effect::Pin {
+                fingerprint: "fp-chrome".into(),
+                pinned: false
+            })
+        );
+        assert!(matches!(
+            app.run_command("mute chrome"),
+            Some(Effect::Mute {
+                until_ms: Some(_),
+                ..
+            })
+        ));
+        assert_eq!(app.run_command("mute chrome"), None);
+        assert!(app.muted.contains("fp-chrome"));
+        assert!(matches!(
+            app.run_command("unmute chrome"),
+            Some(Effect::Mute { until_ms: None, .. })
+        ));
+        assert_eq!(app.run_command("pin no-such-entity"), None);
+        // without a name: the selected row, toggling like the key
+        assert!(app.run_command("pin").is_some());
+        assert!(app.pinned.contains(&gradle_fp));
+        assert!(app.run_command("pin").is_some());
+        assert!(!app.pinned.contains(&gradle_fp));
+    }
+
+    /// Finding 8: every "rank by" intent sorts by its own metric.
+    #[test]
+    fn rank_by_intents_sort_by_their_metric() {
+        let app = app_with(fixture());
+        for (label, cmd) in [
+            ("Rank by GPU memory", "sort gpu"),
+            ("Rank by idle time", "sort idle"),
+            ("Rank by CPU", "sort cpu"),
+            ("Rank by memory", "sort footprint"),
+        ] {
+            let found = [
+                "gpu hogs",
+                "idle stuff",
+                "cpu hogs",
+                "what's eating memory",
+                "most idle",
+                "top cpu",
+            ]
+            .iter()
+            .flat_map(|q| app.suggestions(q))
+            .find(|s| s.label == label);
+            if let Some(s) = found {
+                assert_eq!(s.action, PaletteAction::Command(cmd.into()), "{label}");
+            } else {
+                assert_ne!(
+                    label, "Rank by GPU memory",
+                    "the GPU query must produce its suggestion"
+                );
+            }
+        }
+    }
+
+    /// Finding 9: the rename goes to the entity the line was opened for.
+    #[test]
+    fn rename_keeps_its_target_when_the_selection_moves() {
+        let mut app = app_with(fixture());
+        select_group(&mut app, "app:google-chrome");
+        press(&mut app, &["n", "w", "e", "b"]);
+        // rows reorder / the selection moves while typing (a sample, a programmatic select)
+        select_group(&mut app, "daemon:gradle");
+        let eff = press(&mut app, &["enter"]);
+        assert_eq!(
+            eff,
+            vec![Effect::Rename {
+                fingerprint: "fp-chrome".into(),
+                alias: Some("web".into())
+            }]
+        );
+        assert_eq!(app.label(app.group("daemon:gradle").unwrap()), "GradleDaemon 9.8");
+    }
+
+    /// Finding 11: the help scroll position stops at the limit the renderer reported.
+    #[test]
+    fn help_scroll_is_clamped() {
+        let mut app = app_with(fixture());
+        press(&mut app, &["?"]);
+        app.help_max_scroll.set(7);
+        for _ in 0..50 {
+            press(&mut app, &["pagedown"]);
+        }
+        assert_eq!(app.help_scroll, 7);
+        app.on_mouse(MouseInput {
+            kind: MouseKind::ScrollDown,
+            col: 1,
+            row: 1,
+            at_ms: 1,
+        });
+        assert_eq!(app.help_scroll, 7);
+        press(&mut app, &["k"]);
+        assert_eq!(app.help_scroll, 6, "one key back up moves at once");
+    }
+
+    /// Finding 12: texts name the key of the active keymap, and `:headroom` does not promise the headline
+    /// key (which stops every candidate, and only exists in some modes).
+    #[test]
+    fn hints_name_the_active_keys() {
+        let mut app = app_with(fixture());
+        let mut km = oomtop_config::keymap::preset("htop").unwrap();
+        for binds in km.contexts.values_mut() {
+            binds.retain(|(k, _)| k != "x" && k != "u" && k != "M");
+        }
+        app.set_keymap(&km);
+        let stop = app.key_for("stop").unwrap();
+        assert_ne!(stop, "x");
+        select_group(&mut app, "daemon:gradle");
+        let k = km.clone();
+        let eff: Vec<Effect> = [stop.as_str(), "y"]
+            .iter()
+            .filter_map(|key| app.on_key(key, &k))
+            .collect();
+        let Effect::Execute(plan) = &eff[0] else {
+            panic!("{eff:?}")
+        };
+        app.on_outcomes(&[ActionOutcome {
+            target: plan.targets[0].clone(),
+            ok: true,
+            message: "sent SIGTERM".into(),
+            measured_gain: None,
+        }]);
+        let mut s = fixture();
+        s.taken_at_ms += 6_000;
+        app.update(s, &History::default());
+        let st = app.status.clone().unwrap();
+        assert!(st.contains(&format!("press {stop} again to force kill")), "{st}");
+        // unbound undo: no "(u to undo)"
+        select_group(&mut app, "app:google-chrome");
+        app.run_command("pin");
+        let st = app.status.clone().unwrap();
+        assert_eq!(app.key_for("undo"), None);
+        assert!(!st.contains("to undo"), "{st}");
+        app.on_action("pin-mode");
+        let st = app.status.clone().unwrap();
+        assert!(st.ends_with("(:mode auto to unpin)"), "{st}");
+
+        let app = app_with(fixture());
+        let lines = app.headroom_answer(Some("13G"));
+        assert!(lines.iter().all(|l| !l.contains("press r")), "{lines:?}");
+        if let Some(l) = lines.iter().find(|l| l.contains("yes after stopping")) {
+            assert!(l.ends_with("stop them in the Reclaim view (5)"), "{l}");
+        }
+    }
+
+    /// Finding 15: an insight toast does not sit on top of something reported after it.
+    #[test]
+    fn a_newer_status_beats_the_toast() {
+        let mut app = app_with(fixture());
+        app.status = Some("old status".into());
+        app.toast = Some(("Chrome grew 1.2G".into(), u64::MAX));
+        app.toast_covers = Some(app.status.clone());
+        assert_eq!(
+            app.notice(),
+            Some(Notice::Toast("Chrome grew 1.2G")),
+            "the insight covers the old status"
+        );
+        app.status = Some("GradleDaemon 9.8: sent SIGTERM".into());
+        assert_eq!(
+            app.notice(),
+            Some(Notice::Status("GradleDaemon 9.8: sent SIGTERM")),
+            "an action outcome is never hidden behind the toast"
+        );
+        app.status = None;
+        assert_eq!(app.notice(), Some(Notice::Toast("Chrome grew 1.2G")));
+        app.toast = None;
+        assert_eq!(app.notice(), None);
+    }
+
+    /// Finding 16: page size, the clock of "ignored SIGTERM", recent commands, per-view sort.
+    #[test]
+    fn smaller_fixes() {
+        // a page is what the list showed, not a guess from the terminal height
+        let mut app = app_with(fixtures::large(200));
+        app.area = Rect::new(0, 0, 120, 60);
+        app.regions.borrow_mut().list = Some((Rect::new(0, 20, 120, 9), 0));
+        app.on_action("move:page-down");
+        assert_eq!(app.selected, 9);
+
+        // the signal's time counts from when it was sent, not from the sample before it
+        let mut app = app_with(fixture());
+        select_group(&mut app, "daemon:gradle");
+        app.input_clock_ms = Some(100);
+        let mut s = fixture();
+        s.taken_at_ms += 2_000;
+        app.update(s, &History::default());
+        select_group(&mut app, "daemon:gradle");
+        press(&mut app, &["x"]);
+        app.input_clock_ms = Some(1_900); // 1.8 s after that sample arrived
+        let eff = press(&mut app, &["y"]);
+        let Effect::Execute(plan) = &eff[0] else {
+            panic!("{eff:?}")
+        };
+        app.on_outcomes(&[ActionOutcome {
+            target: plan.targets[0].clone(),
+            ok: true,
+            message: "sent SIGTERM".into(),
+            measured_gain: None,
+        }]);
+        assert_eq!(app.pending[0].sent_ms, app.now_ms() + 1_800);
+
+        // a recorded `:command` is suggested as a command when typed again, never as a filter
+        let mut app = app_with(fixture());
+        app.past_queries = vec![":sort cpu".into(), "kind:daemon".into()];
+        let s = app.suggestions("sort");
+        let recent = s.iter().find(|x| x.label == ":sort cpu").unwrap();
+        assert_eq!(recent.action, PaletteAction::Command("sort cpu".into()));
+
+        // :sort on one view leaves the other view's order alone
+        app.run_command("sort cpu");
+        assert_eq!(
+            (app.home_sort, app.proc_sort),
+            (HomeSort::Cpu, ProcSort::Footprint)
+        );
+        app.on_action("view:processes");
+        app.run_command("sort name");
+        assert_eq!((app.home_sort, app.proc_sort), (HomeSort::Cpu, ProcSort::Name));
+    }
+
+    fn flat_history(s: &Snapshot, points: usize, last: impl Fn(&str, u64) -> u64) -> History {
+        let mut h = History::default();
+        for k in (0..points).rev() {
+            h.push(oomtop_core::history::HistoryPoint {
+                t_ms: s.taken_at_ms.saturating_sub(k as u64 * 2000),
+                groups: s
+                    .groups
+                    .iter()
+                    .filter_map(|g| {
+                        let v = g.totals.footprint.value?;
+                        Some((g.id.clone(), if k == 0 { v } else { last(&g.id, v) }))
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+        }
+        h
+    }
+
+    /// UX §5.4 anomaly: a group whose footprint just jumped gets more salience than on a flat history, the
+    /// boost halves per sample instead of vanishing (rows settle, they do not flap), and it is computed in
+    /// `update` — re-ranking between samples (a filter, a pin) reuses it.
+    #[test]
+    fn anomaly_term_runs_and_decays() {
+        let s = fixture();
+        let mut calm = App::new(&Config::default());
+        calm.set_protect(fixtures::protect());
+        calm.update(s.clone(), &flat_history(&s, 12, |_, v| v));
+        assert!(calm.anomaly.is_empty(), "flat history: {:?}", calm.anomaly);
+        let base = calm.parts["other:clang"].salience;
+        let pos = |a: &App| a.ranked.iter().position(|r| r.id == "other:clang").unwrap();
+        let calm_pos = pos(&calm);
+
+        // clang sat 60 MiB lower until the latest sample
+        let spike = flat_history(
+            &s,
+            12,
+            |id, v| if id == "other:clang" { v - (60 << 20) } else { v },
+        );
+        let mut app = App::new(&Config::default());
+        app.set_protect(fixtures::protect());
+        app.update(s.clone(), &spike);
+        let a0 = app.anomaly["other:clang"];
+        assert!(a0 > 0.5, "{a0}");
+        assert_eq!(
+            app.anomaly.len(),
+            1,
+            "only the group that jumped: {:?}",
+            app.anomaly
+        );
+        assert!(app.parts["other:clang"].salience > base, "salience grew");
+        assert!(pos(&app) <= calm_pos, "never ranked lower for it");
+        // between samples: the same boost, no recomputation needed
+        let lifted = app.parts["other:clang"].salience;
+        app.set_filter(Some("kind:other".into()));
+        app.set_filter(None);
+        assert_eq!(app.parts["other:clang"].salience, lifted);
+        // next samples are flat again: halves, then is dropped
+        let mut seen = vec![a0];
+        for i in 1..=6u64 {
+            let mut n = s.clone();
+            n.taken_at_ms += i * 2000;
+            app.update(n.clone(), &flat_history(&n, 12, |_, v| v));
+            seen.push(app.anomaly.get("other:clang").copied().unwrap_or(0.0));
+        }
+        assert!((seen[1] - a0 / 2.0).abs() < 1e-9 && seen[2] < seen[1], "{seen:?}");
+        assert_eq!(*seen.last().unwrap(), 0.0, "{seen:?}");
+        assert_eq!(app.parts["other:clang"].salience, base);
+        // a group that only just appeared is not an anomaly (leading zeros are not measurements)
+        let young = flat_history(&s, 12, |id, v| if id == "other:clang" { 0 } else { v });
+        let mut app = App::new(&Config::default());
+        app.update(s.clone(), &young);
+        assert!(!app.anomaly.contains_key("other:clang"), "{:?}", app.anomaly);
+    }
+
+    /// UX §5.4 query match and the rest of the context reach the ranker: the active query (committed or
+    /// being typed) scores its matches, pins use the core's pinned affinity, cold-start priors apply to
+    /// model servers and agents, and the profile's first-seen feeds novelty.
+    #[test]
+    fn ranking_uses_the_full_context() {
+        let mut app = app_with(fixture());
+        assert!(
+            app.parts.values().all(|p| p.query == 0.0),
+            "no query, no query term"
+        );
+        assert!(app.parts["model:sd-server"].prior > 0.0 && app.parts["agent:3f2a9c01a1b2"].prior > 0.0);
+        assert_eq!(app.parts["app:google-chrome"].prior, 0.0);
+        app.set_filter(Some("chrome".into()));
+        assert!(app.parts["app:google-chrome"].query > 0.0);
+        assert_eq!(app.parts["daemon:gradle"].query, 0.0);
+        app.set_filter(None);
+        // while typing, before enter
+        press(&mut app, &["/", "g", "r", "a", "d"]);
+        assert!(app.parts["daemon:gradle"].query > 0.0);
+        assert_eq!(app.parts["app:google-chrome"].query, 0.0);
+        press(&mut app, &["esc"]);
+        assert!(app.parts.values().all(|p| p.query == 0.0));
+
+        // a pin: learned affinity replaces the prior
+        let before = app.parts["app:google-chrome"].affinity;
+        app.run_command("pin chrome");
+        assert!(app.parts["app:google-chrome"].affinity > before);
+
+        // an entity the profile has known for weeks is not "new", whatever its process start time says
+        let mut s = fixture();
+        let now = s.taken_at_ms;
+        for g in s.groups.iter_mut().filter(|g| g.id == "app:google-chrome") {
+            g.root = g.root.map(|r| ProcId::new(r.pid, now.saturating_sub(1_000)));
+        }
+        for p in s.processes.iter_mut() {
+            if s.groups
+                .iter()
+                .any(|g| g.id == "app:google-chrome" && g.root.map(|r| r.pid) == Some(p.id.pid))
+            {
+                p.id.start_time = now.saturating_sub(1_000);
+            }
+        }
+        let fresh = app_with(s.clone());
+        let known = {
+            let mut a = App::new(&Config::default());
+            a.set_protect(fixtures::protect());
+            a.set_profile(
+                HashMap::new(),
+                &[oomtop_state::EntityRecord {
+                    fingerprint: "fp-chrome".into(),
+                    display_name: "Google Chrome".into(),
+                    alias: None,
+                    pinned: false,
+                    muted_until_ms: None,
+                    first_seen_ms: now.saturating_sub(30 * 86_400_000),
+                    last_seen_ms: now,
+                }],
+                Vec::new(),
+            );
+            a.update(s.clone(), &fixtures::history_for(&s, 30));
+            a
+        };
+        assert!(
+            known.parts["app:google-chrome"].novelty < fresh.parts["app:google-chrome"].novelty,
+            "{} vs {}",
+            known.parts["app:google-chrome"].novelty,
+            fresh.parts["app:google-chrome"].novelty
+        );
+    }
+
+    /// Session ids are `agent:<rule-id>:<pid>`: the tag is the pid in full, never four digits cut out of
+    /// it; an id that still ends in a hash keeps the short hash.
+    #[test]
+    fn disambiguator_handles_both_id_forms() {
+        let g = |id: &str, pid: u32| Group {
+            id: id.into(),
+            root: Some(ProcId::new(pid, 1)),
+            ..Default::default()
+        };
+        assert_eq!(
+            disambiguator(&g("agent:claude-code:123456", 123456)),
+            "pid 123456"
+        );
+        assert_eq!(disambiguator(&g("agent:claude-code:812", 812)), "pid 812");
+        assert_eq!(disambiguator(&g("agent:3f2a9c01a1b2", 7)), "3f2a");
+        assert_eq!(disambiguator(&g("app:google-chrome", 900)), "pid 900");
+        // selection is by the whole id, whatever its form
+        let mut s = fixture();
+        for grp in s.groups.iter_mut().filter(|x| x.id == "agent:3f2a9c01a1b2") {
+            grp.id = "agent:claude-code:4242".into();
+        }
+        let mut app = app_with(s.clone());
+        select_group(&mut app, "agent:claude-code:4242");
+        let mut n = s.clone();
+        n.taken_at_ms += 2000;
+        app.update(n, &History::default());
+        assert_eq!(app.selected_group().unwrap().id, "agent:claude-code:4242");
     }
 }

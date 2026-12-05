@@ -22,7 +22,8 @@ pub const MAX_DEPTH: usize = 32;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExprError {
-    /// Byte offset into the expression.
+    /// 0-based position in the expression, counted in characters (not bytes), so "column N" is right for
+    /// non-ASCII input too.
     pub pos: usize,
     pub message: String,
 }
@@ -231,6 +232,8 @@ fn lex(src: &str) -> Result<Vec<(usize, Tok)>, ExprError> {
                 })
             }
             _ => {
+                // `c` came from one byte: for anything outside ASCII, name the real character
+                let c = src[start..].chars().next().unwrap_or(c);
                 i += c.len_utf8();
                 match c {
                     '+' => Tok::Op("+"),
@@ -481,6 +484,14 @@ fn tok_name(t: &Tok) -> String {
 
 /// Parses an expression. With `fields`, unknown identifiers are rejected (with a suggestion).
 pub fn compile(src: &str, fields: Option<&[&str]>) -> Result<Expr, ExprError> {
+    // the lexer and parser work in byte offsets; report character positions
+    compile_bytes(src, fields).map_err(|mut e| {
+        e.pos = src.char_indices().take_while(|(i, _)| *i < e.pos).count();
+        e
+    })
+}
+
+fn compile_bytes(src: &str, fields: Option<&[&str]>) -> Result<Expr, ExprError> {
     if src.len() > MAX_LEN {
         return Err(ExprError {
             pos: MAX_LEN,
@@ -833,6 +844,16 @@ mod tests {
         assert!(compile("1 2", None).is_err());
         assert!(compile("2Q", None).is_err());
         assert!(compile("", None).is_err());
+        // non-ASCII input: the real character and its character column, never a byte read as Latin-1
+        let e = compile("cpu × 2", None).unwrap_err();
+        assert_eq!(e.to_string(), "at column 5: unexpected character '×'");
+        let e = compile("1 + € + $", None).unwrap_err();
+        assert_eq!(e.to_string(), "at column 5: unexpected character '€'");
+        let e = compile("abs(1) × footprnt", Some(&fields)).unwrap_err();
+        assert!(e.message.contains('×'), "{e}");
+        // a position after a multi-byte character is a character column too
+        let e = compile("(1) 2 ×", None).unwrap_err();
+        assert_eq!(e.pos, 6, "{e}");
         assert!(compile(&"(".repeat(40), None)
             .unwrap_err()
             .message

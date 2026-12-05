@@ -13,8 +13,10 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # The nightly run has its own group: a push to main must not cancel the perf job, and the nightly must not
+  # cancel a push's checks (both run on refs/heads/main).
+  group: ci-${{ github.event_name == 'schedule' && 'nightly' || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -140,9 +142,11 @@ jobs:
               t = time.monotonic()
               subprocess.run(["target/release/oomtop", "json", "--compact", "--offline"], check=True, stdout=subprocess.DEVNULL)
               best = min(best, time.monotonic() - t)
-          # `json` takes two samples 250 ms apart by design; budget: 250 ms + 300 ms first frame.
-          print(f"oomtop json: best of 5 = {best*1000:.0f} ms")
-          assert best < 0.55 + 0.5, f"first snapshot too slow: {best:.3f}s"
+          # `json` takes two samples 150 ms apart by design (engine::ON_DEMAND_GAP_MS); SPEC §14 budget:
+          # 150 ms gap + 300 ms first frame. Shared runners are noisy, so the gate adds 0.5 s of slack.
+          budget, slack = 0.150 + 0.300, 0.5
+          print(f"oomtop json: best of 5 = {best*1000:.0f} ms (budget {budget*1000:.0f} ms + {slack*1000:.0f} ms CI slack)")
+          assert best < budget + slack, f"first snapshot too slow: {best:.3f}s"
           EOF
 
   deny:

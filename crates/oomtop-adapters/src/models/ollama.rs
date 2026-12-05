@@ -1,9 +1,12 @@
-//! Ollama: `/api/ps` (loaded models), `/api/tags` (installed models), gentle unload (`keep_alive: 0`).
+//! Ollama: `/api/ps` (loaded models), gentle unload (`keep_alive: 0`). `/api/tags` (installed models) is
+//! available through [`installed`] but is not part of the per-sample probe: installed models come from the
+//! on-disk index (`model_index`, which reads the same manifests without a running server).
 //!
 //! `/api/ps` `size` is the model's whole memory (weights + KV cache + compute graph). When the weights blob
 //! can be found through the local manifest, `weights_bytes` is the blob size (exact) and `kv_bytes` is the
 //! rest (estimate); otherwise `weights_bytes` is the reported total, marked as an estimate.
 
+use super::Deadline;
 use crate::env::HostEnv;
 use crate::http::{get_json, post_json};
 use crate::AdapterError;
@@ -181,10 +184,10 @@ pub fn model_blob(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
 pub(crate) fn enrich(
     ms: &mut ModelServer,
     ep: &str,
-    timeout: Duration,
+    dl: Deadline,
     env: &HostEnv,
 ) -> Result<(), AdapterError> {
-    let v = get_json(&format!("{ep}/api/ps"), timeout)?;
+    let v = get_json(&format!("{ep}/api/ps"), dl.left()?)?;
     let dirs = env.ollama_dirs();
     ms.models = parse_ps(&v)
         .into_iter()
@@ -229,7 +232,7 @@ pub(crate) fn enrich(
     Ok(())
 }
 
-/// Installed models from a running server (`/api/tags`).
+/// Installed models from a running server (`/api/tags`). Not called by the probe (see the module docs).
 pub fn installed(ep: &str, timeout: Duration) -> Result<Vec<TagModel>, AdapterError> {
     Ok(parse_ollama_tags(&get_json(&format!("{ep}/api/tags"), timeout)?))
 }

@@ -1,4 +1,4 @@
-/* oomtop site: page interactions (no framework, no build step). The 3D scene lives in city.js. */
+/* oomtop site: page interactions (no framework, no build step). */
 (function () {
   "use strict";
 
@@ -9,9 +9,8 @@
     if (Math.abs(b) >= GiB) return (b / GiB).toFixed(1) + " GiB";
     return (b / MiB).toFixed(1) + " MiB";
   }
-  window.oomtopFmt = fmt;
 
-  var snapshot = window.oomtopSnapshot = fetch("data/snapshot.json").then(function (r) {
+  var snapshot = fetch("data/snapshot.json").then(function (r) {
     if (!r.ok) throw new Error("snapshot " + r.status);
     return r.json();
   });
@@ -33,12 +32,51 @@
       root.dataset.theme = next;
       try { localStorage.setItem("oomtop-theme", next); } catch (e) {}
       labelToggle();
-      window.dispatchEvent(new CustomEvent("oomtop-theme"));
     });
     window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () {
       labelToggle();
-      window.dispatchEvent(new CustomEvent("oomtop-theme"));
     });
+  }
+
+
+  /* ── hero window: tilted back, flattens as you scroll ── */
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var heroWin = document.getElementById("hero-win");
+  if (heroWin && !reduce.matches) {
+    var ticking = false;
+    var tilt = function () {
+      ticking = false;
+      var p = Math.min(1, Math.max(0, window.scrollY / (window.innerHeight * 0.55)));
+      heroWin.style.setProperty("--tilt", (1 - p).toFixed(3));
+    };
+    window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(tilt); } }, { passive: true });
+    tilt();
+  }
+
+  /* ── smooth in-page anchors (not CSS scroll-behavior, so programmatic scrolls stay instant) ── */
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href^="#"]');
+    if (!a || a.getAttribute("href").length < 2) return;
+    var t = document.getElementById(a.getAttribute("href").slice(1));
+    if (!t) return;
+    e.preventDefault();
+    t.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
+    history.pushState(null, "", a.getAttribute("href"));
+    if (t.id !== "top") { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); }
+  });
+
+  /* ── scroll reveal ── */
+  var revs = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window && !reduce.matches) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
+    revs.forEach(function (el, i) {
+      if (el.closest(".bento")) el.style.transitionDelay = (Array.prototype.indexOf.call(el.parentNode.children, el) * 45) + "ms";
+      io.observe(el);
+    });
+  } else {
+    revs.forEach(function (el) { el.classList.add("in"); });
   }
 
   /* ── tabs (WAI-ARIA tabs pattern) ── */
@@ -53,12 +91,6 @@
         if (p) p.hidden = !on;
       });
       if (focus) tab.focus();
-      var note = document.getElementById("cta-note");
-      if (note && box.contains(note)) {
-        note.textContent = tab.id === "cta-tab-brew"
-          ? "Homebrew goes live with the first tagged release. Today: build from source (Rust 1.88+)."
-          : "Works today on macOS and Linux with Rust 1.88+. Binary at target/release/oomtop.";
-      }
     }
     tabs.forEach(function (t, i) {
       t.addEventListener("click", function () { select(t, false); });
@@ -95,12 +127,8 @@
 
   /* ── data-driven bits ── */
   snapshot.then(function (d) {
-    var vals = {
-      total: d.memory.total, swap_used: d.memory.swap_used, swap_total: d.memory.swap_total, headroom: d.headroom.bytes
-    };
-    document.querySelectorAll("[data-fmt]").forEach(function (el) {
-      var k = el.getAttribute("data-fmt");
-      if (k in vals) el.textContent = k === "total" ? Math.round(vals[k] / GiB) + " GiB" : fmt(vals[k]);
+    document.querySelectorAll('[data-fmt="headroom"]').forEach(function (el) {
+      el.textContent = fmt(d.headroom.bytes);
     });
     memBar(d);
     calc(d);
@@ -108,7 +136,8 @@
     console.warn("oomtop: snapshot unavailable", err);
   });
 
-  /* Mem[…] bar, with the TUI's glyphs: apps | · compressed * · wired = · cache . */
+  /* Mem[…] bar, with the TUI's glyphs: apps | · compressed * · wired = · cache .
+     No GPU/Metal segment (#): the recorded snapshot has no GPU data (the page says so next to the bar). */
   function memBar(d) {
     var bar = document.getElementById("membar-bar");
     if (!bar) return;
@@ -145,11 +174,11 @@
     var lg = document.getElementById("membar-legend");
     parts.forEach(function (p) {
       var li = document.createElement("li");
-      li.innerHTML = '<span class="glyph ' + p.cls + '">' + (p.g === " " ? "&nbsp;" : p.g) + '</span><span>' + p.label + '</span><span class="v">' + fmt(p.v) + "</span>";
+      li.innerHTML = '<span class="glyph ' + p.cls + '">' + (p.g === " " ? "&nbsp;" : p.g) + '</span><span class="v">' + fmt(p.v) + '</span><span class="lbl">' + p.label + "</span>";
       lg.appendChild(li);
     });
     var li2 = document.createElement("li");
-    li2.innerHTML = '<span class="glyph">~</span><span>swap</span><span class="v">' + fmt(m.swap_used) + " / " + fmt(m.swap_total) + "</span>";
+    li2.innerHTML = '<span class="glyph g-wired">~</span><span class="v">' + fmt(m.swap_used) + '</span><span class="lbl">swap of ' + fmt(m.swap_total) + "</span>";
     lg.appendChild(li2);
   }
 
@@ -165,7 +194,6 @@
     }
     return { answer: "no", exit: 4, reclaim: [], gain: gain, shortfall: need - h - gain };
   }
-  window.oomtopHeadroom = headroomAnswer;
 
   function listJoin(a) {
     if (a.length <= 1) return a.join("");
@@ -180,7 +208,6 @@
     }
     return "No: " + n + " doesn't fit — short by " + fmt(r.shortfall) + " even after reclaiming ≈" + fmt(r.gain) + ".";
   }
-  window.oomtopSentence = sentence;
 
   function calc(d) {
     var input = document.getElementById("need");

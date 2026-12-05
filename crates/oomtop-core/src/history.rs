@@ -10,6 +10,9 @@ pub const DEFAULT_RETENTION_MS: u64 = 10 * 60 * 1000;
 /// Per-process entries kept per point (top N by footprint). 50 × 24 B per point keeps the 10-minute ring
 /// small (SPEC §14 RSS budget); only the biggest processes matter for trends.
 pub const TOP_PROCS: usize = 50;
+/// A point whose timestamp is at most this far behind the newest one is kept at the newest timestamp
+/// (a small clock correction); further behind, the clock was stepped back and the ring restarts.
+pub const BACKSTEP_TOLERANCE_MS: u64 = 2_000;
 
 /// Stable 64-bit key of a group id (FNV-1a). History stores keys, not a `String` per group per point: a
 /// 10-minute ring of ~400 groups would otherwise hold ~120k small heap strings (SPEC §14).
@@ -112,11 +115,21 @@ impl History {
         }
     }
 
-    /// Appends a point (out-of-order points are dropped) and evicts points older than the retention.
+    /// Appends a point and evicts points older than the retention.
+    ///
+    /// Timestamps are wall-clock, so they can go backwards (NTP step, manual change, VM time sync, a replay
+    /// that restarts). A point up to [`BACKSTEP_TOLERANCE_MS`] behind the newest one is stored at the newest
+    /// timestamp. A larger step back **restarts the ring** from this point (like `ModeMachine` restarts its
+    /// timers): the old timestamps are no longer comparable, and dropping the new samples instead would
+    /// freeze sparklines and leave a stale forecast for as long as the step was.
     pub fn push(&mut self, mut p: HistoryPoint) {
         if let Some(last) = self.points.back() {
             if p.t_ms < last.t_ms {
-                return;
+                if last.t_ms - p.t_ms <= BACKSTEP_TOLERANCE_MS {
+                    p.t_ms = last.t_ms;
+                } else {
+                    self.points.clear();
+                }
             }
         }
         if !p.groups.is_empty() {
@@ -208,6 +221,33 @@ mod tests {
         let s = h.series(5_000, |p| p.available.map(|v| v as f64));
         assert_eq!(s.len(), 6);
         assert_eq!(s[0], (0.0, 24.0));
+    }
+
+    #[test]
+    fn a_backward_clock_step_restarts_the_ring_instead_of_freezing_it() {
+        let pt = |t_ms: u64, v: u64| HistoryPoint {
+            t_ms,
+            available: Some(v),
+            ..Default::default()
+        };
+        let mut h = History::default();
+        for i in 0..100u64 {
+            h.push(pt(1_000_000 + i * 2_000, i));
+        }
+        assert_eq!(h.len(), 100);
+        // The wall clock is stepped back by 10 minutes: new samples must keep arriving.
+        let back = 1_000_000 + 99 * 2_000 - 600_000;
+        h.push(pt(back, 500));
+        assert_eq!(h.len(), 1);
+        assert_eq!(h.last().unwrap().available, Some(500));
+        h.push(pt(back + 2_000, 501));
+        assert_eq!(h.len(), 2);
+        assert_eq!(h.series(60_000, |p| p.available.map(|v| v as f64)).len(), 2);
+        // A correction smaller than the tolerance keeps the history; the point lands on the newest timestamp.
+        h.push(pt(back + 2_000 - 300, 502));
+        assert_eq!(h.len(), 3);
+        assert_eq!(h.last().unwrap().t_ms, back + 2_000);
+        assert_eq!(h.last().unwrap().available, Some(502));
     }
 
     #[test]

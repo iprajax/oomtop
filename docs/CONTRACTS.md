@@ -115,8 +115,10 @@ first_seen_ms, last_seen_ms, last_active_ms }`, `AttributionContext { rules, lin
 `CompiledRules` memoizes rule matches, heuristic labels and fingerprints by the process's identity fields.
 Order: rule root (merging into a same-rule ancestor or the session group) → session marker → responsible pid →
 ancestry → lineage (only if re-parented: recorded ppid > 1, now 1) → heuristic top-level root (apps keyed by
-bundle name, e.g. `app:google-chrome`). Agent roots inherit the session id of their marker-carrying
-descendants, so a session's group id is `agent:<hash12>` and survives restarts. Every process lands in exactly
+bundle name, e.g. `app:google-chrome`). A session's group id is `agent:<rule-id>:<root pid>`, stable for the
+life of the session root. Agent roots learn the (hashed) session id of their marker-carrying descendants from the
+rule's own `session_key`; `agent:<hash12>` is only the session alias (marker lookups, dead-session owners, old
+journals). With several ids the parent's session wins, else the innermost. Every process lands in exactly
 one group; groups are sorted by footprint desc. Group ids are stable across samples for the same root.
 
 ### idle.rs — SPEC §7
@@ -276,29 +278,41 @@ round 2: every summary in the configured `format.memory_units`, like the CLI; `D
 `Server::{new, handle(&Value) -> Option<Value>}`, `tool_definitions(allow_actions)`, `PROTOCOL_VERSION =
 "2025-06-18"`. Newline-delimited JSON-RPC over stdio. Tools: get_headroom, can_fit, top_consumers, list_groups,
 list_model_servers, list_sandboxes, explain_slowdown, suggest_reclaim (all `readOnlyHint`); `reclaim` only with
-`allow_actions` — the elicitation round-trip is M3; until then it executes nothing and returns the command.
-Results carry `structuredContent` and a text copy; snapshots are redacted.
+`allow_actions`: it asks the user through an MCP elicitation and signals only after an explicit accept; when the
+client has no elicitation support (or the user declines) it executes nothing and returns the `oomtop reclaim` command.
+Results carry `structuredContent` and a text copy; snapshots are redacted. Group ids in results are exported
+ids (`exported_group_id(&raw, id)`: a redacted label, UUID or long-hex part becomes `redacted-<8 hex>`);
+`resolve_group_id(&raw, id) -> Option<String>` maps an exported or raw id back to the raw one (used by MCP
+`reclaim` and `oomtop reclaim --groups`). After an accepted reclaim the server re-samples every
+`REMEASURE_INTERVAL` (250 ms) up to `REMEASURE_MAX` (2 s); `outcomes[].state` is exited / exiting /
+still_running / unloaded / failed, with `waited_ms`. `suggest_reclaim.total_swap_gain` is nullable.
 
 ## oomtop-serve — owner: MCP/serve builder
 
+Std-only HTTP/1.1 server (no `tiny_http`; that crate is now only a dev-dependency of `oomtop-adapters`' tests):
+one request per connection, 408 / 431 on slow or oversized requests, `/healthz` 503 when sampling has stalled.
+`serve_http_with(ServeOptions, ServeExtras)`, `ServeLimits`, `host_allowed(host, bound_loopback, &allowed)`
+(the `Host` check, on loopback and non-loopback binds; `serve --allow-host`), `normalize_path`.
 `ServeOptions { listen, provider, refresh, max_requests, on_ready }`, `serve_http(ServeOptions)`,
 `route(path, &Snapshot, &HeadroomConfig) -> (status, content_type, body)`, `prometheus_text(&Snapshot, &Headroom)`,
-`DEFAULT_LISTEN = "127.0.0.1:9469"`. Endpoints `/healthz`, `/snapshot` (redacted), `/headroom`, `/metrics`.
-Per-group series are aggregated by `(kind, label)`; no per-pid series.
+`DEFAULT_LISTEN = "127.0.0.1:9469"`. Endpoints `/api/snapshot` (redacted), `/api/headroom`, `/api/why`, `/api` (route list), `/healthz`, `/metrics`;
+`/snapshot`, `/headroom`, `/why` are unprefixed aliases.
+Per-group series are aggregated by `(kind, label)`; no per-pid series; at most `MAX_GROUP_SERIES` (50) per
+metric, and that count includes the per-kind `(other)` series.
 
 ## oomtop-cli — owner: CLI/integration builder
 
 Binary `oomtop` (`src/main.rs` → `oomtop_cli::run(args) -> i32`). Global flags: `--config`, `--no-learn`,
 `--plain`, `--ascii`, `--theme`, `--color`, `--offline`, `--replay FIXTURE`, `--set KEY=VALUE`.
 Subcommands: `headroom [--need SIZE | --model PATH] [--ctx N] [--json]`, `why [--json]`,
-`reclaim [--dry-run] [--yes] [--groups a,b] [--json]`, `json`, `ndjson [--interval 2s] [--count N]`,
-`serve [--listen]`, `mcp [--allow-actions]`, `doctor [--json]`,
+`reclaim [--dry-run] [--yes] [--groups a,b] [--wait 5s] [--json]`, `models [--json] [--no-hash]`, `json`, `ndjson [--interval 2s] [--count N]`,
+`serve [--listen] [--allow-host NAME]`, `mcp [--allow-actions]`, `doctor [--json] [--no-probe]`,
 `config init [--force] [--print] | edit [--host] | print [--effective] [--origin] | validate |
 set KEY VALUE [--layer user|host|dropin:<name>] | schema`, `theme list | preview | check | import | export`,
 `keys list [--conflicts] [--preset]`, `profile show | export | reset [--yes] | stats`.
 `engine::Engine::{live(&Config, Option<StateDb>, on_demand, offline), replay(&Config, &Path), enrich(Snapshot),
 flush(), self_group(&Snapshot), state_mut()}` implements `SnapshotProvider` (on-demand = two samples 150 ms
-apart, or one when the previous call's sample is ≤ 30 s old; `snapshot_now` forces every source); `actuator::SignalActuator` implements `Actuator`. Exit codes: 0 ok/yes · 1 error · 2 usage ·
+apart, or one when the previous call's sample is ≤ 30 s old; `snapshot_now` forces every source); `actuator::SignalActuator` implements `Actuator`. `MAX_DURATION` (366 d) bounds every duration flag (longer = exit 2). Exit codes: 0 ok/yes · 1 error · 2 usage ·
 3 yes after reclaim · 4 no.
 
 ---

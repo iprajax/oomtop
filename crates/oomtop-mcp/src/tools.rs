@@ -54,6 +54,11 @@ pub const RECLAIM_STATUSES: [&str; 9] = [
     "failed",
 ];
 
+/// Values of `reclaim.outcomes[].state` after the bounded wait: the root is gone; still listed but a zombie
+/// or visibly shrinking; still there with no sign of exiting; a graceful unload (the server keeps running);
+/// the action failed.
+pub const OUTCOME_STATES: [&str; 5] = ["exited", "exiting", "still_running", "unloaded", "failed"];
+
 /// Whether `name` is a registered tool for this configuration.
 pub fn is_tool(name: &str, allow_actions: bool) -> bool {
     READ_ONLY_TOOLS.contains(&name) || (allow_actions && name == RECLAIM)
@@ -423,7 +428,7 @@ fn output_schema(name: &str) -> Value {
             vec![
                 ("candidates", arr(candidate_schema())),
                 ("total_gain", uint()),
-                ("total_swap_gain", uint()),
+                ("total_swap_gain", nullable("integer")),
                 ("headroom", nullable("integer")),
                 ("headroom_after", nullable("integer")),
                 ("excluded", arr(t("string"))),
@@ -477,6 +482,7 @@ fn output_schema(name: &str) -> Value {
                             ("ok", t("boolean")),
                             ("message", t("string")),
                             ("exited", t("boolean")),
+                            ("state", json!({ "type": "string", "enum": OUTCOME_STATES })),
                         ],
                         &["group_id", "pid", "ok", "message"],
                     )),
@@ -486,6 +492,7 @@ fn output_schema(name: &str) -> Value {
                 ("available_before", nullable("integer")),
                 ("available_after", nullable("integer")),
                 ("user_action", nullable("string")),
+                ("waited_ms", nullable("integer")),
                 ("command", nullable("string")),
             ],
             &["status", "executed", "targets", "refused", "outcomes", "command"],

@@ -166,23 +166,35 @@ fn largest_line(s: &Snapshot) -> Option<String> {
     (!top.is_empty()).then(|| format!("largest: {}", top.join(", ")))
 }
 
-/// How long swap used has been rising (seconds), from the history tail.
+/// How long swap used has been rising (seconds) and by how much, from the history tail. The run ends at the
+/// newest sample and starts where the growth starts: a flat lead-in before it is **not** part of the run
+/// (10 flat minutes followed by one minute of growth is "1 min", at that minute's rate).
 fn swap_growth_s(history: &History) -> Option<(u64, u64)> {
     let pts: Vec<(u64, u64)> = history
         .iter()
         .filter_map(|p| Some((p.t_ms, p.swap_used?)))
         .collect();
     let (&(t_last, v_last), rest) = pts.split_last()?;
-    let mut start = (t_last, v_last);
+    // Non-decreasing run, newest first (`run[0]` is the newest sample).
+    let mut run = vec![(t_last, v_last)];
     let mut next_v = v_last;
     for &(t, v) in rest.iter().rev() {
         // tolerate small dips (1 %) so sampling noise doesn't cut the run
         if v > next_v.saturating_add(next_v / 100) {
             break;
         }
-        start = (t, v);
+        run.push((t, v));
         next_v = v;
     }
+    // Trim the flat lead-in: growth starts at the newest sample that is still at the run's floor (within
+    // 1 % of the total growth, for noise).
+    let floor = run.iter().map(|p| p.1).min().unwrap_or(v_last);
+    let noise = v_last.saturating_sub(floor) / 100;
+    let start = run
+        .iter()
+        .find(|p| p.1 <= floor.saturating_add(noise))
+        .copied()
+        .unwrap_or((t_last, v_last));
     let dur = t_last.saturating_sub(start.0) / 1000;
     let grown = v_last.saturating_sub(start.1);
     (dur >= 60 && grown > 0).then_some((dur, grown))
@@ -219,11 +231,17 @@ pub fn explain(s: &Snapshot, history: &History) -> Vec<Cause> {
                 f.killer.map(killer_label).unwrap_or("the OOM killer")
             ),
         };
+        // A pressure (PSI %) threshold, or a swap-% one without a known swap size, has no byte rate
+        // (`rate_per_min` is 0): say that it is rising, never "0B/min".
+        let has_rate = f.rate_per_min.is_finite() && f.rate_per_min.abs() >= 1.0;
         let rate = format_bytes_short(f.rate_per_min.abs() as u64);
         let trend = match f.target {
-            ForecastTarget::SwapExhaustion => format!("swap used +{rate}/min"),
-            ForecastTarget::AvailableExhaustion => format!("available −{rate}/min"),
-            ForecastTarget::KillerThreshold => format!("{rate}/min toward the threshold"),
+            ForecastTarget::SwapExhaustion if has_rate => format!("swap used +{rate}/min"),
+            ForecastTarget::SwapExhaustion => "swap used rising".to_string(),
+            ForecastTarget::AvailableExhaustion if has_rate => format!("available −{rate}/min"),
+            ForecastTarget::AvailableExhaustion => "available falling".to_string(),
+            ForecastTarget::KillerThreshold if has_rate => format!("{rate}/min toward the threshold"),
+            ForecastTarget::KillerThreshold => "rising steadily toward the threshold".to_string(),
         };
         let mut evidence = vec![format!(
             "{trend} over {} (R² {:.2})",
@@ -574,6 +592,88 @@ pub fn explain(s: &Snapshot, history: &History) -> Vec<Cause> {
 mod tests {
     use super::*;
     use crate::model::{ClusterFreq, Measured};
+
+    fn swap_history(points: &[(u64, u64)]) -> History {
+        let mut h = History::default();
+        for &(t_s, used) in points {
+            h.push(crate::history::HistoryPoint {
+                t_ms: t_s * 1000,
+                swap_used: Some(used),
+                swap_total: Some(16 << 30),
+                ..Default::default()
+            });
+        }
+        h
+    }
+
+    #[test]
+    fn flat_lead_in_is_not_swap_growth() {
+        const MIB: u64 = 1 << 20;
+        // Flat at 2 GiB for 8 min, then +5 MiB/s (300 MiB/min) for 2 min.
+        let pts: Vec<(u64, u64)> = (0..=120u64)
+            .map(|i| {
+                let t = i * 5;
+                (t, 2048 * MIB + t.saturating_sub(480) * 5 * MIB)
+            })
+            .collect();
+        let h = swap_history(&pts);
+        let (dur, grown) = swap_growth_s(&h).expect("growth");
+        assert_eq!(dur, 120, "the 8 flat minutes are not growth");
+        assert_eq!(grown, 600 * MIB);
+
+        // Without in/out rates the storm is judged at the growth's own pace (300 MiB/min ≥ 100), not at
+        // 600 MiB spread over 10 min (60 MiB/min, which used to hide it).
+        let s = Snapshot::default();
+        let causes = explain(&s, &h);
+        let storm = causes
+            .iter()
+            .find(|c| c.kind == CauseKind::SwapStorm)
+            .expect("swap storm");
+        assert!(storm.evidence[0].contains("in 2m"), "{:?}", storm.evidence);
+
+        // With rates, the duration next to them is the growth's, not the whole history's.
+        let mut s = Snapshot::default();
+        s.memory.swap_in_per_min = Measured::exact(200 * MIB, "t");
+        s.memory.swap_out_per_min = Measured::exact(300 * MIB, "t");
+        let causes = explain(&s, &h);
+        let storm = causes.iter().find(|c| c.kind == CauseKind::SwapStorm).unwrap();
+        assert!(storm.evidence[0].ends_with("for 2m"), "{:?}", storm.evidence);
+
+        // Entirely flat: no growth. Steady growth from the start: the whole run.
+        let flat: Vec<(u64, u64)> = (0..=60u64).map(|i| (i * 5, 2048 * MIB)).collect();
+        assert_eq!(swap_growth_s(&swap_history(&flat)), None);
+        let steady: Vec<(u64, u64)> = (0..=60u64).map(|i| (i * 5, 2048 * MIB + i * MIB)).collect();
+        assert_eq!(swap_growth_s(&swap_history(&steady)), Some((300, 60 * MIB)));
+    }
+
+    #[test]
+    fn forecast_without_a_byte_rate_never_prints_zero_per_minute() {
+        use crate::model::Forecast;
+        let mut s = Snapshot::default();
+        // systemd-oomd memory-pressure threshold: PSI has no byte rate.
+        s.oom.forecast = Some(Forecast {
+            target: ForecastTarget::KillerThreshold,
+            killer: Some(OomKiller::SystemdOomd),
+            eta_s: 400,
+            confidence: 0.93,
+            rate_per_min: 0.0,
+            window_s: 180,
+        });
+        let causes = explain(&s, &History::default());
+        let c = causes.iter().find(|c| c.kind == CauseKind::OomImminent).unwrap();
+        assert_eq!(
+            c.evidence[0],
+            "rising steadily toward the threshold over 3m (R² 0.93)"
+        );
+        assert!(c.evidence.iter().all(|e| !e.contains("0B")), "{:?}", c.evidence);
+        // A byte rate is still shown when there is one.
+        s.oom.forecast.as_mut().unwrap().rate_per_min = 250.0 * 1024.0 * 1024.0;
+        let causes = explain(&s, &History::default());
+        assert_eq!(
+            causes[0].evidence[0],
+            "250M/min toward the threshold over 3m (R² 0.93)"
+        );
+    }
 
     #[test]
     fn idle_machine_reports_nothing_throttle_related() {

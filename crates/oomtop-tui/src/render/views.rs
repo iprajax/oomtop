@@ -4,7 +4,7 @@
 
 use super::widgets::{column_chart, sparkline, sparkline_u64};
 use super::{put, rjust, rule, Ctx};
-use crate::app::{Input, Row, RowKey, View};
+use crate::app::{ConfirmInline, Input, Notice, Row, RowKey, View};
 use crate::layout::{scroll_offset, HitTarget, LayoutClass, Regions};
 use oomtop_core::modes::Mode;
 use oomtop_core::units::format_duration;
@@ -13,7 +13,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Span};
-use unicode_width::UnicodeWidthStr;
+use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 type L = Line<'static>;
 
@@ -1095,7 +1095,15 @@ fn row_line(c: &Ctx, rows: &[Row], i: usize, selected: bool, w: usize) -> L {
     let app = c.app;
     if let Some(conf) = &app.confirm {
         if conf.row.as_ref() == Some(&row.key) {
-            let text = format!(" {} {}", c.g.warn, conf.prompt);
+            // The whole prompt when the row holds it; otherwise the question here and the complete text
+            // (warnings and "y / n" included) on the message line — it is never cut.
+            let full = format!(" {} {}", c.g.warn, conf.prompt);
+            let (text, how) = if full.width() <= w {
+                (full, ConfirmInline::Full)
+            } else {
+                (format!(" {} {}", c.g.warn, conf.question), ConfirmInline::Clipped)
+            };
+            app.confirm_inline.set(how);
             return Line::from(sp(
                 c.fit(&text, w),
                 c.t("state.warn").add_modifier(Modifier::REVERSED),
@@ -1210,9 +1218,13 @@ fn list(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions, max_rows: Opt
 fn chips_line(c: &Ctx, w: usize, y: u16, x0: u16, regions: &mut Regions) -> L {
     let app = c.app;
     if app.chips.is_empty() {
+        let how = match app.key_for("pin") {
+            Some(k) => format!("{k} pins the selected row"),
+            None => ":pin NAME pins an entity".to_string(),
+        };
         return Line::from(sp(
             c.fit(
-                "   nothing pinned yet — p pins the selected row; what you open often shows up here",
+                &format!("   nothing pinned yet — {how}; what you open often shows up here"),
                 w,
             ),
             c.t("ui.muted"),
@@ -1374,9 +1386,11 @@ fn leftovers_card(c: &Ctx, w: usize) -> Option<L> {
         })
         .collect();
     let more = orphans.len().saturating_sub(3);
+    // the key really bound to the headline action (as in the header), not the default's letter
     let key = app
         .headline
         .action_key
+        .and_then(|_| app.key_for("headline-action"))
         .map(|k| format!(" {} {k} reclaims", c.g.sep))
         .unwrap_or_default();
     let text = format!(
@@ -1766,7 +1780,15 @@ fn reclaim(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
             buf,
             area,
             y,
-            &rule(c, "Candidates", "largest gain first · x stop (confirms)", w),
+            &rule(
+                c,
+                "Candidates",
+                &format!(
+                    "largest gain first · {} stop (confirms)",
+                    app.key_or("stop", ":stop")
+                ),
+                w,
+            ),
         );
         y += 1;
     }
@@ -1909,10 +1931,7 @@ fn timeline(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
                     .map(|(b, a)| crate::format::precise_duration(b.t_ms.saturating_sub(a.t_ms) / 1000))
                     .unwrap_or_else(|| "0s".into())
             ),
-            &format!(
-                "h/l scrub {} pgup/pgdn 1 min {} g oldest {} G live",
-                c.g.sep, c.g.sep, c.g.sep
-            ),
+            &timeline_keys(c),
             w,
         ),
     );
@@ -2294,7 +2313,16 @@ fn process_details(c: &Ctx, p: &Process, w: usize) -> Vec<L> {
         ));
     }
     if !p.markers.keys.is_empty() {
-        extra.push(format!("markers {}", p.markers.keys.join(",")));
+        // `KEY=<hash>` entries (several *SESSION_ID keys on one process) show the key name only: the hash
+        // is an internal discriminator, not something to read.
+        let mut names: Vec<&str> = Vec::new();
+        for k in &p.markers.keys {
+            let name = k.split('=').next().unwrap_or(k);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        extra.push(format!("markers {}", names.join(",")));
     }
     if let Some(o) = p.oom_score {
         extra.push(format!("oom_score {o}"));
@@ -2478,10 +2506,14 @@ pub(crate) fn focus(c: &Ctx, buf: &mut Buffer, area: Rect) {
             c,
             &format!("Watch {s} {}", app.label(g)),
             &format!(
-                "{} {s} {} process{} {s} w/esc leave",
+                "{} {s} {} process{} {s} {} leave",
                 g.kind.alias(),
                 g.totals.process_count,
-                if g.totals.process_count == 1 { "" } else { "es" }
+                if g.totals.process_count == 1 { "" } else { "es" },
+                match app.key_for("watch") {
+                    Some(k) => format!("{k}/esc"),
+                    None => "esc".to_string(),
+                }
             ),
             w,
         ),
@@ -2744,9 +2776,133 @@ pub(crate) fn focus(c: &Ctx, buf: &mut Buffer, area: Rect) {
 // Message line & footer
 // -------------------------------------------------------------------------------------------------------
 
-/// The line above the footer: input, confirmation hint, toast or status (in that priority).
-pub(crate) fn message_line(c: &Ctx, width: usize) -> Option<(L, ())> {
+/// The Timeline's key hints from the active keymap ("h/l scrub · pgup/pgdn 1 min · g oldest · G live" with
+/// the default keys); actions without a key are left out.
+fn timeline_keys(c: &Ctx) -> String {
     let app = c.app;
+    let pair = |a: &str, b: &str| match (app.key_for(a), app.key_for(b)) {
+        (Some(x), Some(y)) => Some(format!("{x}/{y}")),
+        (Some(x), None) | (None, Some(x)) => Some(x),
+        (None, None) => None,
+    };
+    let parts: Vec<String> = [
+        pair("collapse", "expand").map(|k| format!("{k} scrub")),
+        pair("move:page-up", "move:page-down").map(|k| format!("{k} 1 min")),
+        app.key_for("move:top").map(|k| format!("{k} oldest")),
+        app.key_for("move:bottom").map(|k| format!("{k} live")),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    parts.join(&format!(" {} ", c.g.sep))
+}
+
+/// Most rows the message area takes (a wrapped confirmation); everything else is one row.
+pub(crate) const MESSAGE_ROWS: usize = 4;
+
+/// Greedy word wrap by display width; a word wider than the line is split.
+pub(crate) fn wrap(text: &str, width: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    if width == 0 {
+        return out;
+    }
+    let mut cur = String::new();
+    let mut cur_w = 0usize;
+    for word in text.split_whitespace() {
+        let ww = word.width();
+        if cur_w > 0 && cur_w + 1 + ww <= width {
+            cur.push(' ');
+            cur.push_str(word);
+            cur_w += 1 + ww;
+            continue;
+        }
+        if cur_w > 0 {
+            out.push(std::mem::take(&mut cur));
+            cur_w = 0;
+        }
+        if ww <= width {
+            cur.push_str(word);
+            cur_w = ww;
+            continue;
+        }
+        for ch in word.chars() {
+            let cw = ch.width().unwrap_or(0);
+            if cur_w + cw > width && cur_w > 0 {
+                out.push(std::mem::take(&mut cur));
+                cur_w = 0;
+            }
+            cur.push(ch);
+            cur_w += cw;
+        }
+    }
+    if cur_w > 0 {
+        out.push(cur);
+    }
+    out
+}
+
+/// The whole confirmation prompt for the message area, wrapped to `width`, at most `rows` lines. When it
+/// does not fit, the question is shortened — never the tail (the warnings and "y / n").
+pub(crate) fn confirm_lines(c: &Ctx, conf: &crate::app::Confirm, width: usize, rows: usize) -> Vec<L> {
+    let st = c.t("state.warn");
+    let inner = width.saturating_sub(3).max(1);
+    let lead = |i: usize, s: String| -> L {
+        let mark = if i == 0 {
+            format!(" {} ", c.g.warn)
+        } else {
+            "   ".to_string()
+        };
+        Line::from(sp(format!("{mark}{s}"), st))
+    };
+    let rows = rows.max(1);
+    let all = wrap(&conf.prompt, inner);
+    if all.len() <= rows {
+        return all.into_iter().enumerate().map(|(i, s)| lead(i, s)).collect();
+    }
+    let mut tail = wrap(&conf.tail, inner);
+    if tail.len() > rows {
+        // more warnings than rows: the last ones and "y / n" stay
+        tail.drain(..tail.len() - rows);
+    }
+    let room = rows - tail.len();
+    let mut q = wrap(&conf.question, inner);
+    if q.len() > room {
+        q.truncate(room);
+        if let Some(last) = q.last_mut() {
+            *last = c
+                .fit(&format!("{last} {}", c.g.ellipsis), inner)
+                .trim_end()
+                .to_string();
+        }
+    }
+    q.into_iter()
+        .chain(tail)
+        .enumerate()
+        .map(|(i, s)| lead(i, s))
+        .collect()
+}
+
+/// The rows above the footer: a confirmation, else the input line, else one notice (toast or status) — the
+/// same order the keys are routed in. Only a confirmation that does not fit takes more than one row.
+pub(crate) fn message_lines(c: &Ctx, width: usize, rows: usize) -> Vec<L> {
+    let app = c.app;
+    if let Some(conf) = &app.confirm {
+        let listed = conf
+            .row
+            .as_ref()
+            .map(|k| app.rows.iter().any(|r| &r.key == k))
+            .unwrap_or(false)
+            && app.overlay.is_none()
+            && app.focus.is_none();
+        let one_line = format!(" {} {}", c.g.warn, conf.prompt).width() <= width;
+        if listed && one_line {
+            // The prompt is on its row; if that row turns out to be too narrow (or is not drawn), `draw`
+            // swaps this hint for the prompt itself.
+            let text = " y confirms · any other key cancels — nothing is sent until you confirm";
+            return vec![Line::from(sp(c.fit(text, width), c.t("state.warn")))];
+        }
+        return confirm_lines(c, conf, width, rows);
+    }
     if let Some(input) = &app.input {
         let (prefix, hint) = match input {
             Input::Filter(_) => ("/", "enter apply · esc cancel · e.g. mem>2G kind:daemon idle>30m"),
@@ -2765,35 +2921,16 @@ pub(crate) fn message_line(c: &Ctx, width: usize) -> Option<(L, ())> {
         } else {
             spans.push(sp(format!("   {hint}"), c.t("ui.faint")));
         }
-        return Some((Line::from(spans), ()));
+        return vec![Line::from(spans)];
     }
-    if let Some(conf) = &app.confirm {
-        let visible = conf
-            .row
-            .as_ref()
-            .map(|k| app.rows.iter().any(|r| &r.key == k))
-            .unwrap_or(false)
-            && app.overlay.is_none()
-            && app.focus.is_none();
-        let text = if visible {
-            " y confirms · any other key cancels — nothing is sent until you confirm".to_string()
-        } else {
-            format!(" {} {}", c.g.warn, conf.prompt)
-        };
-        return Some((Line::from(sp(c.fit(&text, width), c.t("state.warn"))), ()));
+    match app.notice() {
+        Some(Notice::Toast(t)) => vec![Line::from(vec![
+            sp(format!(" {} ", c.g.warn), c.t("state.warn")),
+            sp(t.to_string(), c.t("ui.text")),
+        ])],
+        Some(Notice::Status(s)) => vec![Line::from(sp(format!(" {s}"), c.t("ui.muted")))],
+        None => Vec::new(),
     }
-    if let Some((t, _)) = &app.toast {
-        return Some((
-            Line::from(vec![
-                sp(format!(" {} ", c.g.warn), c.t("state.warn")),
-                sp(t.clone(), c.t("ui.text")),
-            ]),
-            (),
-        ));
-    }
-    app.status
-        .as_ref()
-        .map(|s| (Line::from(sp(format!(" {s}"), c.t("ui.muted"))), ()))
 }
 
 /// The htop-style function-key bar (UX §7): `F1Help  F2Setup  F3Search …  F10Quit`. Keys come from the active

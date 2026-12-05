@@ -184,6 +184,14 @@ pub fn anomaly_score(series: &[u64]) -> f64 {
     ((z - 2.0) / 4.0).clamp(0.0, 1.0)
 }
 
+/// [`anomaly_score`] of a group's history series. `History::group_series` reports 0 for samples in which
+/// the group did not exist yet, so the leading zeros are not measurements: without dropping them every
+/// group that has just appeared would look like a spike from 0 (being new is the *novelty* feature's job).
+pub fn group_anomaly_score(series: &[u64]) -> f64 {
+    let first = series.iter().position(|v| *v > 0).unwrap_or(series.len());
+    anomaly_score(&series[first..])
+}
+
 /// Cold-start priors from the machine profile (UX §5.4, §6): model servers and agent CLIs start with a
 /// boost on a machine where they are detected; everything else uses salience only.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -371,7 +379,7 @@ pub fn group_candidates_with(s: &Snapshot, ctx: &RankContext<'_>) -> Vec<Candida
             };
             let mut salience = group_salience(g, s, ctx.mode);
             if let Some(h) = ctx.history {
-                salience = (salience + 0.5 * anomaly_score(&h.group_series(&g.id))).min(1.5);
+                salience = (salience + 0.5 * group_anomaly_score(&h.group_series(&g.id))).min(1.5);
             }
             let muted = has_fp && ctx.muted.map(|m| m.contains(fp)).unwrap_or(false);
             let dismissed = has_fp && ctx.dismissed.map(|d| d.contains(fp)).unwrap_or(false);
@@ -1017,6 +1025,64 @@ mod tests {
         drop.push(0);
         assert_eq!(anomaly_score(&drop), 0.0);
         assert_eq!(anomaly_score(&[1, 2]), 0.0);
+    }
+
+    /// Audit finding 14: a group that has just appeared is not an anomaly (its history reads 0 before it
+    /// existed); real growth after it appeared still is.
+    #[test]
+    fn a_new_group_is_not_an_anomaly() {
+        let mut appeared = vec![0u64; 10];
+        appeared.push(3 * GIB);
+        assert!(
+            anomaly_score(&appeared) > 0.9,
+            "the raw series does look like a spike"
+        );
+        assert_eq!(group_anomaly_score(&appeared), 0.0);
+        appeared.extend([3 * GIB; 5]);
+        assert_eq!(group_anomaly_score(&appeared), 0.0, "steady since it appeared");
+        appeared.push(9 * GIB);
+        assert!(group_anomaly_score(&appeared) > 0.9, "grew after it appeared");
+        assert_eq!(group_anomaly_score(&[]), 0.0);
+        assert_eq!(group_anomaly_score(&[0, 0, 0]), 0.0);
+
+        // through the candidate builder, with a real history
+        let snap = |with_new: bool, t: u64| {
+            let mut s = Snapshot {
+                taken_at_ms: t,
+                ..Default::default()
+            };
+            let mut ids = vec!["app:old"];
+            if with_new {
+                ids.push("app:new");
+            }
+            for id in ids {
+                s.groups.push(Group {
+                    id: id.into(),
+                    label: id.into(),
+                    totals: crate::model::GroupTotals {
+                        footprint: Measured::exact(3 * GIB, "t"),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                });
+            }
+            s
+        };
+        let mut h = History::new(3_600_000);
+        for i in 0..10u64 {
+            h.push_snapshot(&snap(false, 1_000 + i * 2_000));
+        }
+        let now = snap(true, 21_000);
+        h.push_snapshot(&now);
+        let ctx = RankContext {
+            history: Some(&h),
+            ..Default::default()
+        };
+        let with = group_candidates_with(&now, &ctx);
+        let without = group_candidates_with(&now, &RankContext::default());
+        let sal = |c: &[Candidate], id: &str| c.iter().find(|c| c.id == id).unwrap().salience;
+        assert_eq!(sal(&with, "app:new"), sal(&without, "app:new"));
+        assert_eq!(sal(&with, "app:old"), sal(&without, "app:old"));
     }
 
     #[test]

@@ -1,14 +1,14 @@
 //! vLLM: Prometheus `/metrics` (running / waiting requests, KV-cache usage, generation throughput) and
 //! `/v1/models` for model names when metrics carry none.
 
-use super::{argv_model_name, argv_model_source, source_weights};
+use super::{argv_model_name, argv_model_source, source_weights, Deadline};
 use crate::env::HostEnv;
 use crate::http::get;
 use crate::prober::Caches;
 use crate::prom::Metrics;
 use crate::AdapterError;
 use oomtop_core::{Device, LoadedModel, Measured, ModelServer, Process, SourceStatus};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 /// Values read from one metrics page.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -63,11 +63,11 @@ pub(crate) fn enrich(
     ms: &mut ModelServer,
     p: &Process,
     ep: &str,
-    timeout: Duration,
+    dl: Deadline,
     caches: &mut Caches,
     env: &HostEnv,
 ) -> Result<(), AdapterError> {
-    let r = get(&format!("{ep}/metrics"), timeout)?;
+    let r = get(&format!("{ep}/metrics"), dl.left()?)?;
     if !r.is_success() {
         return Err(AdapterError::Status(r.status));
     }
@@ -95,7 +95,11 @@ pub(crate) fn enrich(
     }
     let mut names = st.models.clone();
     if names.is_empty() {
-        if let Ok(v) = get(&format!("{ep}/v1/models"), timeout).and_then(|r| r.json()) {
+        if let Ok(v) = dl
+            .left()
+            .and_then(|t| get(&format!("{ep}/v1/models"), t))
+            .and_then(|r| r.json())
+        {
             names = parse_models(&v);
         }
     }

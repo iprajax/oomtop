@@ -87,7 +87,9 @@ $ git push origin vX.Y.Z
 for x86_64 and aarch64, and the macOS universal binary (codesigned and notarized when the secrets are set) →
 smoke-tests each binary → builds `.deb`/`.rpm` → writes `SHA256SUMS` → attests build provenance (SLSA, Sigstore)
 → renders the Homebrew formula → publishes the GitHub Release with notes from CHANGELOG.md → updates the tap
-when `HOMEBREW_TAP_TOKEN` is configured.
+when `HOMEBREW_TAP_TOKEN` is configured → dispatches `publish.yml`, which sends the version to crates.io, npm,
+PyPI, the AUR and the MCP Registry (each only when its credential is configured, see below). `docker.yml` runs
+on the same tag and pushes the multi-arch image to GHCR.
 
 - [ ] The workflow is green. If a job fails, fix it on `main` and re-run; for a broken tag, delete the release
       and tag and cut `X.Y.(Z+1)` rather than moving a published tag.
@@ -127,6 +129,9 @@ The tap is `iprajax/homebrew-oomtop` (`brew install iprajax/oomtop/oomtop`).
 
 ### 6. crates.io
 
+`publish.yml` does this step when the `CARGO_REGISTRY_TOKEN` secret is set (it skips versions that are already
+published and waits out the new-crate rate limit). Without the secret, or to finish a partial run by hand:
+
 Crates are published in dependency order; a crate can only be published once the crates it depends on are on
 crates.io at the same version:
 
@@ -144,7 +149,7 @@ $ cargo publish --workspace --locked            # Cargo 1.90+: publishes all cra
 
 or crate by crate, `cargo publish -p <crate> --locked` in that order. crates.io rate-limits **new** crates
 (a burst of a few, then roughly one every 10 minutes), so the very first release of all ten crates takes a while;
-re-run the command and it skips what is already published. A published version can be yanked but never
+the workflow waits and retries, and by hand you re-run the command, which skips what is already published. A published version can be yanked but never
 replaced, which is why this step comes after the GitHub release is verified.
 
 - [ ] `cargo install oomtop-cli --locked --version X.Y.Z` on a clean machine installs a working `oomtop`.
@@ -154,7 +159,8 @@ replaced, which is why this step comes after the GitHub release is verified.
 - [ ] Close the tracking issue and the milestone; move unfinished items to the next one.
 - [ ] Post in Discussions → Announcements: what's new (from the CHANGELOG), how to install, how to verify.
 - [ ] Update [docs/ROADMAP.md](ROADMAP.md) if the release finished a milestone.
-- [ ] Other channels (AUR, Nix, distro packages) as they come online; see packaging/README.md.
+- [ ] Check the `publish` and `docker` workflow runs: npm, PyPI, AUR, MCP Registry and GHCR each report
+      published, already published, or skipped (credential not configured). Status table: [INSTALL.md](INSTALL.md#channels-and-status).
 
 ## Security releases
 
@@ -171,4 +177,7 @@ CHANGELOG entry goes under **Security** and credits the reporter unless they ask
 | `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD` | notarization | not notarized |
 | `HOMEBREW_TAP_TOKEN` | fine-grained PAT, contents:write on `iprajax/homebrew-oomtop` | update the tap by hand (step 5) |
 
-crates.io publishing uses the release manager's own token (`cargo login`) and is not automated.
+The registry credentials `publish.yml` uses (`CARGO_REGISTRY_TOKEN`, `NPM_TOKEN`, `AUR_SSH_PRIVATE_KEY`, the
+`PYPI_TRUSTED_PUBLISHING` and `MCP_REGISTRY_PUBLISH` variables) are listed in
+[INSTALL.md](INSTALL.md#maintainers-publishing-a-release). A channel without its credential is skipped with a
+notice; crates.io can then be published by hand with the release manager's own token (`cargo login`, step 6).

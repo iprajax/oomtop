@@ -1,6 +1,6 @@
 //! `oomtop profile show` (UX §6): what oomtop has learned on this machine, in plain words.
 
-use crate::{Result, StateDb, UxStats, LOG_CAP_BYTES, RETENTION_MS};
+use crate::{Result, StateDb, UxStats};
 use serde::Serialize;
 
 /// An entity with its current affinity score.
@@ -64,8 +64,8 @@ pub(crate) fn summarize(db: &StateDb, now_ms: u64, half_life_s: f64) -> Result<P
         learning: db.learning(),
         file_bytes: db.file_bytes(),
         log_bytes: db.log_bytes()?,
-        log_cap_bytes: LOG_CAP_BYTES,
-        retention_days: RETENTION_MS / 86_400_000,
+        log_cap_bytes: db.log_cap_bytes(),
+        retention_days: db.retention_ms() / 86_400_000,
         entities: ents.len(),
         pinned: ents.iter().filter(|e| e.pinned).map(to_score).collect(),
         muted: ents.iter().filter(|e| e.is_muted(now_ms)).map(to_score).collect(),
@@ -86,7 +86,7 @@ pub(crate) fn summarize(db: &StateDb, now_ms: u64, half_life_s: f64) -> Result<P
         oldest_event_ms: db.oldest_event_ms()?,
         machine_profile_updated_ms: mp.as_ref().map(|(_, t)| *t),
         machine_profile: mp.map(|(j, _)| j),
-        stats: db.ux_stats(now_ms.saturating_sub(RETENTION_MS))?,
+        stats: db.ux_stats(now_ms.saturating_sub(db.retention_ms()))?,
     })
 }
 
@@ -184,7 +184,8 @@ impl ProfileSummary {
         line(
             &mut o,
             format!(
-                "Ranking quality (30 d): Hit@3 {} · keystrokes to target {} · reformulation {} · dismiss {}",
+                "Ranking quality ({} d): Hit@3 {} · keystrokes to target {} · reformulation {} · dismiss {}",
+                self.retention_days,
                 pct(self.stats.hit_at_3),
                 self.stats
                     .mean_keystrokes

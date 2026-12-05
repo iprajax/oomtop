@@ -918,3 +918,497 @@ fn lms_lookup_skips_relative_path_entries() {
     );
     assert_eq!(lm_studio::find_lms_in(Some(".".into()), Some("rel".into())), None);
 }
+
+// ----- regression tests for the 2026-12 audit ---------------------------------------------------------------
+
+/// `/props` echoes `-m` as given: a relative path is resolved against the server's cwd, and never replaces
+/// the argv entry with an unreadable one.
+#[test]
+fn llama_cpp_relative_props_path_resolves_against_server_cwd() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(dir.path().join("models")).unwrap();
+    let abs = tiny_gguf_file(&dir.path().join("models"));
+    let rel = "models/llama-3-8b.Q4_K_M.gguf";
+    let m = mock(Box::new(move |url, _| {
+        match url {
+        "/props" => (
+            200,
+            serde_json::json!({"default_generation_settings": {"n_ctx": 4096}, "total_slots": 1, "model_path": rel})
+                .to_string(),
+        ),
+        "/slots" => (200, "[]".into()),
+        "/metrics" => (200, "llamacpp:requests_processing 0\n".into()),
+        _ => (404, "".into()),
+    }
+    }));
+    let port = m.port.to_string();
+    let check = |cwd: Option<String>, argv: &[&str], why: &str| {
+        let mut p = proc(10, 1, argv);
+        p.cwd = cwd;
+        let s = Snapshot {
+            processes: vec![p],
+            ..Default::default()
+        };
+        let (ms, _) = run(&s, &live(), &HostEnv::default());
+        assert_eq!(ms[0].status, SourceStatus::Available, "{why}");
+        assert_eq!(ms[0].models.len(), 1, "{why}: {:#?}", ms[0].models);
+        let lm = &ms[0].models[0];
+        assert_eq!(lm.file.as_deref(), Some(abs.as_str()), "{why}");
+        assert!(
+            lm.weights_bytes.value.unwrap() > 0,
+            "{why}: {:?}",
+            lm.weights_bytes
+        );
+        assert_eq!(
+            lm.kv_bytes.value,
+            Some(512 * 1024 * 1024),
+            "{why}: {:?}",
+            lm.kv_bytes
+        );
+    };
+    let cwd = Some(dir.path().display().to_string());
+    check(
+        cwd.clone(),
+        &["/bin/llama-server", "-m", rel, "--port", &port],
+        "relative -m, known cwd",
+    );
+    check(
+        cwd,
+        &["/bin/llama-server", "--port", &port],
+        "model only known from /props",
+    );
+    // cwd unknown: /props cannot be resolved, so the absolute argv entry stays the one shown
+    check(
+        None,
+        &["/bin/llama-server", "-m", &abs, "--port", &port],
+        "absolute argv entry is kept",
+    );
+}
+
+/// Python's `-m <module>` is not a model flag.
+#[test]
+fn python_module_flag_is_not_a_model() {
+    let a = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<String>>();
+    let src = |argv: &[&str]| argv_model_source(&a(argv));
+    assert_eq!(
+        src(&[
+            "python",
+            "-m",
+            "vllm.entrypoints.openai.api_server",
+            "--model",
+            "Qwen/Qwen3-8B"
+        ])
+        .as_deref(),
+        Some("Qwen/Qwen3-8B")
+    );
+    assert_eq!(
+        src(&[
+            "python3",
+            "-m",
+            "mlx_lm.server",
+            "--port",
+            "9000",
+            "--model",
+            "mlx-community/Qwen3-4B-4bit"
+        ])
+        .as_deref(),
+        Some("mlx-community/Qwen3-4B-4bit")
+    );
+    assert_eq!(
+        src(&["python3", "-m", "mlx_lm", "server"]),
+        None,
+        "no model named: none invented"
+    );
+    assert_eq!(
+        src(&["vllm", "serve", "Qwen/Qwen3-8B"]).as_deref(),
+        Some("Qwen/Qwen3-8B")
+    );
+    // weight files after `-m` are still found for binaries where it is the model flag
+    assert_eq!(
+        argv_model_files(&a(&["llama-server", "-m", "/m/x.gguf"])),
+        vec!["/m/x.gguf".to_string()]
+    );
+    assert!(argv_model_files(&a(&["python", "-m", "llama_cpp.server"])).is_empty());
+
+    // end to end: the classic vLLM launch finds its weights in the HF cache, MLX gets its real model name
+    const M: u64 = 1024 * 1024;
+    let dir = tempfile::tempdir().unwrap();
+    let hub = dir.path().join("hub");
+    let snap = hub.join("models--Qwen--Qwen3-8B/snapshots/abc");
+    std::fs::create_dir_all(&snap).unwrap();
+    std::fs::create_dir_all(hub.join("models--Qwen--Qwen3-8B/refs")).unwrap();
+    std::fs::write(hub.join("models--Qwen--Qwen3-8B/refs/main"), "abc").unwrap();
+    std::fs::File::create(snap.join("model.safetensors"))
+        .unwrap()
+        .set_len(64 * M)
+        .unwrap();
+    let m = mock(Box::new(|url, _| match url {
+        "/metrics" => (200, "vllm:num_requests_running{model_name=\"qwen\"} 0\n".into()),
+        _ => (404, "".into()),
+    }));
+    let port = m.port.to_string();
+    let s = Snapshot {
+        processes: vec![
+            proc(
+                41,
+                1,
+                &[
+                    "/venv/bin/python",
+                    "-m",
+                    "vllm.entrypoints.openai.api_server",
+                    "--model",
+                    "Qwen/Qwen3-8B",
+                    "--port",
+                    &port,
+                ],
+            ),
+            proc(
+                30,
+                1,
+                &["python3", "-m", "mlx_lm.server", "--model", "Qwen/Qwen3-8B"],
+            ),
+        ],
+        ..Default::default()
+    };
+    let env = HostEnv {
+        hf_hub_cache: Some(hub),
+        ..Default::default()
+    };
+    let (ms, _) = run(&s, &live(), &env);
+    let v = ms.iter().find(|m| m.kind == ModelServerKind::Vllm).unwrap();
+    assert_eq!(v.models[0].weights_bytes.value, Some(64 * M), "{:?}", v.models[0]);
+    let x = ms.iter().find(|m| m.kind == ModelServerKind::Mlx).unwrap();
+    assert_eq!(x.models.len(), 1);
+    assert_eq!(x.models[0].name, "Qwen/Qwen3-8B");
+    assert_eq!(x.models[0].weights_bytes.value, Some(64 * M));
+}
+
+/// A listener that accepts and never answers.
+fn black_hole() -> (u16, std::thread::JoinHandle<()>, Arc<Mutex<u32>>) {
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = l.local_addr().unwrap().port();
+    l.set_nonblocking(true).unwrap();
+    let n = Arc::new(Mutex::new(0u32));
+    let n2 = n.clone();
+    let h = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        let end = std::time::Instant::now() + Duration::from_secs(3);
+        while std::time::Instant::now() < end {
+            if let Ok((c, _)) = l.accept() {
+                *n2.lock().unwrap() += 1;
+                held.push(c);
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    });
+    (port, h, n)
+}
+
+/// Probing is bounded per sample, and a server that failed is left alone before it is asked again.
+#[test]
+fn failing_servers_back_off_and_the_probe_is_budgeted() {
+    let (port, _h, conns) = black_hole();
+    let port_s = port.to_string();
+    let s = Snapshot {
+        processes: (0..4u32)
+            .map(|i| proc(10 + i, 1, &["/x/llama-server", "--port", &port_s]))
+            .collect(),
+        ..Default::default()
+    };
+    let opts = ProbeOptions {
+        timeout: Duration::from_millis(150),
+        ..Default::default()
+    };
+    let mut caches = Caches::default();
+    let env = HostEnv::default();
+    let t = std::time::Instant::now();
+    let first = detect(
+        &s,
+        &opts,
+        &BTreeMap::new(),
+        &mut caches,
+        &env,
+        &mut BTreeMap::new(),
+    );
+    let took = t.elapsed();
+    // 4 servers × 150 ms would be 600 ms (× 3 endpoints before): the budget is 2 timeouts.
+    assert!(took < Duration::from_millis(480), "{took:?}");
+    assert!(took >= Duration::from_millis(250), "{took:?}");
+    let timed_out = first
+        .iter()
+        .filter(|m| m.status == SourceStatus::Unavailable("timed out".into()))
+        .count();
+    let over_budget = first
+        .iter()
+        .filter(|m| matches!(&m.status, SourceStatus::Partial(r) if r.contains("budget")))
+        .count();
+    assert_eq!((timed_out, over_budget), (2, 2), "{first:#?}");
+    assert_eq!(
+        caches.backoff.len(),
+        2,
+        "only real failures back off, not budget skips"
+    );
+    let asked = *conns.lock().unwrap();
+
+    // Next sample: the two that timed out are not asked again; the other two get their turn.
+    let t = std::time::Instant::now();
+    let second = detect(
+        &s,
+        &opts,
+        &BTreeMap::new(),
+        &mut caches,
+        &env,
+        &mut BTreeMap::new(),
+    );
+    assert!(t.elapsed() < Duration::from_millis(480));
+    for (a, b) in first.iter().zip(&second).take(2) {
+        assert_eq!(a.status, b.status, "status is stable while backing off");
+    }
+    assert_eq!(caches.backoff.len(), 4);
+    assert_eq!(*conns.lock().unwrap(), asked + 2);
+
+    // Third sample: everything is backing off → no I/O at all.
+    let t = std::time::Instant::now();
+    let third = detect(
+        &s,
+        &opts,
+        &BTreeMap::new(),
+        &mut caches,
+        &env,
+        &mut BTreeMap::new(),
+    );
+    assert!(t.elapsed() < Duration::from_millis(60), "{:?}", t.elapsed());
+    assert!(third
+        .iter()
+        .all(|m| m.status == SourceStatus::Unavailable("timed out".into())));
+    assert_eq!(*conns.lock().unwrap(), asked + 2);
+    // the wait grows with consecutive failures and is capped
+    let id = s.processes[0].id;
+    for _ in 0..10 {
+        crate::prober::note_failure(&mut caches.backoff, id, SourceStatus::Available);
+    }
+    let wait = caches.backoff[&id].until - std::time::Instant::now();
+    assert!(
+        wait <= crate::prober::BACKOFF_MAX && wait > crate::prober::BACKOFF_MAX / 2,
+        "{wait:?}"
+    );
+}
+
+/// A server that recovers is probed again once its wait is over, and success clears the back-off.
+#[test]
+fn backoff_ends_after_a_successful_probe() {
+    let fail = Arc::new(Mutex::new(true));
+    let fail2 = fail.clone();
+    let m = mock(Box::new(move |url, _| match (url, *fail2.lock().unwrap()) {
+        (_, true) => (500, "".into()),
+        ("/api/ps", false) => (200, r#"{"models":[]}"#.into()),
+        _ => (404, "".into()),
+    }));
+    let mut opts = live();
+    opts.ports.insert("ollama".into(), m.port);
+    let s = Snapshot {
+        processes: vec![proc(20, 1, &["/usr/local/bin/ollama", "serve"])],
+        ..Default::default()
+    };
+    let mut caches = Caches::default();
+    let env = HostEnv::default();
+    let go = |caches: &mut Caches| {
+        detect(&s, &opts, &BTreeMap::new(), caches, &env, &mut BTreeMap::new()).remove(0)
+    };
+    assert_eq!(
+        go(&mut caches).status,
+        SourceStatus::Unavailable("HTTP status 500".into())
+    );
+    *fail.lock().unwrap() = false;
+    assert_eq!(
+        go(&mut caches).status,
+        SourceStatus::Unavailable("HTTP status 500".into()),
+        "still waiting"
+    );
+    assert_eq!(m.log.lock().unwrap().len(), 1);
+    // wait over
+    caches.backoff.get_mut(&s.processes[0].id).unwrap().until = std::time::Instant::now();
+    assert_eq!(go(&mut caches).status, SourceStatus::Available);
+    assert!(caches.backoff.is_empty());
+    assert_eq!(go(&mut caches).status, SourceStatus::Available);
+    assert_eq!(m.log.lock().unwrap().len(), 3);
+}
+
+/// `adapters.timeout_ms` is clamped: 0 must not disable probing, a huge value must not stall a refresh.
+#[test]
+fn timeout_is_clamped() {
+    let t = |ms: u64| {
+        ProbeOptions {
+            timeout: Duration::from_millis(ms),
+            ..Default::default()
+        }
+        .effective_timeout()
+    };
+    assert_eq!(t(0), crate::MIN_TIMEOUT);
+    assert_eq!(t(200), Duration::from_millis(200));
+    assert_eq!(t(600_000), crate::MAX_TIMEOUT);
+}
+
+/// `--host localhost` may be bound to `::1` only: both loopback literals are tried, nothing else.
+#[test]
+fn localhost_is_probed_on_both_loopback_families() {
+    let Ok(server) = tiny_http::Server::http("[::1]:0") else {
+        eprintln!("no IPv6 loopback here; skipped");
+        return;
+    };
+    let port = server.server_addr().to_ip().unwrap().port();
+    if std::net::TcpListener::bind(("127.0.0.1", port)).is_err() {
+        eprintln!("port {port} is taken on 127.0.0.1; skipped");
+        return;
+    }
+    let hits = Arc::new(Mutex::new(0u32));
+    let hits2 = hits.clone();
+    let _h = std::thread::spawn(move || {
+        while let Ok(Some(req)) = server.recv_timeout(Duration::from_secs(3)) {
+            *hits2.lock().unwrap() += 1;
+            let body = match req.url() {
+                "/props" => r#"{"total_slots":1}"#,
+                "/slots" => "[]",
+                _ => "llamacpp:requests_processing 0\n",
+            };
+            let _ = req.respond(tiny_http::Response::from_string(body));
+        }
+    });
+    let port_s = port.to_string();
+    let p = proc(
+        10,
+        1,
+        &["/x/llama-server", "--host", "localhost", "--port", &port_s],
+    );
+    assert_eq!(
+        localhost_alt(&p, ModelServerKind::LlamaCpp, &format!("http://127.0.0.1:{port}")),
+        Some(format!("http://[::1]:{port}"))
+    );
+    let other = proc(
+        11,
+        1,
+        &["/x/llama-server", "--host", "127.0.0.1", "--port", &port_s],
+    );
+    assert_eq!(
+        localhost_alt(
+            &other,
+            ModelServerKind::LlamaCpp,
+            &format!("http://127.0.0.1:{port}")
+        ),
+        None,
+        "an explicit address is not second-guessed"
+    );
+    let s = Snapshot {
+        processes: vec![p],
+        ..Default::default()
+    };
+    let mut caches = Caches::default();
+    let env = HostEnv::default();
+    let ms = detect(
+        &s,
+        &live(),
+        &BTreeMap::new(),
+        &mut caches,
+        &env,
+        &mut BTreeMap::new(),
+    );
+    assert_eq!(ms[0].status, SourceStatus::Available, "{:?}", ms[0].status);
+    assert_eq!(ms[0].endpoint, Some(format!("http://[::1]:{port}")));
+    assert!(crate::ensure_loopback(ms[0].endpoint.as_deref().unwrap()).is_ok());
+    assert!(
+        caches.v6_localhost.contains(&s.processes[0].id),
+        "remembered: tried first next time"
+    );
+    let before = *hits.lock().unwrap();
+    let ms = detect(
+        &s,
+        &live(),
+        &BTreeMap::new(),
+        &mut caches,
+        &env,
+        &mut BTreeMap::new(),
+    );
+    assert_eq!(ms[0].status, SourceStatus::Available);
+    assert_eq!(*hits.lock().unwrap(), before + 3, "props, slots, metrics");
+}
+
+/// A default port is attributed to one server only: a second server of the same kind without `--port`, or
+/// any server whose default is another server's explicit port, is not probed against it.
+#[test]
+fn default_ports_are_not_attributed_twice() {
+    let m = mock(Box::new(|url, _| match url {
+        "/api/ps" => (
+            200,
+            r#"{"models":[{"name":"llama3:8b","model":"llama3:8b","size":100,"size_vram":100}]}"#.into(),
+        ),
+        _ => (404, "".into()),
+    }));
+    let mut opts = live();
+    opts.ports.insert("ollama".into(), m.port);
+    opts.ports.insert("lm_studio".into(), m.port);
+    let port = m.port.to_string();
+    let s = Snapshot {
+        processes: vec![
+            proc(20, 1, &["/usr/local/bin/ollama", "serve"]),
+            proc(30, 1, &["/opt/ollama/bin/ollama", "serve"]),
+            // sd-server names the port: LM Studio's default guess on the same port is not LM Studio's
+            proc(40, 1, &["/bin/sd-server", "--listen-port", &port]),
+            proc(70, 1, &["/Applications/LM Studio.app/Contents/MacOS/LM Studio"]),
+        ],
+        ..Default::default()
+    };
+    let (ms, _) = run(&s, &opts, &HostEnv::default());
+    let by = |pid: u32| ms.iter().find(|m| m.pids[0].pid == pid).unwrap();
+    assert!(
+        matches!(&by(20).status, SourceStatus::Partial(r) if r.contains("sd_cpp:40")),
+        "the explicit port wins over every default: {:?}",
+        by(20).status
+    );
+    assert!(
+        matches!(&by(70).status, SourceStatus::Partial(r) if r.contains("not probed") && r.contains("sd_cpp:40"))
+    );
+    assert!(
+        m.log
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|(u, _)| u.starts_with("/sdcpp/")),
+        "{:?}",
+        m.log.lock().unwrap()
+    );
+
+    // two Ollama servers, both on the default: one answer, one owner, one unload action
+    let s = Snapshot {
+        processes: s.processes[..2].to_vec(),
+        ..Default::default()
+    };
+    let (ms, _) = run(&s, &opts, &HostEnv::default());
+    assert_eq!(ms[0].status, SourceStatus::Available);
+    assert_eq!(gentle_actions(&ms[0]).len(), 1);
+    assert!(
+        matches!(&ms[1].status, SourceStatus::Partial(r) if r.contains("not probed") && r.contains("ollama:20")),
+        "{:?}",
+        ms[1].status
+    );
+    assert!(ms[1].models.is_empty() && gentle_actions(&ms[1]).is_empty());
+    let ps = m
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(u, _)| u == "/api/ps")
+        .count();
+    assert_eq!(ps, 1);
+    // an explicit port is always probed, whoever else guessed it
+    let s = Snapshot {
+        processes: vec![
+            proc(50, 1, &["/x/llama-server", "--port", &port]),
+            proc(51, 1, &["/x/llama-server", "--port", &port]),
+        ],
+        ..Default::default()
+    };
+    let (ms, _) = run(&s, &opts, &HostEnv::default());
+    assert!(ms
+        .iter()
+        .all(|m| !matches!(&m.status, SourceStatus::Partial(r) if r.contains("not probed"))));
+}

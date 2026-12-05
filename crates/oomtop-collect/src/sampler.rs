@@ -1,6 +1,11 @@
 //! Sampler with tiered cadence (SPEC §6.2): host stats every 1 s; per-process basics every 2 s; expensive
 //! reads every 5–10 s or on demand. Failing/slow sources back off exponentially (max 60 s). Each source gets
 //! the per-sample budget (≤ 50 ms, SPEC §14).
+//!
+//! "Slow" is measured, not assumed: a read whose `read_us` exceeds [`OVERRUN_FACTOR`] × its budget is an
+//! overrun; from the second consecutive overrun the source is read less often (interval × 2, × 4, … up to
+//! 60 s) and reported `partial` with the reason, until a read fits its budget again. After a failed read
+//! the values kept from the last good sample are relabeled as carried-over estimates.
 
 use crate::decode::decode;
 use crate::raw::RawSample;
@@ -66,6 +71,32 @@ impl Default for SamplerOptions {
     }
 }
 
+/// A read that took more than this many times its budget counts as an overrun (sources stop at their
+/// budget themselves, so a small excess is normal; this is a stuck sysfs file or a stalled syscall).
+pub const OVERRUN_FACTOR: u32 = 2;
+const MAX_BACKOFF_MS: u64 = 60_000;
+
+fn error_status(e: SourceError) -> SourceStatus {
+    match e {
+        SourceError::Unavailable(r) => SourceStatus::Unavailable(r),
+        SourceError::Timeout(ms) => SourceStatus::Partial(format!("timed out after {ms} ms")),
+        SourceError::Io(r) => SourceStatus::Unavailable(r),
+    }
+}
+
+/// How long a source that overran its budget `overruns` times in a row is left alone: nothing for a single
+/// overrun (a cold first read), then interval × 2, × 4, … capped at 60 s.
+fn slow_backoff_ms(interval: u64, overruns: u32) -> Option<u64> {
+    (overruns >= 2).then(|| (interval << (overruns - 1).min(6)).min(MAX_BACKOFF_MS))
+}
+
+/// The last good sample of a source whose read failed, decoded with every value marked as carried over.
+fn carried_over(last: &RawSample, prev: Option<&RawSample>) -> crate::decode::PartialSnapshot {
+    let mut part = decode(last, prev);
+    part.mark_carried_over();
+    part
+}
+
 struct Slot {
     source: Box<dyn Source>,
     tier: Tier,
@@ -75,6 +106,8 @@ struct Slot {
     /// part of the snapshot after handing its processes out without a copy.
     prev: Option<RawSample>,
     failures: u32,
+    /// Consecutive reads that overran their budget.
+    overruns: u32,
     backoff_until_ms: u64,
 }
 
@@ -131,6 +164,7 @@ impl Sampler {
                     last: None,
                     prev: None,
                     failures: 0,
+                    overruns: 0,
                     backoff_until_ms: 0,
                 })
                 .collect(),
@@ -190,8 +224,18 @@ impl Sampler {
                 all_ran = false;
                 if self.procs_moved {
                     // This slot's part of the snapshot left with the previous result: re-derive it (pure).
+                    // Its status is kept: a failure or slow-source note outlives the ticks in between.
                     if let Some(raw) = &slot.last {
-                        decode(raw, slot.prev.as_ref()).apply(&mut self.current);
+                        let name = slot.source.name();
+                        let status = self.current.source_status.get(name).cloned();
+                        if slot.failures > 0 {
+                            carried_over(raw, slot.prev.as_ref()).apply(&mut self.current);
+                        } else {
+                            decode(raw, slot.prev.as_ref()).apply(&mut self.current);
+                        }
+                        if let Some(st) = status {
+                            self.current.source_status.insert(name.to_string(), st);
+                        }
                     }
                 }
                 continue;
@@ -205,28 +249,49 @@ impl Sampler {
                 Ok(raw) => {
                     let part = decode(&raw, slot.last.as_ref());
                     part.apply(&mut self.current);
+                    let took_ms = raw.read_us / 1000;
+                    let budget_ms = budget.as_millis() as u64;
                     slot.prev = slot.last.take();
                     slot.last = Some(raw);
                     slot.failures = 0;
                     slot.backoff_until_ms = 0;
+                    if took_ms > budget_ms.saturating_mul(u64::from(OVERRUN_FACTOR)) {
+                        slot.overruns = slot.overruns.saturating_add(1);
+                    } else {
+                        slot.overruns = 0;
+                    }
+                    if let Some(backoff) = slow_backoff_ms(interval, slot.overruns) {
+                        // Slow source: read it less often and say so. The values are real (just read).
+                        slot.backoff_until_ms = now + backoff;
+                        let note = match error_status(SourceError::Timeout(took_ms)) {
+                            SourceStatus::Partial(r) => format!(
+                                "{r} (budget {budget_ms} ms): next read in {} s",
+                                backoff.div_ceil(1000)
+                            ),
+                            _ => String::new(),
+                        };
+                        let name = slot.source.name().to_string();
+                        let status = match self.current.source_status.get(&name) {
+                            Some(SourceStatus::Unavailable(r)) => SourceStatus::Unavailable(r.clone()),
+                            Some(SourceStatus::Partial(r)) => SourceStatus::Partial(format!("{r}; {note}")),
+                            _ => SourceStatus::Partial(note),
+                        };
+                        self.current.source_status.insert(name, status);
+                    }
                 }
                 Err(e) => {
-                    if self.procs_moved {
-                        if let Some(raw) = &slot.last {
-                            decode(raw, slot.prev.as_ref()).apply(&mut self.current);
-                        }
+                    // Whatever this source contributed before stays visible, but as a carried-over
+                    // estimate rather than a current exact measurement.
+                    if let Some(raw) = &slot.last {
+                        carried_over(raw, slot.prev.as_ref()).apply(&mut self.current);
                     }
                     slot.failures += 1;
-                    let backoff = (interval << slot.failures.min(6)).min(60_000);
+                    slot.overruns = 0;
+                    let backoff = (interval << slot.failures.min(6)).min(MAX_BACKOFF_MS);
                     slot.backoff_until_ms = now + backoff;
-                    let status = match e {
-                        SourceError::Unavailable(r) => SourceStatus::Unavailable(r),
-                        SourceError::Timeout(ms) => SourceStatus::Partial(format!("timed out after {ms} ms")),
-                        SourceError::Io(r) => SourceStatus::Unavailable(r),
-                    };
                     self.current
                         .source_status
-                        .insert(slot.source.name().to_string(), status);
+                        .insert(slot.source.name().to_string(), error_status(e));
                 }
             }
         }
@@ -313,6 +378,140 @@ mod tests {
             Some(&SourceStatus::Unavailable("fixture".into()))
         );
         assert_eq!(snap.self_pid, Some(std::process::id()));
+    }
+
+    /// Reads fine `ok` times, then fails; `took_us` is the read time it reports.
+    struct Flaky {
+        ok: u32,
+        took_us: u64,
+        reads: std::sync::Arc<std::sync::atomic::AtomicU32>,
+    }
+    impl Source for Flaky {
+        fn name(&self) -> &'static str {
+            "macos.procs"
+        }
+        fn read(&mut self, _b: Duration) -> Result<RawSample, SourceError> {
+            let n = self.reads.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if n >= self.ok {
+                return Err(SourceError::Io("gone".into()));
+            }
+            Ok(RawSample {
+                source: "macos.procs".into(),
+                taken_at_ms: now_ms(),
+                read_us: self.took_us,
+                payload: RawPayload::MacProcs(crate::raw::MacProcsRaw {
+                    procs: vec![crate::raw::MacProcRaw {
+                        pid: 7,
+                        start_tvsec: 1,
+                        name: "p".into(),
+                        rusage: Some(crate::raw::MacRusage {
+                            phys_footprint: 1 << 20,
+                            ..Default::default()
+                        }),
+                        ..Default::default()
+                    }],
+                    timebase_numer: 1,
+                    timebase_denom: 1,
+                    ..Default::default()
+                }),
+            })
+        }
+    }
+
+    #[test]
+    fn values_kept_after_a_failed_read_are_marked_carried_over() {
+        use crate::decode::CARRIED_OVER_NOTE;
+        use oomtop_core::Quality;
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let src = Flaky {
+            ok: 1,
+            took_us: 0,
+            reads: reads.clone(),
+        };
+        let mut s = Sampler::new(
+            vec![(Box::new(src), Tier::Procs)],
+            Cadence::default(),
+            Duration::from_millis(50),
+        );
+        let good = s.sample_all();
+        assert_eq!(good.processes[0].mem.footprint_or_pss.quality, Quality::Exact);
+        for _ in 0..2 {
+            // Twice: the list was handed out by the previous call and must come back marked each time.
+            let bad = s.sample_all();
+            let fp = &bad.processes[0].mem.footprint_or_pss;
+            assert_eq!(fp.value, Some(1 << 20), "the last value stays visible");
+            assert_eq!(fp.quality, Quality::Estimate);
+            assert!(fp.source.ends_with(CARRIED_OVER_NOTE), "{}", fp.source);
+            assert_eq!(
+                bad.source_status.get("macos.procs"),
+                Some(&SourceStatus::Unavailable("gone".into()))
+            );
+        }
+        // Not due (backing off): still marked, still unavailable.
+        let idle = s.sample_once();
+        assert_eq!(idle.processes[0].mem.footprint_or_pss.quality, Quality::Estimate);
+        assert!(matches!(
+            idle.source_status.get("macos.procs"),
+            Some(SourceStatus::Unavailable(_))
+        ));
+    }
+
+    #[test]
+    fn sources_that_overrun_their_budget_back_off() {
+        assert_eq!(slow_backoff_ms(2000, 0), None);
+        assert_eq!(
+            slow_backoff_ms(2000, 1),
+            None,
+            "one slow read (cold start) is tolerated"
+        );
+        assert_eq!(slow_backoff_ms(2000, 2), Some(4000));
+        assert_eq!(slow_backoff_ms(2000, 3), Some(8000));
+        assert_eq!(slow_backoff_ms(2000, 40), Some(60_000));
+
+        let reads = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        let src = Flaky {
+            ok: u32::MAX,
+            took_us: 900_000, // 900 ms against a 200 ms process budget
+            reads: reads.clone(),
+        };
+        let mut s = Sampler::new(
+            vec![(Box::new(src), Tier::Procs)],
+            Cadence {
+                host_ms: 1,
+                procs_ms: 1,
+                expensive_ms: 1,
+            },
+            Duration::from_millis(50),
+        );
+        let n = || reads.load(std::sync::atomic::Ordering::SeqCst);
+        let first = s.sample_once();
+        assert_eq!(
+            first.source_status.get("macos.procs"),
+            Some(&SourceStatus::Available)
+        );
+        std::thread::sleep(Duration::from_millis(3));
+        let second = s.sample_once(); // second overrun in a row: back off 2 ms
+        assert_eq!(n(), 2);
+        match second.source_status.get("macos.procs") {
+            Some(SourceStatus::Partial(r)) => {
+                assert!(r.contains("timed out after 900 ms (budget 200 ms)"), "{r}")
+            }
+            other => panic!("expected partial, got {other:?}"),
+        }
+        assert_eq!(
+            second.processes[0].mem.footprint_or_pss.quality,
+            oomtop_core::Quality::Exact,
+            "a slow read is still a real read"
+        );
+        let third = s.sample_once(); // due by cadence, but backing off
+        assert_eq!(n(), 2, "not read while backing off");
+        assert!(matches!(
+            third.source_status.get("macos.procs"),
+            Some(SourceStatus::Partial(_))
+        ));
+        assert_eq!(third.processes.len(), 1);
+        let _ = s.sample_all(); // on-demand sampling ignores the backoff
+        assert_eq!(n(), 3);
     }
 
     /// A process source whose listing changes on every read (so a stale copy would be visible).

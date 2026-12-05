@@ -14,9 +14,9 @@ expression: init_template()
 
 ## Sampling cadence and general behavior
 # [general]
-## per-process refresh in ms (TUI, serve)
+## per-process refresh in ms (TUI, serve); minimum 250
 # refresh_ms = 2000
-## host stats refresh in ms
+## host stats refresh in ms; minimum 250
 # host_refresh_ms = 1000
 ## expensive reads (smaps rotation, adapters) in ms
 # expensive_refresh_ms = 10000
@@ -24,7 +24,7 @@ expression: init_template()
 # mouse = true
 ## reload config, themes, keymap and layouts on save (debounced 200 ms)
 # live_reload = true
-## 0 = native file events; > 0 = poll every N ms (network filesystems)
+## 0 = native file events; > 0 = poll every N ms (network filesystems; values under 100 are raised to 100)
 # watch_poll_ms = 0
 ## show other users' processes (false = only yours; host totals stay whole-machine)
 # other_users = true
@@ -42,9 +42,9 @@ expression: init_template()
 # [headroom]
 ## minimum safety margin (e.g. "1.5G")
 # min_margin = "1.5G"
-## safety margin as % of RAM (the larger of this and min_margin wins)
+## safety margin as % of RAM, 0–100 (the larger of this and min_margin wins)
 # margin_pct = 8.0
-## extra margin % when under pressure or swap is growing
+## extra margin % when under pressure or swap is growing, 0–1000
 # pressure_boost_pct = 50.0
 ## fixed safety margin (e.g. "2G"); empty = computed
 # margin_override = ""
@@ -65,7 +65,7 @@ expression: init_template()
 # [adapters]
 ## probe local model-server APIs (127.0.0.1 only)
 # enabled = true
-## adapter HTTP timeout in ms
+## adapter HTTP timeout in ms, 10–2000
 # timeout_ms = 200
 
 ## Port overrides per server kind
@@ -109,7 +109,7 @@ expression: init_template()
 # [format]
 ## iec (GiB) | si (GB)
 # memory_units = "iec"
-## decimals for memory values
+## decimals for memory values, 0–3
 # decimals = 1
 ## per-core (100% = 1 core) | total (100% = machine)
 # cpu = "per-core"
@@ -132,9 +132,9 @@ expression: init_template()
 # learn = true
 ## frecency half-life in days
 # half_life_days = 7.0
-## days the local impression/selection log is kept
+## days the local impression/selection log is kept (the lineage journal has its own bound: 30 days, 100 000 rows)
 # retention_days = 30
-## size cap of the local impression/selection log in MB
+## size cap of the local impression/selection log in MB (the lineage journal has its own bound: 30 days, 100 000 rows)
 # log_max_mb = 5
 
 ## Ranking weights (UX §5.4); fixed defaults keep rankings explainable
@@ -152,7 +152,7 @@ expression: init_template()
 
 ## `oomtop serve` HTTP endpoint (SPEC §12.2)
 # [serve]
-## HTTP listen address for `oomtop serve` (127.0.0.1 unless changed)
+## HTTP listen address for `oomtop serve`, host:port (127.0.0.1 unless changed)
 # listen = "127.0.0.1:9469"
 
 ## `oomtop mcp` server for agents (SPEC §12.3)

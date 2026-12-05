@@ -1385,7 +1385,6 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "tiny_http",
  "ureq",
 ]
 
@@ -1414,6 +1413,7 @@ dependencies = [
  "oomtop-state",
  "ratatui",
  "serde_json",
+ "signal-hook",
  "tempfile",
  "thiserror 2.0.21",
  "toml",

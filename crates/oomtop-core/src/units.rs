@@ -163,7 +163,8 @@ pub fn format_bytes_short(bytes: u64) -> String {
     }
     if i == 0 {
         format!("{bytes}B")
-    } else if v >= 100.0 {
+    } else if (v * 10.0).round() / 10.0 >= 100.0 {
+        // Round before the test: 99.96 prints as "100G", not "100.0G".
         format!("{v:.0}{}", units[i])
     } else {
         format!("{v:.1}{}", units[i])
@@ -308,6 +309,16 @@ mod tests {
         assert_eq!(format_bytes_short(u64::MAX), "16777216T");
         assert_eq!(format_bytes(999_960_000, UnitSystem::Si, 1), "1.0 GB");
         assert_eq!(format_bytes(1023, UnitSystem::Iec, 1), "1023 B");
+    }
+
+    #[test]
+    fn short_form_rounds_before_dropping_the_decimal() {
+        // 99.96 G used to print as "100.0G" (one column wider than every other value).
+        let b = (99.96 * GIB as f64) as u64;
+        assert_eq!(format_bytes_short(b), "100G");
+        assert_eq!(format_bytes_short((99.94 * GIB as f64) as u64), "99.9G");
+        assert_eq!(format_bytes_short(100 * MIB), "100M");
+        assert_eq!(format_bytes_short((9.96 * MIB as f64) as u64), "10.0M");
     }
 
     #[test]

@@ -11,7 +11,8 @@
 
 use crate::env::HostEnv;
 use crate::http::unix_get;
-use crate::models::{arg_value, basename, merge_status};
+use crate::models::{arg_value, basename, merge_status, resolve};
+use crate::prober::{backing_off, note_failure, Backoff};
 use oomtop_core::{
     GroupKind, Measured, ProcId, Process, Sandbox, SandboxKind, SandboxLimits, Snapshot, SourceStatus,
 };
@@ -478,12 +479,25 @@ pub fn parse_avd_config(text: &str) -> (Option<u64>, Option<f64>) {
 }
 
 /// Lima instance directory of a `limactl hostagent` process (from `--pidfile <dir>/ha.pid` or the name).
+/// A relative `--pidfile` is relative to the hostagent's working directory, not oomtop's.
 fn lima_dir(p: &Process, env: &HostEnv) -> Option<PathBuf> {
     if let Some(pf) = arg_value(&p.cmdline, &["--pidfile"]) {
-        return Path::new(pf).parent().map(Path::to_path_buf);
+        let pf = target_path(pf, p)?;
+        return pf.parent().map(Path::to_path_buf);
     }
     let name = p.cmdline.last()?;
     env.home_join(".lima").map(|h| h.join(name))
+}
+
+/// A path from another process's argv: absolute as is, relative against **that process's** working
+/// directory. `None` when it is relative and the cwd is unknown (never resolved against oomtop's own cwd).
+fn target_path(path: &str, p: &Process) -> Option<PathBuf> {
+    if path.starts_with('/') {
+        return Some(PathBuf::from(path));
+    }
+    p.cwd
+        .as_deref()
+        .map(|cwd| PathBuf::from(resolve(path, Some(cwd))))
 }
 
 pub(crate) fn enrich_live(
@@ -491,9 +505,10 @@ pub(crate) fn enrich_live(
     s: &Snapshot,
     env: &HostEnv,
     timeout: Duration,
+    backoff: &mut HashMap<ProcId, Backoff>,
     status: &mut BTreeMap<String, SourceStatus>,
 ) {
-    enrich_live_within(sandboxes, s, env, timeout, LIVE_BUDGET, status)
+    enrich_live_within(sandboxes, s, env, timeout, LIVE_BUDGET, backoff, status)
 }
 
 /// [`enrich_live`] with an explicit overall budget; sandboxes left when it runs out keep their argv data.
@@ -503,6 +518,7 @@ pub(crate) fn enrich_live_within(
     env: &HostEnv,
     timeout: Duration,
     budget: Duration,
+    backoff: &mut HashMap<ProcId, Backoff>,
     status: &mut BTreeMap<String, SourceStatus>,
 ) {
     let end = Instant::now() + budget;
@@ -524,12 +540,16 @@ pub(crate) fn enrich_live_within(
         match sb.runtime.as_str() {
             "firecracker" => {
                 let socks = firecracker_sockets(p);
+                let has_socket = !socks.is_empty();
+                // A socket that did not answer is left alone for a while (4 s … 30 s), not asked on every
+                // sample; the config file below is still read.
+                let waiting = backing_off(backoff, p.id).is_some();
                 let mut st = if socks.is_empty() {
                     SourceStatus::Partial("started with --no-api".into())
                 } else {
                     SourceStatus::Partial("API socket not reachable".into())
                 };
-                for sock in socks {
+                for sock in socks.into_iter().filter(|_| !waiting) {
                     let left = end.saturating_duration_since(Instant::now()).min(timeout);
                     if left.is_zero() {
                         break;
@@ -547,9 +567,15 @@ pub(crate) fn enrich_live_within(
                         }
                     }
                 }
+                if st == SourceStatus::Available {
+                    backoff.remove(&p.id);
+                } else if has_socket && !waiting {
+                    note_failure(backoff, p.id, st.clone());
+                }
                 if st != SourceStatus::Available {
-                    let cfg =
-                        arg_value(&p.cmdline, &["--config-file"]).and_then(|c| read_small(Path::new(c)));
+                    let cfg = arg_value(&p.cmdline, &["--config-file"])
+                        .and_then(|c| target_path(c, p))
+                        .and_then(|c| read_small(&c));
                     if let Some(v) = cfg.and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok()) {
                         let (mem, cpus) = parse_firecracker_machine(&v);
                         if let Some(m) = mem {
@@ -945,6 +971,7 @@ mod tests {
             &HostEnv::default(),
             Duration::from_millis(200),
             Duration::from_millis(250),
+            &mut HashMap::new(),
             &mut status,
         );
         assert!(t.elapsed() < Duration::from_millis(800), "{:?}", t.elapsed());
@@ -1012,7 +1039,14 @@ mod tests {
             android_avd_home: Some(dir.path().join("avd")),
             ..Default::default()
         };
-        enrich_live(&mut sb, &s, &env, Duration::from_secs(2), &mut status);
+        enrich_live(
+            &mut sb,
+            &s,
+            &env,
+            Duration::from_secs(2),
+            &mut HashMap::new(),
+            &mut status,
+        );
         h.join().unwrap();
         let a = sb.iter().find(|x| x.runtime == "android-emulator").unwrap();
         assert_eq!(a.label, "Android emulator pixel");
@@ -1025,5 +1059,111 @@ mod tests {
         let l = sb.iter().find(|x| x.runtime == "lima").unwrap();
         assert_eq!(l.configured_mem.value, Some(5 * 1024 * MIB));
         assert_eq!(l.limits.cpus, Some(3.0));
+    }
+
+    /// Relative paths in another process's argv are relative to *its* working directory, never oomtop's.
+    #[test]
+    fn relative_argv_paths_use_the_targets_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let vm = dir.path().join("vm");
+        std::fs::create_dir_all(&vm).unwrap();
+        std::fs::write(
+            vm.join("fc.json"),
+            r#"{"machine-config":{"vcpu_count":2,"mem_size_mib":512}}"#,
+        )
+        .unwrap();
+        let lima = dir.path().join("lima");
+        std::fs::create_dir_all(lima.join("dev")).unwrap();
+        std::fs::write(lima.join("dev/lima.yaml"), "cpus: 3\nmemory: 5GiB\n").unwrap();
+        let procs = |with_cwd: bool| {
+            let mut fc = proc(
+                400,
+                1,
+                "/usr/bin/firecracker",
+                &["firecracker", "--no-api", "--config-file", "fc.json"],
+            );
+            let mut ha = proc(
+                100,
+                1,
+                "/opt/homebrew/bin/limactl",
+                &["limactl", "hostagent", "--pidfile", "dev/ha.pid", "dev"],
+            );
+            if with_cwd {
+                fc.cwd = Some(vm.display().to_string());
+                ha.cwd = Some(lima.display().to_string());
+            }
+            Snapshot {
+                processes: vec![fc, ha],
+                ..Default::default()
+            }
+        };
+        let run = |s: &Snapshot| {
+            let mut sb = detect_sandboxes(s);
+            enrich_live(
+                &mut sb,
+                s,
+                &HostEnv::default(),
+                Duration::from_secs(2),
+                &mut HashMap::new(),
+                &mut BTreeMap::new(),
+            );
+            let mem = |rt: &str| sb.iter().find(|x| x.runtime == rt).unwrap().configured_mem.value;
+            (mem("firecracker"), mem("lima"))
+        };
+        assert_eq!(run(&procs(true)), (Some(512 * MIB), Some(5 * 1024 * MIB)));
+        assert_eq!(
+            run(&procs(false)),
+            (None, None),
+            "unknown cwd: nothing is guessed"
+        );
+        let p = &procs(true).processes[0];
+        assert_eq!(target_path("/abs/x.json", p), Some(PathBuf::from("/abs/x.json")));
+        assert_eq!(target_path("fc.json", p), Some(vm.join("fc.json")));
+    }
+
+    /// An API socket that does not answer is not asked again on the next sample.
+    #[cfg(unix)]
+    #[test]
+    fn unresponsive_firecracker_socket_backs_off() {
+        use std::os::unix::net::UnixListener;
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("fc.sock");
+        let _l = UnixListener::bind(&sock).unwrap(); // accepts (backlog), never answers
+        let s = Snapshot {
+            processes: vec![proc(
+                400,
+                1,
+                "/usr/bin/firecracker",
+                &["firecracker", "--api-sock", sock.to_str().unwrap()],
+            )],
+            ..Default::default()
+        };
+        let mut backoff = HashMap::new();
+        let once = |backoff: &mut HashMap<ProcId, Backoff>| {
+            let mut sb = detect_sandboxes(&s);
+            let mut status = BTreeMap::new();
+            let t = Instant::now();
+            enrich_live(
+                &mut sb,
+                &s,
+                &HostEnv::default(),
+                Duration::from_millis(120),
+                backoff,
+                &mut status,
+            );
+            (t.elapsed(), status)
+        };
+        let (first, st1) = once(&mut backoff);
+        assert!(first >= Duration::from_millis(100), "{first:?}");
+        assert_eq!(backoff.len(), 1);
+        let (second, st2) = once(&mut backoff);
+        assert!(
+            second < Duration::from_millis(60),
+            "no socket I/O while backing off: {second:?}"
+        );
+        assert_eq!(st1, st2, "same status while waiting");
+        assert!(
+            matches!(&st2["adapter.firecracker"], SourceStatus::Partial(r) if r.contains("not reachable"))
+        );
     }
 }

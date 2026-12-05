@@ -599,6 +599,16 @@ pub fn load_layout(name: &str, layouts_dir: &Path) -> Result<Layout, Vec<ConfigE
     if name.is_empty() || name == "adaptive" {
         return Ok(builtin_layout());
     }
+    if !crate::semantic::valid_layout_name(name) {
+        return Err(vec![ConfigError {
+            path: None,
+            line: None,
+            message: format!(
+                "layout {name:?}: layout names are file names in layouts/: letters, digits, '-', '_', '.' \
+                 (no '/', no leading '.')"
+            ),
+        }]);
+    }
     let p = layouts_dir.join(format!("{name}.toml"));
     let text = std::fs::read_to_string(&p).map_err(|e| {
         vec![ConfigError {
@@ -743,6 +753,18 @@ format = "{:.0}%"
         assert_eq!(load_layout("", d.path()).unwrap(), builtin_layout());
         assert_eq!(load_layout("llm-dev", d.path()).unwrap().name, "llm-dev");
         assert!(load_layout("nope", d.path()).is_err());
+        // a layout name is a file stem, never a path out of layouts/
+        let outside = d.path().parent().unwrap().join("outside-layout.toml");
+        std::fs::write(&outside, "name = \"outside\"\n").unwrap();
+        for bad in ["../outside-layout", "/etc/x", ".hidden", "a/b"] {
+            let e = load_layout(bad, d.path()).unwrap_err();
+            assert!(
+                e[0].message.contains("layout names are file names"),
+                "{bad}: {}",
+                e[0]
+            );
+        }
+        let _ = std::fs::remove_file(outside);
         assert!(builtin_layout().problems().is_empty());
         assert_eq!(SizeClass::for_width(200), SizeClass::Wide);
         assert_eq!(SizeClass::for_width(80), SizeClass::Standard);

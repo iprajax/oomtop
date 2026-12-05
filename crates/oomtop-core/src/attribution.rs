@@ -9,11 +9,17 @@
 //! 2. **cgroup path** (Linux) — container / VM scopes (docker, podman, containerd, CRI-O, kubepods, LXC,
 //!    libvirt/QEMU machines) form sandbox groups.
 //! 3. **Rule roots** — an identity match (`match.exe|name|script|cmdline|cwd|bundle|cgroup`, OR'd) makes the
-//!    process a group root. A root merges into a same-rule parent (`ollama serve` → `ollama runner`), and a
-//!    root with `session_key` is keyed by the session id it inherits from its marker-carrying descendants,
-//!    so a session's id is `agent:<hash12>` and survives restarts of child processes.
+//!    process a group root, keyed by rule and root pid (`agent:<rule-id>:<pid>`). A root merges into a
+//!    same-rule parent (`ollama serve` → `ollama runner`, a `claude -p` started by a Claude Code session).
+//!    The id never depends on which descendants happen to be running: a root with `session_key` learns its
+//!    (hashed) session id from its marker-carrying descendants, but that id is only an *alias*
+//!    (`agent:<hash12>`) used to find the session — by markers below, and by journals written before ids
+//!    were pid-keyed.
 //! 4. **Session markers** — a process carrying an allowlisted marker (`CLAUDECODE`, hashed
-//!    `CLAUDE_CODE_SESSION_ID`) joins the live session with that id, even after being re-parented.
+//!    `CLAUDE_CODE_SESSION_ID`) joins the live session with that id, even after being re-parented. The id
+//!    is read from the rule's own `session_key` (an agent started inside another agent carries both ids);
+//!    when several sessions match, the one the parent already belongs to wins, else the innermost (the
+//!    one with the youngest root).
 //! 5. **Responsible pid** (macOS) — XPC services / helpers join the app that is responsible for them (the
 //!    `com.apple.Virtualization.VirtualMachine` XPC → Claude.app). Ignored when the responsible process is a
 //!    terminal or the process was launched from a shell (macOS makes the terminal "responsible" for every
@@ -150,7 +156,7 @@ impl Rule {
 
 /// An ordered rule set (built-in rules first, then user rules; user rules usually carry higher priority).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(default)]
+#[serde(default, deny_unknown_fields)]
 pub struct RuleSet {
     #[serde(rename = "group")]
     pub rules: Vec<Rule>,
@@ -651,6 +657,25 @@ impl CompiledRules {
         self.best(&ProcView::new(p), |s, v| s.env_match(v.p), None)
     }
 
+    /// Every marker (env) match, best first (priority desc, then rule order).
+    fn match_markers(&self, p: &Process) -> Vec<usize> {
+        if p.markers.keys.is_empty() {
+            return Vec::new();
+        }
+        let v = ProcView::new(p);
+        let mut hits: Vec<usize> = self
+            .rules
+            .iter()
+            .enumerate()
+            .filter(|(_, r)| {
+                r.spec.env_match(p) && !r.exclude.as_ref().map(|e| e.identity_match(&v)).unwrap_or(false)
+            })
+            .map(|(i, _)| i)
+            .collect();
+        hits.sort_by_key(|&i| (std::cmp::Reverse(self.rules[i].rule.priority), i));
+        hits
+    }
+
     fn is_protected_rule(&self, id: &str) -> bool {
         self.rules.iter().any(|r| r.id == id && r.rule.protected)
     }
@@ -1127,9 +1152,11 @@ fn model_server_label(k: ModelServerKind) -> &'static str {
     }
 }
 
-/// Group key of a session: `<alias>:<first 12 hex of the hashed session id>`. A session id that is not
+/// Alias of a session: `<alias>:<first 12 hex of the hashed session id>`. It names the session in marker
+/// lookups, in `owner_group` of orphans whose session is gone, and in journals written before session
+/// groups were keyed by root pid; a live session's group id is `agent:<rule-id>:<root pid>`. A session id that is not
 /// hash-shaped (e.g. from an old journal or a hand-made fixture) is hashed first, so a raw id never becomes
-/// part of a group id (ids are exported) and slicing never splits a multi-byte character.
+/// part of an exported id and slicing never splits a multi-byte character.
 fn session_group_key(kind: GroupKind, sid: &str) -> String {
     let hashed = sid.len() >= 12 && sid.bytes().all(|b| b.is_ascii_hexdigit());
     let h: String = if hashed {
@@ -1155,8 +1182,8 @@ struct Builder<'a> {
     /// Session id of each session-keyed rule root.
     root_sid: Vec<Option<String>>,
     adapter: Vec<Option<AdapterHint>>,
-    /// Session group keys that have a live rule root in this snapshot.
-    live_sessions: HashSet<String>,
+    /// Session aliases ([`session_group_key`]) → index of the live rule root of that session.
+    live_sessions: HashMap<String, usize>,
     /// oomtop's own uid: label-keyed app groups of other (non-root) users get a `@u<uid>` suffix, so
     /// another logged-in user's Chrome never merges with ours (fast user switching).
     self_uid: Option<u32>,
@@ -1233,15 +1260,28 @@ impl<'a> Builder<'a> {
         Some(slot.group)
     }
 
-    fn marker_session(&self, i: usize) -> Option<(String, usize)> {
+    /// Session aliases the process's markers name, best rule first: `(alias, rule index)` for every
+    /// marker-matching rule with a `session_key` whose own id the process carries.
+    fn marker_sessions(&self, i: usize) -> Vec<(String, usize)> {
         let p = self.proc(i);
-        let sid = p.markers.session_id.as_ref()?;
-        let m = self.rules.match_marker(p)?;
-        let key = m.rule.session_env_key()?;
-        if !p.markers.keys.iter().any(|k| k == key) {
-            return None;
+        if p.markers.session_id.is_none() {
+            return Vec::new();
         }
-        Some((session_group_key(m.rule.kind, sid), m.index))
+        self.rules
+            .match_markers(p)
+            .into_iter()
+            .filter_map(|ri| {
+                let rule = &self.rules.rules[ri].rule;
+                let sid = crate::redact::session_id_for_key(&p.markers, rule.session_env_key()?)?;
+                Some((session_group_key(rule.kind, sid), ri))
+            })
+            .collect()
+    }
+
+    /// The group of the live session with this alias, if its root is in the snapshot.
+    fn session_group(&mut self, alias: &str, depth: usize) -> Option<usize> {
+        let root = *self.live_sessions.get(alias)?;
+        self.resolve(root, depth + 1)
     }
 
     fn decide(&mut self, i: usize, depth: usize) -> Slot {
@@ -1317,19 +1357,38 @@ impl<'a> Builder<'a> {
         // 4. live session marker — unless the parent belongs to a different rule/adapter-defined group (a
         //    Gradle worker under its daemon, a model server's workers): those inherit the agent's env but
         //    are owned, and freed, by their own root.
-        let marker = self.marker_session(i);
-        if let Some((key, ri)) = &marker {
-            let parent_group = self
-                .parent_index(i)
-                .and_then(|pi| self.resolve(pi, depth + 1))
-                .filter(|&pg| {
-                    let g = &self.groups[pg];
-                    self.meta[pg].sticky
-                        && g.id != *key
-                        && g.id != SELF_GROUP_ID
-                        && g.kind != GroupKind::AgentSession
-                        && g.kind != GroupKind::System
-                });
+        //    A process inside a nested agent carries the outer agent's id too: the session its parent
+        //    already belongs to wins,
+        let markers = self.marker_sessions(i);
+        let mut marker: Option<String> = markers.first().map(|(k, _)| k.clone());
+        if marker.is_some() {
+            let parent = self.parent_index(i).and_then(|pi| self.resolve(pi, depth + 1));
+            // …otherwise the innermost one: a nested session's root is younger than the outer one's.
+            let mut session = None;
+            let mut best_age = None;
+            for (k, _) in &markers {
+                let Some(root) = self.live_sessions.get(k).copied() else {
+                    continue;
+                };
+                let Some(g) = self.session_group(k, depth) else {
+                    continue;
+                };
+                let rp = self.proc(root);
+                let age = (Some(g) == parent, rp.id.start_time, rp.id.pid);
+                if best_age.is_none_or(|b| age > b) {
+                    best_age = Some(age);
+                    session = Some(g);
+                    marker = Some(k.clone());
+                }
+            }
+            let parent_group = parent.filter(|&pg| {
+                let g = &self.groups[pg];
+                self.meta[pg].sticky
+                    && Some(pg) != session
+                    && g.id != SELF_GROUP_ID
+                    && g.kind != GroupKind::AgentSession
+                    && g.kind != GroupKind::System
+            });
             if let Some(pg) = parent_group {
                 return Slot {
                     group: pg,
@@ -1337,12 +1396,7 @@ impl<'a> Builder<'a> {
                     confidence: Confidence::High,
                 };
             }
-            if self.live_sessions.contains(key) {
-                let rule = &self.rules.rules[*ri];
-                let (kind, label, rid) = (rule.rule.kind, rule.rule.label.clone(), rule.id.clone());
-                let g = self.ensure_group(key, kind, &label, None);
-                self.groups[g].matched_by.get_or_insert(rid);
-                self.meta[g].sticky = true;
+            if let Some(g) = session {
                 return Slot {
                     group: g,
                     via: AttributionSignal::Marker,
@@ -1394,31 +1448,38 @@ impl<'a> Builder<'a> {
                 // Once an orphan is its own root the journal records *that* group; its owner is then the
                 // recorded session (or the marker's), never itself.
                 let recorded_self = le.group_id == orphan_identity(p).2;
-                let (target, kind, label) = if recorded_self {
-                    let sid_key = le
-                        .session_id
+                let target = if recorded_self {
+                    le.session_id
                         .as_deref()
                         .map(|sid| session_group_key(GroupKind::AgentSession, sid))
-                        .or_else(|| marker.as_ref().map(|(k, _)| k.clone()));
-                    (sid_key, GroupKind::AgentSession, String::new())
+                        .or_else(|| marker.clone())
                 } else {
-                    (Some(le.group_id.clone()), le.group_kind, le.group_label.clone())
+                    Some(le.group_id.clone())
                 };
                 let agent = le.spawned_by_agent || p.markers.session_id.is_some();
                 if let Some(t) = target {
-                    // A recorded non-session group is alive only if its root predates this process (group
-                    // keys contain pids; a younger root is a reused pid, not the group that spawned it).
-                    let live = self.live_sessions.contains(&t)
-                        || self
-                            .key_to_group
-                            .get(&t)
-                            .and_then(|&g| self.groups[g].root)
-                            .and_then(|r| self.proc_by_id(r))
-                            .map(|r| r.id.start_time <= p.id.start_time)
-                            .unwrap_or(false);
-                    if live {
-                        let label = if label.is_empty() { t.clone() } else { label };
-                        let g = self.ensure_group(&t, kind, &label, None);
+                    // A session alias (old journals, `recorded_self`) resolves to the live session's group.
+                    // A recorded group is alive only if its root predates this process (group keys contain
+                    // pids; a younger root is a reused pid, not the group that spawned it).
+                    // The recorded root may not have been resolved yet (`<alias>:<rule>:<pid>` names it).
+                    let recorded_root = t
+                        .rsplit_once(':')
+                        .and_then(|(_, pid)| pid.parse::<u32>().ok())
+                        .and_then(|pid| self.by_pid.get(&pid).copied())
+                        .filter(|&k| k != i && self.root_rule[k].is_some());
+                    if let Some(k) = recorded_root {
+                        self.resolve(k, depth + 1);
+                    }
+                    let live = self.session_group(&t, depth).or_else(|| {
+                        self.key_to_group.get(&t).copied().filter(|&g| {
+                            self.groups[g]
+                                .root
+                                .and_then(|r| self.proc_by_id(r))
+                                .map(|r| r.id.start_time <= p.id.start_time)
+                                .unwrap_or(false)
+                        })
+                    });
+                    if let Some(g) = live {
                         return Slot {
                             group: g,
                             via: AttributionSignal::Lineage,
@@ -1434,7 +1495,7 @@ impl<'a> Builder<'a> {
         }
 
         // 8. marker of a session whose root has exited
-        if let Some((key, _)) = marker {
+        if let Some(key) = marker {
             return self.orphan_root(i, Some(key), AttributionSignal::Marker, true);
         }
 
@@ -1474,13 +1535,13 @@ impl<'a> Builder<'a> {
         let p = self.proc(i);
         let cr = &self.rules.rules[r];
         let (kind, label, rid) = (cr.rule.kind, cr.rule.label.clone(), cr.id.clone());
-        let sid = self.root_sid[i].clone();
-        let key = match (&sid, kind) {
-            (Some(sid), _) => session_group_key(kind, sid),
+        // The key never depends on the session id: a session is `agent:<rule>:<pid>` whether or not a
+        // marker-carrying descendant is running right now (its id is stable for the life of the root).
+        let key = match kind {
             // apps and system components are one group per label (all Firefox processes are "Firefox")
-            (None, GroupKind::App) => format!("app:{}{}", slug(&label), self.user_suffix(p)),
-            (None, GroupKind::System) => format!("{}:{}", kind.alias(), slug(&label)),
-            (None, _) => format!("{}:{}:{}", kind.alias(), rid, p.id.pid),
+            GroupKind::App => format!("app:{}{}", slug(&label), self.user_suffix(p)),
+            GroupKind::System => format!("{}:{}", kind.alias(), slug(&label)),
+            _ => format!("{}:{}:{}", kind.alias(), rid, p.id.pid),
         };
         let via = if self.adapter[i].is_some() {
             AttributionSignal::Adapter
@@ -1491,15 +1552,36 @@ impl<'a> Builder<'a> {
         let pg = pi.and_then(|pi| self.resolve(pi, depth + 1));
         if let Some(pg) = pg {
             let g = &self.groups[pg];
+            // A same-rule root under a group of that rule is part of it (`ollama serve` → runner), unless
+            // it is known to be a session of its own: a nested agent CLI whose children carry another id.
+            let sid = self.root_sid[i].as_ref();
+            let parent_sid = g
+                .root
+                .and_then(|r| self.by_id.get(&r))
+                .and_then(|&ri| self.root_sid[ri].as_ref());
             if g.matched_by.as_deref() == Some(rid.as_str())
                 && g.kind == kind
-                && (sid.is_none() || g.id == key)
+                && (sid.is_none() || sid == parent_sid)
             {
                 return Slot {
                     group: pg,
                     via: AttributionSignal::Ancestry,
                     confidence: Confidence::High,
                 };
+            }
+        }
+        // A root that carries the id of a live session rooted elsewhere (an agent CLI the session started
+        // and that was re-parented to launchd) is part of that session, like any other marker carrier.
+        if let Some(sid) = &self.root_sid[i] {
+            let alias = session_group_key(kind, sid);
+            if self.live_sessions.get(&alias).is_some_and(|&j| j != i) {
+                if let Some(sg) = self.session_group(&alias, depth) {
+                    return Slot {
+                        group: sg,
+                        via: AttributionSignal::Marker,
+                        confidence: Confidence::High,
+                    };
+                }
             }
         }
         let g = self.ensure_group(&key, kind, &label, Some(p.id));
@@ -1522,14 +1604,24 @@ impl<'a> Builder<'a> {
                 }
                 _ => None,
             };
-            let owner = parent_owner
-                .or_else(|| self.marker_session(i).map(|(k, _)| k).filter(|k| *k != key))
-                .or_else(|| {
-                    self.lineage
-                        .get(&p.id)
-                        .map(|le| le.group_id.clone())
-                        .filter(|id| !id.is_empty() && *id != key)
-                });
+            // the session whose marker it carries: the live session's group, else the (dead) session alias
+            let marker_owner = match self.marker_sessions(i).into_iter().next() {
+                Some((alias, _)) => match self.live_sessions.get(&alias).copied() {
+                    Some(r) if r == i => None,
+                    Some(_) => self
+                        .session_group(&alias, depth)
+                        .filter(|&og| og != g)
+                        .map(|og| self.groups[og].id.clone()),
+                    None => Some(alias),
+                },
+                None => None,
+            };
+            let owner = parent_owner.or(marker_owner).or_else(|| {
+                self.lineage
+                    .get(&p.id)
+                    .map(|le| le.group_id.clone())
+                    .filter(|id| !id.is_empty() && *id != key)
+            });
             self.groups[g].owner_group = owner;
         }
         Slot {
@@ -1570,7 +1662,8 @@ impl<'a> Builder<'a> {
         let (kind, base) = self.rules.heuristic_kind_label(p);
         let suffix = self.user_suffix(p);
         let label = if kind == GroupKind::App && !suffix.is_empty() {
-            // Another user's copy of an app: say so (uid only — user names are not exported).
+            // Another user's copy of an app: say so. By uid, like the `@u<uid>` suffix of the id: it is always
+            // known and ASCII (the name, when the OS gave one, is `Process.user` and is exported as it is).
             format!("{base} (uid {})", p.uid.unwrap_or_default())
         } else {
             base.clone()
@@ -1673,9 +1766,9 @@ fn session_ids(
         (pi != i && !is_subreaper(&s.processes[pi])).then_some(pi)
     };
     for (ci, c) in s.processes.iter().enumerate() {
-        let Some(sid) = &c.markers.session_id else {
+        if c.markers.session_id.is_none() {
             continue;
-        };
+        }
         let mut cur = parent_of(ci);
         let mut hops = 0;
         while let Some(k) = cur {
@@ -1683,9 +1776,14 @@ fn session_ids(
                 break;
             }
             if let Some(r) = root_rule[k] {
-                if let Some(key) = rules.rules[r].rule.session_env_key() {
-                    if c.markers.keys.iter().any(|m| m == key) {
-                        let cand = (c.id.start_time, c.id.pid, sid.clone());
+                // the id of the rule's own key: a nested agent's children also carry the outer agent's id
+                let sid = rules.rules[r]
+                    .rule
+                    .session_env_key()
+                    .and_then(|key| crate::redact::session_id_for_key(&c.markers, key));
+                {
+                    if let Some(sid) = sid {
+                        let cand = (c.id.start_time, c.id.pid, sid.to_string());
                         if best[k]
                             .as_ref()
                             .map(|b| (cand.0, cand.1) < (b.0, b.1))
@@ -1710,11 +1808,7 @@ fn session_ids(
                 return Some(sid.clone());
             }
             let p = &s.processes[i];
-            let own = p
-                .markers
-                .session_id
-                .clone()
-                .filter(|_| p.markers.keys.iter().any(|k| k == key))?;
+            let own = crate::redact::session_id_for_key(&p.markers, key)?.to_string();
             // nested under the same rule → the marker is the parent session's
             let mut cur = parent_of(i);
             let mut hops = 0;
@@ -1828,11 +1922,20 @@ pub fn attribute(snapshot: &Snapshot, ctx: &AttributionContext<'_>) -> Vec<Group
         .map(|p| ctx.rules.match_root(p).map(|m| m.index))
         .collect();
     let root_sid = session_ids(snapshot, ctx.rules, &root_rule, &by_pid);
-    let live_sessions: HashSet<String> = root_rule
-        .iter()
-        .zip(&root_sid)
-        .filter_map(|(r, sid)| Some(session_group_key(ctx.rules.rules[(*r)?].rule.kind, sid.as_ref()?)))
-        .collect();
+    // Session alias → its root. When several roots share a session id (a nested same-rule root whose
+    // children carry the id), the oldest one is the session.
+    let mut live_sessions: HashMap<String, usize> = HashMap::new();
+    for (i, (r, sid)) in root_rule.iter().zip(&root_sid).enumerate() {
+        let (Some(r), Some(sid)) = (r, sid) else { continue };
+        let alias = session_group_key(ctx.rules.rules[*r].rule.kind, sid);
+        let age = |k: usize| (snapshot.processes[k].id.start_time, snapshot.processes[k].id.pid);
+        match live_sessions.get(&alias) {
+            Some(&j) if age(j) <= age(i) => {}
+            _ => {
+                live_sessions.insert(alias, i);
+            }
+        }
+    }
     let hints = adapter_hints(snapshot);
     let adapter = snapshot
         .processes
@@ -2239,11 +2342,12 @@ mod tests {
         let agent = groups.iter().find(|g| g.kind == GroupKind::AgentSession).unwrap();
         assert_eq!(agent.members.len(), 3, "{groups:#?}");
         assert_eq!(agent.totals.footprint.value, Some(1500));
-        assert_eq!(agent.id, "agent:abcdef012345");
+        // keyed by rule and root pid, not by the session id its children happen to carry
+        assert_eq!(agent.id, "agent:claude-code:100");
         assert_eq!(agent.root.map(|r| r.pid), Some(100));
         let daemon = groups.iter().find(|g| g.kind == GroupKind::BuildDaemon).unwrap();
         assert_eq!(daemon.members.len(), 1);
-        assert_eq!(daemon.owner_group.as_deref(), Some("agent:abcdef012345"));
+        assert_eq!(daemon.owner_group.as_deref(), Some("agent:claude-code:100"));
         assert!(!daemon.fingerprint.is_empty());
         let app = groups.iter().find(|g| g.label == "Claude").unwrap();
         assert_eq!(
@@ -2333,6 +2437,161 @@ mod tests {
         assert_eq!(g3[0].members[0].via, AttributionSignal::Lineage);
     }
 
+    /// Audit finding 2: the group id of a session must not depend on which marker-carrying descendants are
+    /// alive in the sample (it used to flip between `agent:<rule>:<pid>` and `agent:<hash12>`).
+    #[test]
+    fn session_id_is_stable_while_marker_children_come_and_go() {
+        let claude = proc(100, 50, "claude", "/opt/bin/claude", 400);
+        let mut tool = proc(101, 100, "node", "/usr/bin/node", 50);
+        tool.markers = sess("abcdef0123456789");
+        let mut s = Snapshot {
+            processes: vec![claude.clone()],
+            ..Default::default()
+        };
+        let idle = run(&s, &BTreeMap::new());
+        s.processes = vec![claude.clone(), tool.clone()];
+        let busy = run(&s, &BTreeMap::new());
+        s.processes = vec![claude];
+        let idle_again = run(&s, &BTreeMap::new());
+        let id = |g: &[Group]| {
+            g.iter()
+                .find(|g| g.kind == GroupKind::AgentSession)
+                .map(|g| g.id.clone())
+                .unwrap()
+        };
+        assert_eq!(id(&idle), "agent:claude-code:100");
+        assert_eq!(id(&busy), id(&idle));
+        assert_eq!(id(&idle_again), id(&idle));
+    }
+
+    /// A journal entry names the session either by its group id or (journals written before ids were
+    /// pid-keyed, and orphans that recorded themselves) by the hashed session id: both find the live group,
+    /// whatever the order of the process table.
+    #[test]
+    fn lineage_finds_the_live_session_by_id_or_alias() {
+        let claude = proc(900, 50, "claude", "/opt/bin/claude", 400);
+        let mut tool = proc(901, 900, "node", "/usr/bin/node", 50);
+        tool.markers = sess("abcdef0123456789");
+        // spawned by the session with a scrubbed environment, re-parented to launchd; listed *before* the
+        // session root, so the root is not resolved yet when the journal is consulted
+        let mut watcher = proc(300, 1, "fswatch", "/usr/bin/fswatch", 20);
+        watcher.id.start_time = claude.id.start_time + 1;
+        let s = Snapshot {
+            processes: vec![watcher.clone(), claude, tool],
+            ..Default::default()
+        };
+        for recorded in ["agent:claude-code:900", "agent:abcdef012345"] {
+            let mut lineage = BTreeMap::new();
+            lineage.insert(
+                watcher.id,
+                LineageEntry {
+                    id: watcher.id,
+                    ppid: Some(901),
+                    group_id: recorded.into(),
+                    group_kind: GroupKind::AgentSession,
+                    group_label: "Claude Code".into(),
+                    spawned_by_agent: true,
+                    ..Default::default()
+                },
+            );
+            let groups = run(&s, &lineage);
+            let a = groups.iter().find(|g| g.kind == GroupKind::AgentSession).unwrap();
+            assert_eq!(a.id, "agent:claude-code:900", "{recorded}");
+            let m = a.members.iter().find(|m| m.id.pid == 300);
+            assert_eq!(
+                m.map(|m| m.via),
+                Some(AttributionSignal::Lineage),
+                "{recorded}: {groups:#?}"
+            );
+        }
+    }
+
+    /// Audit finding 5: a session id belongs to the marker key it came from. Codex started inside a Claude
+    /// Code session inherits `CLAUDE_CODE_SESSION_ID`; its children must not be keyed (or labelled) by it.
+    #[test]
+    fn nested_agents_read_the_session_id_of_their_own_key() {
+        let set = RuleSet {
+            rules: vec![
+                Rule {
+                    kind: GroupKind::AgentSession,
+                    label: "Claude Code".into(),
+                    matcher: MatchSpec {
+                        exe: vec!["claude".into()],
+                        env: vec!["CLAUDECODE".into()],
+                        ..Default::default()
+                    },
+                    session_key: Some("env:CLAUDE_CODE_SESSION_ID".into()),
+                    ..Default::default()
+                },
+                Rule {
+                    kind: GroupKind::AgentSession,
+                    label: "Codex".into(),
+                    matcher: MatchSpec {
+                        exe: vec!["codex".into()],
+                        env: vec!["CODEX_SESSION_ID".into()],
+                        ..Default::default()
+                    },
+                    session_key: Some("env:CODEX_SESSION_ID".into()),
+                    ..Default::default()
+                },
+            ],
+        };
+        let rules = CompiledRules::compile(&set).unwrap();
+        let allow: Vec<String> = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CODEX_SESSION_ID"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        let claude_env = [("CLAUDECODE", "1"), ("CLAUDE_CODE_SESSION_ID", "outer-claude")];
+        let both_env = [
+            ("CLAUDECODE", "1"),
+            ("CLAUDE_CODE_SESSION_ID", "outer-claude"),
+            ("CODEX_SESSION_ID", "inner-codex"),
+        ];
+        let claude = proc(100, 50, "claude", "/opt/bin/claude", 400);
+        let mut sh = proc(101, 100, "zsh", "/bin/zsh", 5);
+        sh.markers = crate::redact::markers_from_env(claude_env, &allow);
+        let mut codex = proc(110, 101, "codex", "/opt/bin/codex", 300);
+        codex.markers = crate::redact::markers_from_env(claude_env, &allow);
+        let mut tool = proc(111, 110, "node", "/usr/bin/node", 50);
+        tool.markers = crate::redact::markers_from_env(both_env, &allow);
+        // a Codex tool process re-parented to launchd: it carries both ids and belongs to Codex
+        let mut orphan = proc(112, 1, "python3", "/usr/bin/python3", 70);
+        orphan.markers = crate::redact::markers_from_env(both_env, &allow);
+        // …and one of Claude's own, with only Claude's id
+        let mut claude_orphan = proc(102, 1, "python3", "/usr/bin/python3", 70);
+        claude_orphan.markers = crate::redact::markers_from_env(claude_env, &allow);
+        let s = Snapshot {
+            processes: vec![claude, sh, codex, tool, orphan, claude_orphan],
+            ..Default::default()
+        };
+        let protect = ProtectContext::default();
+        let groups = attribute(
+            &s,
+            &AttributionContext {
+                rules: &rules,
+                lineage: &BTreeMap::new(),
+                protect: &protect,
+            },
+        );
+        let pids = |label: &str| -> Vec<u32> {
+            let g = groups.iter().find(|g| g.label == label).unwrap();
+            let mut v: Vec<u32> = g.members.iter().map(|m| m.id.pid).collect();
+            v.sort();
+            v
+        };
+        assert_eq!(pids("Claude Code"), vec![100, 101, 102], "{groups:#?}");
+        assert_eq!(pids("Codex"), vec![110, 111, 112], "{groups:#?}");
+        let cx = groups.iter().find(|g| g.label == "Codex").unwrap();
+        assert_eq!(cx.owner_group.as_deref(), Some("agent:claude-code:100"));
+        assert_eq!(
+            groups
+                .iter()
+                .filter(|g| g.kind == GroupKind::AgentSession)
+                .count(),
+            2
+        );
+    }
+
     #[test]
     fn workers_of_a_rule_root_stay_with_it_despite_markers() {
         // `./gradlew build` in a session → daemon (ppid 1) → worker; both inherit the session env
@@ -2354,7 +2613,7 @@ mod tests {
         let pids: Vec<u32> = d.members.iter().map(|m| m.id.pid).collect();
         assert_eq!(pids, vec![200, 201], "{groups:#?}");
         assert_eq!(d.members[1].via, AttributionSignal::Ancestry);
-        assert_eq!(d.owner_group.as_deref(), Some("agent:abcdef012345"));
+        assert_eq!(d.owner_group.as_deref(), Some("agent:claude-code:100"));
         let a = groups.iter().find(|g| g.kind == GroupKind::AgentSession).unwrap();
         assert_eq!(a.members.len(), 2);
     }
@@ -2370,8 +2629,14 @@ mod tests {
         let groups = run(&s, &BTreeMap::new());
         let a = groups.iter().find(|g| g.kind == GroupKind::AgentSession).unwrap();
         assert!(a.id.is_ascii() && !a.id.contains("raw"), "{}", a.id);
-        assert_eq!(a.id.len(), "agent:".len() + 12);
         assert_eq!(a.members.len(), 2);
+        // …and the alias of a dead session (an orphan's owner) is a hash, never the raw id
+        s.processes.remove(0);
+        s.processes[0].ppid = Some(1);
+        let groups = run(&s, &BTreeMap::new());
+        let owner = groups[0].owner_group.clone().unwrap();
+        assert!(owner.is_ascii() && !owner.contains("raw"), "{owner}");
+        assert_eq!(owner.len(), "agent:".len() + 12);
         // a hashed id keeps its prefix (ids stay stable with the existing journal)
         assert_eq!(
             session_group_key(GroupKind::AgentSession, "abcdef0123456789"),
@@ -2468,6 +2733,23 @@ mod tests {
             CompiledRules::compile(&set),
             Err(RuleError::SessionKey { .. })
         ));
+    }
+
+    /// Audit finding 9: a misspelled top-level table (`[[groups]]`, `[[rule]]`) is an error, not an
+    /// empty rule set.
+    #[test]
+    fn unknown_top_level_keys_in_a_rule_set_are_errors() {
+        let ok: RuleSet = serde_json::from_str(r#"{"group":[{"label":"x","match":{"exe":["x"]}}]}"#).unwrap();
+        assert_eq!(ok.rules.len(), 1);
+        assert_eq!(serde_json::from_str::<RuleSet>("{}").unwrap().rules.len(), 0);
+        for bad in [
+            r#"{"groups":[{"label":"x","match":{"exe":["x"]}}]}"#,
+            r#"{"rule":[{"label":"x"}]}"#,
+            r#"{"group":[],"version":2}"#,
+        ] {
+            let e = serde_json::from_str::<RuleSet>(bad).unwrap_err().to_string();
+            assert!(e.contains("unknown field"), "{bad}: {e}");
+        }
     }
 
     #[test]

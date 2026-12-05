@@ -1,15 +1,15 @@
 //! Prometheus text exposition (format 0.0.4), pure.
 //!
 //! Host series plus per-group series aggregated by `(kind, label)` — never per pid (cardinality, SPEC §12.2).
-//! Only the largest [`MAX_GROUP_SERIES`] `(kind, label)` pairs by footprint get their own series; the rest are
-//! folded into `label="(other)"` per kind. Unavailable values are omitted, never exported as zero.
+//! At most [`MAX_GROUP_SERIES`] group series exist per metric: the largest `(kind, label)` pairs by footprint
+//! keep their own series and the rest are folded into `label="(other)"` per kind (those count too). Unavailable values are omitted, never exported as zero.
 
 use oomtop_core::headroom::Headroom;
 use oomtop_core::redact::redact_text;
 use oomtop_core::{Measured, PressureLevel, Snapshot, SourceStatus, ThermalPressure};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-/// Upper bound on distinct `(kind, label)` group series.
+/// Upper bound on distinct `(kind, label)` group series per metric, the `(other)` series included.
 pub const MAX_GROUP_SERIES: usize = 50;
 /// Label used for groups folded together beyond [`MAX_GROUP_SERIES`].
 pub const OTHER_LABEL: &str = "(other)";
@@ -192,9 +192,19 @@ fn group_series(s: &Snapshot) -> BTreeMap<(String, String), Agg> {
             .unwrap_or(std::cmp::Ordering::Equal)
             .then_with(|| a.0.cmp(&b.0))
     });
+    // The folded rest gets one `(other)` series per kind, and those count against the cap too: name as many
+    // of the largest pairs as leave room for them.
+    let mut named = MAX_GROUP_SERIES.saturating_sub(1).min(ranked.len());
+    loop {
+        let other_kinds: BTreeSet<&str> = ranked[named..].iter().map(|(k, _)| k.0.as_str()).collect();
+        if named + other_kinds.len() <= MAX_GROUP_SERIES || named == 0 {
+            break;
+        }
+        named -= 1;
+    }
     let mut out: BTreeMap<(String, String), Agg> = BTreeMap::new();
     for (i, (key, agg)) in ranked.into_iter().enumerate() {
-        let key = if i < MAX_GROUP_SERIES - 1 {
+        let key = if i < named {
             key
         } else {
             (key.0, OTHER_LABEL.to_string())

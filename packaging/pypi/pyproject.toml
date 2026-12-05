@@ -13,7 +13,8 @@ dynamic = ["version"]
 description = "See the OOM coming: true memory accounting, attribution and headroom for local AI work (agents, models, sandboxes)."
 readme = "README.md"
 license = "MIT"
-license-files = ["LICENSE"]
+# THIRD-PARTY-NOTICES.md: the macOS binary statically links jemalloc (BSD-2-Clause); build_wheels.py stages it.
+license-files = ["LICENSE", "THIRD-PARTY-NOTICES.md"]
 requires-python = ">=3.8"
 authors = [{ name = "oomtop contributors" }]
 keywords = ["oom", "memory", "monitor", "tui", "mcp", "headroom", "llm", "agents"]

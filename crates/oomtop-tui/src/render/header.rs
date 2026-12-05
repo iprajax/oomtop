@@ -239,6 +239,16 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
     }
 }
 
+/// What "swap is full" is measured against: swap_total for fixed-size swap, and the swap volume ceiling where
+/// swap grows on demand (macOS). One rule for the swap line and the Swp meter.
+pub(crate) fn swap_limit(s: &oomtop_core::Snapshot) -> Option<u64> {
+    if s.host.os == oomtop_core::OsKind::Macos {
+        s.memory.swap_limit.value
+    } else {
+        s.memory.swap_total.value
+    }
+}
+
 /// State badges (mode, pressure, speed, thermal, Low Power, battery, limited sources) that fit in `room`,
 /// lowest priority dropped first, display order kept.
 fn badge_spans<'a>(c: &Ctx, room: usize) -> Vec<Span<'a>> {
@@ -248,10 +258,23 @@ fn badge_spans<'a>(c: &Ctx, room: usize) -> Vec<Span<'a>> {
     let mode = c.app.mode;
     if mode != oomtop_core::modes::Mode::Calm || c.app.modes.is_pinned() {
         let pin = if c.app.modes.is_pinned() { " (pinned)" } else { "" };
-        badges.push((5, format!("mode {}{pin}", mode.as_str()), "text.label"));
+        // The mode decides what the whole screen ranks and says, so it outlives Low Power and battery. A
+        // pinned mode is kept as long as the pressure badge: "(pinned)" is the only sign that the screen no
+        // longer follows the situation.
+        let prio = if c.app.modes.is_pinned() { 1 } else { 3 };
+        badges.push((prio, format!("mode {}{pin}", mode.as_str()), "text.label"));
     }
     let (glyph, word, tok) = pressure_badge(c.g, s.memory.pressure.value);
     badges.push((0, format!("{glyph} {word}"), tok));
+    if c.app.modes.is_pinned() {
+        // Narrow header: a shorter form of the pinned badge rather than none (it sits next to pressure).
+        let beside = badges[1].1.width() + 2;
+        for short in [format!("{} (pinned)", mode.as_str()), "pinned".to_string()] {
+            if badges[0].1.width() + 2 + beside > room {
+                badges[0].1 = short;
+            }
+        }
+    }
     if let Some(tf) = s.thermal.throttle_factor.value {
         if tf < 0.995 {
             let tok = if tf < THROTTLED_BELOW {
@@ -266,7 +289,7 @@ fn badge_spans<'a>(c: &Ctx, room: usize) -> Vec<Span<'a>> {
         badges.push((2, format!("{g} {word}"), tok));
     }
     if s.thermal.low_power_mode.value == Some(true) {
-        badges.push((3, "Low Power".into(), "state.warn"));
+        badges.push((4, "Low Power".into(), "state.warn"));
     }
     if s.thermal.on_battery.value == Some(true) {
         let pct = s
@@ -280,7 +303,7 @@ fn badge_spans<'a>(c: &Ctx, room: usize) -> Vec<Span<'a>> {
         } else {
             "text.number"
         };
-        badges.push((4, format!("bat{pct}"), tok));
+        badges.push((5, format!("bat{pct}"), tok));
     }
     if c.class == LayoutClass::Wide {
         let limited = s
@@ -537,11 +560,7 @@ fn swap_line<'a>(c: &Ctx, w: usize, meters: bool) -> (Line<'a>, Option<usize>) {
     ];
     // Swap is colored by state, not by category: a near-full swap gets a glyph and a word (UX §8). The limit
     // is swap_total for fixed-size swap, and the swap volume ceiling where swap grows on demand (macOS).
-    let limit = if s.host.os == oomtop_core::OsKind::Macos {
-        m.swap_limit.value
-    } else {
-        m.swap_total.value
-    };
+    let limit = swap_limit(s);
     if let (Some(u), Some(l)) = (m.swap_used.value, limit.filter(|l| *l > 0)) {
         let pct = u as f64 / l as f64 * 100.0;
         if pct >= SWAP_WARN_PCT {

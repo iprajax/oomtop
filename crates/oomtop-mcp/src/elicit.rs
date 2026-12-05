@@ -76,7 +76,7 @@ pub fn message(plan: &ActionPlan, snapshot: &Snapshot, headroom: Option<i64>, un
         m.push_str(&format!(
             "  - {} [{}] pid {}, {} process{}, {}, {}, {}{}\n",
             redact_text(&t.label),
-            t.group_id,
+            crate::export::exported_group_id(snapshot, &t.group_id),
             t.root.pid,
             procs,
             if procs == 1 { "" } else { "es" },

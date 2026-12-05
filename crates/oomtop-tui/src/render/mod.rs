@@ -14,7 +14,7 @@ mod overlays;
 mod views;
 pub(crate) mod widgets;
 
-use crate::app::{App, Overlay};
+use crate::app::{App, ConfirmInline, Overlay};
 use crate::layout::{LayoutClass, Regions};
 use crate::style::Palette;
 use oomtop_config::model::Borders as BorderStyle;
@@ -304,8 +304,11 @@ pub fn draw_with(frame: &mut Frame, app: &App, p: &Palette, g: &Glyphs, borders:
         return;
     }
     let header = header::render(&c, buf, area, &mut regions);
-    let msg = views::message_line(&c, area.width as usize);
-    let footer_h = 1u16 + u16::from(msg.is_some());
+    app.confirm_inline.set(ConfirmInline::NotDrawn);
+    // a wrapped confirmation may take a few rows, but always leaves the list some
+    let msg_rows = (area.height.saturating_sub(header + 4) as usize).clamp(1, views::MESSAGE_ROWS);
+    let mut msg = views::message_lines(&c, area.width as usize, msg_rows);
+    let footer_h = 1u16 + msg.len() as u16;
     let body = Rect {
         x: area.x,
         y: area.y + header,
@@ -317,8 +320,15 @@ pub fn draw_with(frame: &mut Frame, app: &App, p: &Palette, g: &Glyphs, borders:
     } else {
         views::body(&c, buf, body, &mut regions);
     }
-    if let Some((line, _)) = &msg {
-        put(buf, area, area.y + area.height - 2, line);
+    if let Some(conf) = app.confirm.as_ref().filter(|_| msg.len() == 1) {
+        // One row was reserved for the hint because the prompt was expected on its list row. If that row
+        // was not drawn or had to cut the prompt, the row shows the prompt itself (it fits: checked above).
+        if app.confirm_inline.get() != ConfirmInline::Full {
+            msg = views::confirm_lines(&c, conf, area.width as usize, 1);
+        }
+    }
+    for (i, line) in msg.iter().enumerate() {
+        put(buf, area, area.y + area.height - 1 - (msg.len() - i) as u16, line);
     }
     views::footer(
         &c,

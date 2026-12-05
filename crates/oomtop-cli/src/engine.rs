@@ -14,7 +14,7 @@ use oomtop_core::history::History;
 use oomtop_core::idle::{IdleConfig, IdleTracker};
 use oomtop_core::provider::SnapshotProvider;
 use oomtop_core::throttle::throttle_factor;
-use oomtop_core::{GroupKind, ModelServer, OsKind, ProcId, Sandbox, SandboxKind, Snapshot, Victim};
+use oomtop_core::{GroupKind, ModelServer, ProcId, Sandbox, SandboxKind, Snapshot};
 use oomtop_detect::Detector;
 use oomtop_state::StateDb;
 use std::collections::BTreeMap;
@@ -65,6 +65,9 @@ pub struct Engine {
     /// The previous probe's model servers and sandboxes: adapter truth for the next attribution (SPEC §7
     /// signal #1), since the probe itself needs attributed groups.
     adapter_truth: (Vec<ModelServer>, Vec<Sandbox>),
+    /// The state store is only read (`reclaim --dry-run`): lineage is loaded so the plan matches a real run,
+    /// but nothing is recorded and the machine profile is not refreshed.
+    state_read_only: bool,
     pub protect: ProtectContext,
     pub rule_errors: Vec<String>,
 }
@@ -168,6 +171,7 @@ impl Engine {
             profile_checked: false,
             lineage_loaded: false,
             adapter_truth: (Vec::new(), Vec::new()),
+            state_read_only: false,
             protect: ProtectContext::default(),
             rule_errors: errs.iter().map(|e| e.to_string()).collect(),
         }
@@ -222,37 +226,6 @@ impl Engine {
         self.protect.self_uid = me.and_then(|p| p.uid);
         self.protect.ancestor_pids = ancestors;
         self.protect.protected_names = self.protected_names.clone();
-    }
-
-    fn likely_victim(s: &Snapshot) -> Option<Victim> {
-        match s.host.os {
-            OsKind::Linux => s
-                .processes
-                .iter()
-                .filter(|p| p.oom_score.is_some())
-                .max_by_key(|p| p.oom_score)
-                .map(|p| Victim {
-                    id: p.id,
-                    name: p.name.clone(),
-                    group_id: s.group_of(p.id).map(|g| g.id.clone()),
-                    reason: format!("highest oom_score ({})", p.oom_score.unwrap_or(0)),
-                    heuristic: false,
-                }),
-            _ => s
-                .groups
-                .iter()
-                .filter(|g| g.kind == GroupKind::App && !g.protected && !g.is_self)
-                .max_by_key(|g| g.totals.footprint.value.unwrap_or(0))
-                .and_then(|g| {
-                    Some(Victim {
-                        id: g.root?,
-                        name: g.label.clone(),
-                        group_id: Some(g.id.clone()),
-                        reason: "largest background app (heuristic)".into(),
-                        heuristic: true,
-                    })
-                }),
-        }
     }
 
     fn record_lineage(&mut self, s: &Snapshot) {
@@ -346,6 +319,9 @@ impl Engine {
     pub fn flush(&mut self) {
         let since = self.last_flush_ms;
         let mut latest = since;
+        if self.state_read_only {
+            return;
+        }
         if let Some(db) = self.state.as_mut() {
             let entries: Vec<LineageEntry> = self
                 .lineage
@@ -372,6 +348,19 @@ impl Engine {
         }
     }
 
+    /// Read the state store but never write it (`reclaim --dry-run`). Not reversible for this engine.
+    pub fn set_state_read_only(&mut self) {
+        self.state_read_only = true;
+    }
+
+    /// True once a replay has handed out its last frame (further snapshots repeat it); always false live.
+    pub fn replay_done(&self) -> bool {
+        match &self.input {
+            Input::Live(_) => false,
+            Input::Replay { frames, next } => *next >= frames.len(),
+        }
+    }
+
     /// True for a live engine (actions may be executed); false when replaying a fixture.
     pub fn is_live(&self) -> bool {
         matches!(self.input, Input::Live(_))
@@ -379,7 +368,7 @@ impl Engine {
 
     /// Refreshes the machine profile (UX §6) when it is missing or older than a day. Checked once per engine.
     fn refresh_profile(&mut self, s: &Snapshot) {
-        if self.profile_checked || !self.learn || s.processes.is_empty() {
+        if self.profile_checked || !self.learn || self.state_read_only || s.processes.is_empty() {
             return;
         }
         self.profile_checked = true;
@@ -480,7 +469,9 @@ impl Engine {
         }
         self.history.push_snapshot(&s);
         s.oom.forecast = forecast_oom_with(&self.history, &s.oom, s.memory.total.value);
-        s.oom.likely_victim = Self::likely_victim(&s);
+        // One definition (core): never pid 1 or an unscored process on Linux; the largest non-system,
+        // non-protected group on macOS.
+        s.oom.likely_victim = oomtop_core::forecast::likely_victim(&s);
         self.record_lineage(&s);
         self.refresh_profile(&s);
         s
@@ -524,7 +515,7 @@ impl SnapshotProvider for Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use oomtop_core::Process;
+    use oomtop_core::{OsKind, Process};
 
     fn proc(pid: u32, ppid: u32, name: &str) -> Process {
         Process {
@@ -658,5 +649,78 @@ mod tests {
         assert!(e.protect.self_uid.is_some());
         e.flush();
         assert!(!e.state_mut().unwrap().lineage_all().unwrap().is_empty());
+    }
+
+    /// `reclaim --dry-run`: the journal is read (same attribution as a real run) and never written.
+    #[test]
+    fn read_only_state_is_loaded_but_never_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("state.db");
+        let t0 = oomtop_collect::now_ms();
+        let base = vec![proc(10, 1, "oomtop"), proc(20, 1, "zsh")];
+        let mut e = replay_engine(vec![snap(t0, base.clone())], StateDb::open(&path).unwrap());
+        e.snapshot();
+        drop(e);
+        let written = StateDb::open(&path).unwrap().lineage_all().unwrap();
+        assert_eq!(written.len(), 2);
+
+        let mut more = base.clone();
+        more.push(proc(30, 20, "java"));
+        let mut e = replay_engine(vec![snap(t0 + 60_000, more)], StateDb::open(&path).unwrap());
+        e.set_state_read_only();
+        e.snapshot();
+        assert_eq!(
+            e.lineage_len(),
+            3,
+            "the journal was loaded and the new process is tracked in memory"
+        );
+        let zsh = e.lineage.get(&ProcId::new(20, 1_020)).unwrap();
+        assert_eq!(zsh.first_seen_ms, t0, "read from the store");
+        e.flush();
+        drop(e);
+        let after = StateDb::open(&path).unwrap().lineage_all().unwrap();
+        assert_eq!(after, written, "nothing recorded, nothing updated");
+    }
+
+    #[test]
+    fn replay_reports_its_last_frame() {
+        let base = vec![proc(10, 1, "oomtop")];
+        let mut e = replay_engine(
+            vec![snap(1_000, base.clone()), snap(3_000, base)],
+            StateDb::open_in_memory().unwrap(),
+        );
+        assert!(!e.replay_done());
+        e.snapshot();
+        assert!(!e.replay_done());
+        e.snapshot();
+        assert!(e.replay_done());
+        assert_eq!(
+            e.snapshot().taken_at_ms,
+            3_000,
+            "further snapshots repeat the last frame"
+        );
+    }
+
+    /// The engine uses core's victim rule: on Linux never pid 1 and never a process the kernel would not
+    /// pick (`oom_score` 0), which the engine's own copy used to return.
+    #[test]
+    fn likely_victim_is_the_core_rule() {
+        let mut init = proc(1, 0, "systemd");
+        init.oom_score = Some(900);
+        let mut unscored = proc(40, 1, "sshd");
+        unscored.oom_score = Some(0);
+        let mut s = snap(1_000, vec![init.clone(), unscored.clone()]);
+        s.host.os = OsKind::Linux;
+        let mut e = replay_engine(vec![s.clone()], StateDb::open_in_memory().unwrap());
+        assert_eq!(e.snapshot().oom.likely_victim, None);
+
+        let mut hog = proc(50, 1, "python");
+        hog.oom_score = Some(700);
+        s.processes.push(hog);
+        let mut e = replay_engine(vec![s], StateDb::open_in_memory().unwrap());
+        let out = e.snapshot();
+        let v = out.oom.likely_victim.clone().expect("a scored process");
+        assert_eq!((v.id.pid, v.heuristic), (50, false));
+        assert_eq!(out.oom.likely_victim, oomtop_core::forecast::likely_victim(&out));
     }
 }

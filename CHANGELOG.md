@@ -11,15 +11,67 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and UX.md §14.
+
+### Changed
+
+- A session's group id is now `agent:<rule-id>:<root pid>` and stays the same for the life of the session.
+  `agent:<hash12>` remains as an alias. Ids saved from v0.1.0 output may differ.
+- The safety margin uses oomtop's own cgroup `memory.max` when that is below physical RAM, so a 16 GiB container
+  on a large host keeps 1.5 GiB instead of 8 % of the host.
+- Unified memory is decided per GPU device: on a host with an iGPU and a discrete GPU, a VRAM need is no longer
+  charged to host RAM, and a discrete device that fits is preferred.
+- A config file with an out-of-range or unknown value is rejected as a whole, like a type error. A `--config` /
+  `OOMTOP_CONFIG` file that does not exist is a usage error (exit 2). `host-*.toml` is reserved for per-machine
+  files. Unknown top-level keys in a rules file are errors. Bounds: `format.decimals` 0–3,
+  `adapters.timeout_ms` 10–2000, `headroom.margin_pct` 0–100, `headroom.pressure_boost_pct` 0–1000.
+- `oomtop reclaim --json` prints one document with a `status` field on stdout (plan and progress go to stderr),
+  and `reclaim` exits 1 when `--groups` names only groups that can't be reclaimed.
+- `ndjson --replay` ends after the fixture's last frame; `--count 0` prints nothing; durations above 366 d are
+  rejected.
+- `oomtop serve` no longer depends on `tiny_http`: one request per connection, with 408, 431 and 503 answers.
+- Entity fingerprints drop interpreter minor versions (`python3.12` → `python3`) and treat UUIDs and long hex
+  strings as secrets. What was learned about affected entities starts over once.
+- Linux `oom.recent_kills` lists kernel OOM kills only; kills by systemd-oomd or earlyoom are not attributed.
+- Ollama's `/api/tags` is no longer probed on every sample; installed models come from the on-disk index.
+- The lineage journal is bounded (30 days, 100 000 rows); the learning log follows
+  `personalization.retention_days` and `log_max_mb`.
+
 ### Added
 
-- Project governance: [CONTRIBUTING](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md),
-  [security policy](SECURITY.md), [governance](GOVERNANCE.md), [maintainers](MAINTAINERS.md),
-  [release process](docs/RELEASING.md) and [roadmap](docs/ROADMAP.md); issue forms and a PR template.
-- CI: `cargo deny` (licenses, advisories, bans, sources) and `typos` jobs; Dependabot for Cargo and GitHub
-  Actions.
+- `oomtop serve --allow-host NAME` for requests that arrive under another host name, such as a reverse proxy's.
+- TUI commands `:unpin NAME` and `:unmute NAME`; `:pin` and `:mute` set the state on the named entity.
+- MCP `reclaim` reports each target's `state` (`exited`, `exiting`, `still_running`, `unloaded`, `failed`) and
+  `waited_ms`.
+- Linux compressed memory includes zram swap devices, next to zswap.
 
-## [0.1.0] - Unreleased
+### Fixed
+
+- The OOM forecast's 2-minute window now gets its full 2 minutes on live, jittered timestamps.
+- A wall-clock step backwards no longer freezes history, sparklines and the forecast.
+- The likely OOM victim is one rule in every frontend.
+- `oomtop why` measures swap growth over the growing part of the history only.
+- Slow sources back off (up to 60 s) and say so; values kept after a failed read are marked as carried over.
+- Model-server probes share one time budget per sample, and a server that fails is left alone for 4–30 s.
+- Container stats that did not fit the budget show the previous value as an estimate, and the VM sum says it is
+  a lower bound.
+- The TUI ranks with the anomaly, query-match and cold-start terms it documented.
+- Pasted text is never read as keys, and it cancels a pending confirmation.
+- The terminal is restored on SIGTERM, SIGHUP and SIGINT.
+- With learning off, pinned, muted and renamed entities keep their display name.
+
+### Security
+
+- Redaction also covers bare secret keys (`password=…`, `token=…`), comma lists (`-o username=u,password=…`),
+  `--pass` / `--pwd` / `--key` flags, `sshpass -p`, and URL passwords that contain `@` or `/`.
+- Group ids that embed a redacted label, a UUID or a long hex string are exported as `redacted-<8 hex>`; MCP
+  `reclaim` and `oomtop reclaim --groups` accept that form back.
+- `oomtop serve` checks the `Host` header on every bind, not only on loopback.
+- A stop or reclaim confirmation in the TUI is re-validated on every sample and when `y` is pressed; a `y`
+  within 150 ms of the prompt (800 ms after it changed) is ignored.
+- The capture tool also redacts Linux login names and home directories in model-file paths.
+
+## [0.1.0] - 2026-10-02
 
 First public release: milestones M0 to M8 of [SPEC.md](https://github.com/iprajax/oomtop/blob/main/SPEC.md) §18. macOS (Apple Silicon first) and Linux
 (x86_64, aarch64), no root required.
@@ -87,6 +139,16 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
 - Release workflow for Linux glibc 2.28 baseline and fully static musl builds (x86_64, aarch64), a macOS
   universal binary (codesigned and notarized when the secrets are configured), `.deb` and `.rpm`, `SHA256SUMS`,
   a checksum-verifying `install.sh`, and a Homebrew formula rendered from the checksums.
+- Packaging for more channels: `cargo binstall` metadata, an npm package and PyPI wheels that carry the release
+  binary (checked against `SHA256SUMS`), an AUR `oomtop-bin` package, a Nix flake, and a Docker/GHCR image. A
+  publish workflow sends a release to each registry whose credential is configured; status per channel is in
+  [docs/INSTALL.md](https://github.com/iprajax/oomtop/blob/main/docs/INSTALL.md).
+- A landing page (GitHub Pages) with a headroom calculator driven by a recorded snapshot.
+- Project governance: [CONTRIBUTING](CONTRIBUTING.md), [Code of Conduct](CODE_OF_CONDUCT.md),
+  [security policy](SECURITY.md), [governance](GOVERNANCE.md), [maintainers](MAINTAINERS.md),
+  [release process](docs/RELEASING.md) and [roadmap](docs/ROADMAP.md); issue forms and a PR template.
+- CI: `cargo deny` (licenses, advisories, bans, sources) and `typos` jobs; Dependabot for Cargo and GitHub
+  Actions.
 
 ### Security
 

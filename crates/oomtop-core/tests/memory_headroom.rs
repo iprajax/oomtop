@@ -73,8 +73,18 @@ fn linux_cgroup_and_discrete_gpu() {
     s.memory.own_cgroup_limit = Measured::exact(16 * GIB, "/sys/fs/cgroup/memory.max");
     let h = compute(&s, &HeadroomConfig::default());
     assert_eq!(h.available_now.value, Some(4 * GIB));
-    // RAM margin: 8 % of 64 GiB.
-    assert_eq!(h.safety_margin, (64.0 * GIB as f64 * 0.08) as u64);
+    // The margin follows the container, not the 64 GiB host: 8 % of 16 GiB is under the 1.5 GiB floor.
+    // (8 % of the host, 5.1 GiB, used to exceed the 4 GiB of room: headroom was negative with nothing running.)
+    assert_eq!(h.safety_margin, 3 * GIB / 2);
+    assert_eq!(h.headroom, Some((4 * GIB - 3 * GIB / 2) as i64));
+    assert_eq!(h.total, Some(64 * GIB));
+    assert!(
+        h.notes
+            .iter()
+            .any(|n| n.contains("own cgroup memory.max (16.0 GiB)")),
+        "{:?}",
+        h.notes
+    );
     assert_eq!(h.gpu[0].free.value, Some(14 * GIB));
     assert_eq!(h.gpu[0].margin, discrete_gpu_margin(24 * GIB));
     assert_eq!(h.reclaimable_swap.value, Some(256 * MIB));

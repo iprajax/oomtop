@@ -360,7 +360,9 @@ fn current(metric: ThresholdMetric, m: &HostMemory) -> Option<f64> {
             let st = m.swap_total.value.filter(|t| *t > 0)? as f64;
             Some(m.swap_used.value? as f64 / st * 100.0)
         }
-        ThresholdMetric::MemPressurePct => m.psi.value.map(|p| p.full_avg10),
+        // PSI `some` avg10 — the same series the core forecast evaluates this threshold on (SPEC §21), so
+        // "who kills first" and "when" never disagree about how far the pressure rule is.
+        ThresholdMetric::MemPressurePct => m.psi.value.map(|p| p.some_avg10),
     }
 }
 
@@ -548,6 +550,39 @@ mod tests {
             ),
             ..Default::default()
         }
+    }
+
+    /// The pressure rule is measured on PSI `some` avg10, as the core forecast does: with `some` near the
+    /// limit and `full` low, oomd is the nearest killer; `full` alone being high does not make it so.
+    #[test]
+    fn pressure_threshold_uses_psi_some() {
+        let th: Vec<OomThreshold> = oomd_thresholds(&OomdConfig::default())
+            .into_iter()
+            .filter(|t| t.metric == ThresholdMetric::MemPressurePct)
+            .collect();
+        assert_eq!(th.len(), 1);
+        let limit = th[0].value;
+        let with = |some: f64, full: f64| {
+            let mut m = mem(30.0, None, full);
+            m.psi = Measured::exact(
+                Psi {
+                    some_avg10: some,
+                    full_avg10: full,
+                    ..Default::default()
+                },
+                "t",
+            );
+            m
+        };
+        let m = with(limit - 5.0, 1.0);
+        assert_eq!(distance_pct(&th[0], &m), Some(5.0));
+        let killers = [OomKiller::Kernel, OomKiller::SystemdOomd];
+        assert_eq!(nearest_killer(&killers, &th, &m), OomKiller::SystemdOomd);
+        // `full` at the limit but `some` calm... cannot happen in the kernel (some ≥ full), but shows which
+        // series is read: 30 % available (kernel, 30 pts) is nearer than limit − 2 pts of `some`.
+        let m = with(2.0, limit);
+        assert_eq!(distance_pct(&th[0], &m), Some(limit - 2.0));
+        assert_eq!(nearest_killer(&killers, &th, &m), OomKiller::Kernel);
     }
 
     #[test]
