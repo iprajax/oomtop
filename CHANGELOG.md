@@ -11,6 +11,13 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-05
+
+### Fixed
+
+- Release: the container image smoke test piped `/metrics` into `head`, which made curl exit 23 on arm64, so
+  the 0.2.0 image was never pushed to GHCR. 0.2.1 is 0.2.0 with that fixed; there are no changes to the binary.
+
 ## [0.2.0] - 2026-12-05
 
 New: staleness (`oomtop stale`), ports and local links (`oomtop ports`), sandbox limits, local Kubernetes and
@@ -200,6 +207,7 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/iprajax/oomtop/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/iprajax/oomtop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/iprajax/oomtop/releases/tag/v0.1.0

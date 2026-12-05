@@ -155,7 +155,7 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ## Install
 
-> **v0.2.0** was released on GitHub on 2026-12-05 (pre-1.0). Building from source always works. The
+> **v0.2.1** was released on GitHub on 2026-12-05 (pre-1.0). Building from source always works. The
 > other channels depend on the release assets and on registry accounts: status per channel in
 > [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -257,7 +257,7 @@ flowchart LR
 
 ## Status
 
-**v0.2.0** (released on GitHub 2026-12-05; pre-1.0). 1027 tests pass on macOS (4 ignored). On Linux (aarch64 and
+**v0.2.1** (released on GitHub 2026-12-05; pre-1.0). 1027 tests pass on macOS (4 ignored). On Linux (aarch64 and
 x86_64, in a local VM), 991 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
 yet done: signed/notarized release builds, the registry channels that need the owner's accounts
 ([docs/INSTALL.md](docs/INSTALL.md)), and live tests of throttling on an NVIDIA box and of the 10 GB model-server

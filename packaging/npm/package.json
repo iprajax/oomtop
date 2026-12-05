@@ -1,6 +1,6 @@
 {
   "name": "oomtop",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Know before you run out of memory: true memory accounting, attribution and headroom for local AI work (agents, models, sandboxes).",
   "keywords": [
     "oom",
