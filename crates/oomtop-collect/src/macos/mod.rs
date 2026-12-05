@@ -14,6 +14,7 @@ pub use crate::decode::macos_extras as extras;
 pub mod groundtruth;
 pub mod ioreport;
 pub mod jetsam;
+pub mod net;
 pub mod sensors;
 
 #[cfg(test)]
@@ -1009,6 +1010,77 @@ fn pid_path(pid: i32) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+/// Working directory of a same-user process (`PROC_PIDVNODEPATHINFO`); `None` when refused or gone.
+pub fn pid_cwd(pid: i32) -> Option<String> {
+    let mut info = MaybeUninit::<libc::proc_vnodepathinfo>::zeroed();
+    let size = size_of::<libc::proc_vnodepathinfo>() as i32;
+    // SAFETY: the buffer is a zeroed `proc_vnodepathinfo` of `size` bytes.
+    let n = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDVNODEPATHINFO,
+            0,
+            info.as_mut_ptr() as *mut c_void,
+            size,
+        )
+    };
+    if n != size {
+        return None;
+    }
+    // SAFETY: the kernel filled the struct (n == size); zeroed memory is a valid value otherwise.
+    let info = unsafe { info.assume_init() };
+    let path: &[[libc::c_char; 32]; 32] = &info.pvi_cdir.vip_path;
+    let flat: Vec<libc::c_char> = path.iter().flatten().copied().collect();
+    let s = cstr_field(&flat);
+    (!s.is_empty()).then_some(s)
+}
+
+/// Staleness probes for the processes of one read (`crate::probe`): due processes are re-checked while
+/// the budget lasts (stopping at 90 % of it), the rest repeat their last result.
+fn attach_probes(
+    probe: &mut crate::probe::FsProbe,
+    procs: &mut [MacProcRaw],
+    my_uid: u32,
+    start: Instant,
+    budget: Duration,
+) {
+    let now = now_ms();
+    // Claude Code puts its session id in its children's environment, not its own.
+    let mut child_sessions: HashMap<u32, Vec<String>> = HashMap::new();
+    for p in procs.iter() {
+        if let Some(sid) = p.markers.as_ref().and_then(|m| m.session_id.clone()) {
+            child_sessions.entry(p.ppid).or_default().push(sid);
+        }
+    }
+    let limit = budget.mul_f64(0.9);
+    for p in procs.iter_mut() {
+        let start_ms = p.start_tvsec * 1000 + p.start_tvusec / 1000;
+        if !probe.due(p.pid, start_ms, now) || start.elapsed() >= limit {
+            p.probe = probe.cached(p.pid, start_ms).cloned();
+            continue;
+        }
+        let cwd = (p.uid == my_uid).then(|| pid_cwd(p.pid as i32)).flatten();
+        let argv = p.argv.as_deref().unwrap_or(&[]);
+        let agent = crate::probe::agent_kind(&p.comm, &p.path, argv);
+        let mut session_hashes: Vec<String> = Vec::new();
+        if agent.is_some() {
+            session_hashes.extend(p.markers.as_ref().and_then(|m| m.session_id.clone()));
+            session_hashes.extend(child_sessions.get(&p.pid).into_iter().flatten().cloned());
+        }
+        let input = crate::probe::ProbeInput {
+            pid: p.pid,
+            start_ms,
+            exe: &p.path,
+            cwd: cwd.as_deref(),
+            stat_paths: true,
+            agent,
+            session_hashes,
+            ..Default::default()
+        };
+        p.probe = Some(probe.check(&input, now));
+    }
+}
+
 fn cstr_field(bytes: &[libc::c_char]) -> String {
     let b: Vec<u8> = bytes.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect();
     String::from_utf8_lossy(&b).into_owned()
@@ -1106,6 +1178,8 @@ pub struct MacProcSource {
     ncpu: u32,
     /// First pid the last read could not reach before its budget ran out (the next read starts there).
     resume_at: Option<i32>,
+    /// Cached staleness probes (cwd, executable, git root, transcript mtime).
+    probe: crate::probe::FsProbe,
 }
 
 impl std::fmt::Debug for MacProcSource {
@@ -1132,6 +1206,7 @@ impl MacProcSource {
             timebase: timebase(),
             ncpu: sysctl_int("hw.ncpu").unwrap_or(1).max(1) as u32,
             resume_at: None,
+            probe: crate::probe::FsProbe::new(),
         }
     }
 }
@@ -1291,10 +1366,13 @@ impl Source for MacProcSource {
                 argv: entry.argv.clone(),
                 markers: entry.markers.clone(),
                 responsible_pid: entry.responsible_pid,
+                probe: None,
             });
         }
+        attach_probes(&mut self.probe, &mut procs, my_uid, start, budget);
         if !truncated {
             self.cache.retain(|k, _| seen.contains(k));
+            self.probe.retain(&seen, now_ms());
         }
         Ok(RawSample {
             source: names::MACOS_PROCS.into(),

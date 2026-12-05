@@ -181,7 +181,10 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
             .map(|(i, v)| format!(" {} {}", i + 1, v.title()).width())
             .sum::<usize>()
         + 2;
-    let short = c.class == LayoutClass::Compact || full + MIN_BADGE_ROOM > w;
+    // With eight views the full titles also have to leave the state badges (mode, pressure, speed, …) their
+    // room, not just the pressure badge's.
+    let badges_want = width_of(&badge_spans(c, w)).max(MIN_BADGE_ROOM);
+    let short = c.class == LayoutClass::Compact || full + badges_want > w;
     let mut spans: Vec<Span> = vec![Span::styled(" oomtop ".to_string(), c.t("ui.accent"))];
     let mut hits = Vec::new();
     let mut x = 8usize;
@@ -266,6 +269,10 @@ fn badge_spans<'a>(c: &Ctx, room: usize) -> Vec<Span<'a>> {
     }
     let (glyph, word, tok) = pressure_badge(c.g, s.memory.pressure.value);
     badges.push((0, format!("{glyph} {word}"), tok));
+    // The active grouping (`b`): what the Home and Map rows are buckets of.
+    if let Some(p) = super::places::pivot_badge(c) {
+        badges.push((2, p, "ui.accent"));
+    }
     if c.app.modes.is_pinned() {
         // Narrow header: a shorter form of the pinned badge rather than none (it sits next to pressure).
         let beside = badges[1].1.width() + 2;

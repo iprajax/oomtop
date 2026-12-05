@@ -18,7 +18,7 @@ bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
                  appearance.header                ["meters", "headlin… default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
-                 appearance.motion             ‹› marks                default
+                 appearance.motion             ‹› auto                 default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
                  appearance.sparklines         ‹› braille              default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb

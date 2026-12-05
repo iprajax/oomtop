@@ -87,7 +87,7 @@ assets = [
 
 [package.metadata.generate-rpm]
 name = "oomtop"
-summary = "See the OOM coming: true memory, attribution and headroom for local AI work"
+summary = "Know before you run out of memory: true memory, attribution and headroom for local AI work"
 license = "MIT"
 # glibc 2.28 baseline (RHEL 8 / Debian 10 and newer), same as the cargo-zigbuild target. Declared explicitly with
 # auto-req off (like the .deb): the ldd-based discovery depends on the build host (it fails on macOS and would

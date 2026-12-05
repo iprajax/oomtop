@@ -20,18 +20,18 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 Home 2 Processes 3 Models [4 Sandboxes] 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.bbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8                             mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b.............................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Sandboxes ──────────────────────────────────────────────────────────────────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    KIND           RUNTIME                   LABEL                           HOST   CONFIG    GUEST STARTED BY
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  ▸ vm             virtualization.framework  Claude desktop VM              ≥1.5G     4.0G      n/a Claude
 jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkk
-
-
-
-
+─ Clusters ───────────────────────────────────────────────────────────────────────────────────────────────────────── 0 ─
+ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaa
+   No local clusters found (kind, k3d, minikube, Docker Desktop, OrbStack, Rancher Desktop, Colima, MicroK8s)
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 

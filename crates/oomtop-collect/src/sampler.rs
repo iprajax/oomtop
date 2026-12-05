@@ -186,6 +186,8 @@ impl Sampler {
                 Box::new(crate::macos::MacProcSource::new(opts.marker_allowlist.clone())),
                 Tier::Procs,
             ));
+            // Sockets (ports, links): its own 25 ms budget, rotating through processes (SPEC §6.2).
+            sources.push((Box::new(crate::macos::net::MacNetSource::new()), Tier::Procs));
         }
         #[cfg(target_os = "linux")]
         {
@@ -195,6 +197,10 @@ impl Sampler {
                     "/proc",
                     opts.marker_allowlist.clone(),
                 )),
+                Tier::Procs,
+            ));
+            sources.push((
+                Box::new(crate::linux::net::LinuxNetSource::default()),
                 Tier::Procs,
             ));
         }

@@ -1,0 +1,61 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+ CPU[||||||||||                                       18.0%]
+.aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
+ Mem[|||||||||||||######################***=====20.1G/24.0G]
+.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+ Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
+.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+ GPU[|||||||||||||||||||||||||||||||                  58.0%]
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
+ Tight on memory — 223 MiB headroom. sd-server ·
+.ggggggggggggggggggggggggggggggggggggggggggggggg
+ qwen-image-studio holds 9.9 GiB; 3 idle groups could free
+.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+ 3.0 GiB.  [r]
+.ggggggggbbbbb
+ oomtop  1 2 3 4 5 [6 Timeline] 7 8  ▲ Pressure  72% speed
+bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..ffffffffff..fffffffff
+─ Timeline · lifelines  start to now · yours first, oldest f
+ddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                   7d  1d    1h   10m now
+...................aa..aa....aa...aaa.aaa
+ ▸ KotlinCompileD… ┊├───────────────────┤  3.0G  idle 6h35m
+.hhhhhhhhhhhhhhhhh.d.ddddddddddddddddddd..bbbbb..aaaaaaaaaa
+   Google Chrome   ┊ ├───────────────▪▪▪┤  2.9G
+...................d..ddddddddddddddd
+ ↺ GradleDaemon 9… ┊ ├──────────────────┤  2.9G  idle 3h40m
+.bbbbbbbbbbbbbbbbb.d..dddddddddddddddddd..bbbbb..aaaaaaaaaa
+   Claude desktop… ┊  ├──────────────▪▪▪┤ ≥1.5G
+...................d...dddddddddddddd
+   Claude          ┊  ├──────────────▪▪▪┤  420M
+...................d...dddddddddddddd
+   sd-server · qw… ┊    ├────────────▪▪▪┤  9.9G
+...................d.....dddddddddddd
+   Claude Code · … ┊    ┊├──────────────┤  372M
+...................d....d.dddddddddddddd
+ ↺ chrome-headles… ┊    ┊ ├─────────────┤  450M  stale
+.bbbbbbbbbbbbbbbbb.d....d..ddddddddddddd..bbbbb..aaaaa
+   ChatGPT / Codex ┊    ┊  ├────────────┤  1.0G
+...................d....d...dddddddddddd
+   ssh             ┊    ┊   ├───────────┤  9.0M  idle 3h
+...................d....d....ddddddddddd.........aaaaaaa
+   Claude Code · … ┊    ┊   ├────────▪▪▪┤  350M
+...................d....d....dddddddd
+ marks = CPU ≥ 1% of a core in a sample (history window onl…
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ timeline: lifelines (v cycles list → lifelines → strata)
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
+..hhhhh..hhhh..hhhhh..hhhhh..hhhhh..hhhhh..hhhhh...hhhhhhhhh
+--- legend
+a = dim
+b = bold
+c = fg:Green
+d = fg:DarkGray
+e = dim italic
+f = fg:Yellow
+g = fg:Yellow bold
+h = reverse

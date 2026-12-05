@@ -6,10 +6,16 @@
 //! containers), and per container, within a time budget and rotating across refreshes,
 //! `GET /containers/{id}/stats?stream=false&one-shot=true` (working set = usage − inactive file, like
 //! `docker stats`) and `GET /containers/{id}/json` (limits, host pid).
+//!
+//! The listing is `?all=1`: stopped containers are not sandboxes, but their age, exit code and (when the
+//! engine reports it) writable-layer size feed [`oomtop_core::cluster::StaleContainer`]. Every container
+//! also gets a [`ContainerInfo`] (state, start/finish times, `State.OOMKilled`, restart count, cumulative CPU
+//! from the stats call, allowlisted labels) for the per-limit forecast and the cluster tree (SPEC §8.3, §11).
 
 use crate::env::HostEnv;
 use crate::http::unix_get;
 use crate::AdapterError;
+use oomtop_core::cluster::{keep_label, parse_rfc3339_ms, ContainerInfo};
 use oomtop_core::{GroupKind, Measured, ProcId, Sandbox, SandboxKind, SandboxLimits, Snapshot};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -39,6 +45,13 @@ pub struct ContainerSummary {
     pub image: String,
     pub state: String,
     pub labels: BTreeMap<String, String>,
+    /// `Created` (Unix seconds).
+    pub created_s: Option<u64>,
+    /// `Status` ("Up 3 hours", "Exited (137) 2 days ago").
+    pub status: String,
+    /// `SizeRw` / `SizeRootFs` (only in `size=1` listings).
+    pub size_rw: Option<u64>,
+    pub size_root_fs: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -47,6 +60,8 @@ pub struct ContainerStats {
     /// `usage − inactive_file` (cgroup v2) / `usage − total_inactive_file|cache` (v1).
     pub working_set: Option<u64>,
     pub limit: Option<u64>,
+    /// `cpu_stats.cpu_usage.total_usage` (ns, cumulative).
+    pub cpu_total_ns: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -56,6 +71,12 @@ pub struct ContainerInspect {
     /// `HostConfig.Memory` (> 0 only).
     pub mem_limit: Option<u64>,
     pub cpus: Option<f64>,
+    /// `State.OOMKilled`, `State.StartedAt` / `FinishedAt` (ms), `State.ExitCode`, `RestartCount`.
+    pub oom_killed: Option<bool>,
+    pub started_ms: Option<u64>,
+    pub finished_ms: Option<u64>,
+    pub exit_code: Option<i64>,
+    pub restart_count: Option<u32>,
 }
 
 fn s(v: &serde_json::Value, k: &str) -> Option<String> {
@@ -102,12 +123,17 @@ pub fn parse_containers(v: &serde_json::Value) -> Vec<ContainerSummary> {
                                 .collect()
                         })
                         .unwrap_or_default();
+                    let labels: BTreeMap<String, String> = labels;
                     Some(ContainerSummary {
                         id,
                         name,
                         image: s(c, "Image").unwrap_or_default(),
                         state: s(c, "State").unwrap_or_default(),
                         labels,
+                        created_s: c.get("Created").and_then(|x| x.as_u64()).filter(|t| *t > 0),
+                        status: s(c, "Status").unwrap_or_default(),
+                        size_rw: c.get("SizeRw").and_then(|x| x.as_u64()),
+                        size_root_fs: c.get("SizeRootFs").and_then(|x| x.as_u64()),
                     })
                 })
                 .collect()
@@ -130,6 +156,11 @@ pub fn parse_stats(v: &serde_json::Value) -> ContainerStats {
         usage,
         working_set: usage.map(|u| u.saturating_sub(inactive.unwrap_or(0))),
         limit: ms.and_then(|m| m.get("limit")).and_then(|x| x.as_u64()),
+        cpu_total_ns: v
+            .get("cpu_stats")
+            .and_then(|c| c.get("cpu_usage"))
+            .and_then(|c| c.get("total_usage"))
+            .and_then(|x| x.as_u64()),
     }
 }
 
@@ -161,6 +192,66 @@ pub fn parse_inspect(v: &serde_json::Value) -> ContainerInspect {
         cpus: nano
             .map(|n| n as f64 / 1e9)
             .or_else(|| quota.zip(period).map(|(q, p)| q as f64 / p as f64)),
+        oom_killed: v
+            .get("State")
+            .and_then(|st| st.get("OOMKilled"))
+            .and_then(|x| x.as_bool()),
+        started_ms: v
+            .get("State")
+            .and_then(|st| st.get("StartedAt"))
+            .and_then(|x| x.as_str())
+            .and_then(parse_rfc3339_ms),
+        finished_ms: v
+            .get("State")
+            .and_then(|st| st.get("FinishedAt"))
+            .and_then(|x| x.as_str())
+            .and_then(parse_rfc3339_ms),
+        exit_code: v
+            .get("State")
+            .and_then(|st| st.get("ExitCode"))
+            .and_then(|x| x.as_i64()),
+        restart_count: v
+            .get("RestartCount")
+            .and_then(|x| x.as_u64())
+            .map(|n| n.min(u32::MAX as u64) as u32),
+    }
+}
+
+/// Exit code from a status text ("Exited (137) 2 days ago" → 137).
+pub fn exit_code_from_status(status: &str) -> Option<i64> {
+    let rest = status.strip_prefix("Exited (")?;
+    rest.split(')').next()?.trim().parse().ok()
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// The engine-independent record of one container.
+pub fn container_info(runtime: &str, vm_hosted: bool, c: &ContainerSummary) -> ContainerInfo {
+    ContainerInfo {
+        sandbox_id: format!("{runtime}:{}", c.id.chars().take(12).collect::<String>()),
+        id: c.id.clone(),
+        engine: runtime.to_string(),
+        vm_hosted,
+        name: c.name.clone(),
+        image: c.image.clone(),
+        state: c.state.clone(),
+        status_text: c.status.clone(),
+        created_ms: c.created_s.map(|t| t * 1000),
+        exit_code: exit_code_from_status(&c.status),
+        size_rw: c.size_rw,
+        size_root_fs: c.size_root_fs,
+        labels: c
+            .labels
+            .iter()
+            .filter(|(k, _)| keep_label(k))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect(),
+        ..Default::default()
     }
 }
 
@@ -308,6 +399,8 @@ pub struct EngineProbe {
     pub stats_carried: usize,
     /// Why `/info` failed, when it did (VM size / CPU annotations are then missing).
     pub info_error: Option<String>,
+    /// Every listed container, running or not ([`ContainerInfo`]), sorted by name.
+    pub infos: Vec<ContainerInfo>,
 }
 
 fn get_json(sock: &Path, path: &str, timeout: Duration) -> Result<serde_json::Value, AdapterError> {
@@ -334,7 +427,11 @@ pub fn probe_engine(
         Ok(i) => (Some(i), None),
         Err(e) => (None, Some(e.to_string())),
     };
-    let list = get_json(&ep.path, "/containers/json", left().max(Duration::from_millis(1)))?;
+    let list = get_json(
+        &ep.path,
+        "/containers/json?all=1",
+        left().max(Duration::from_millis(1)),
+    )?;
     let info = info.unwrap_or_default();
     let desktop = info
         .operating_system
@@ -346,7 +443,10 @@ pub fn probe_engine(
         ep.runtime
     };
     let native = !env.is_macos && !desktop;
-    let containers = parse_containers(&list);
+    let all = parse_containers(&list);
+    let infos_all: Vec<ContainerInfo> = all.iter().map(|c| container_info(runtime, !native, c)).collect();
+    // Only running containers are sandboxes (and get stats); the rest are listed for staleness only.
+    let containers: Vec<ContainerSummary> = all.into_iter().filter(|c| c.state == "running").collect();
     let n = containers.len();
     let mut out = EngineProbe {
         runtime: runtime.to_string(),
@@ -354,6 +454,7 @@ pub fn probe_engine(
         info,
         native,
         info_error,
+        infos: infos_all,
         ..Default::default()
     };
     let app_group = |label: &str| {
@@ -387,11 +488,18 @@ pub fn probe_engine(
             done += 1;
             let id = &c.id;
             // Say why there is no value: "not read yet" is only true for containers that were skipped.
-            sb.guest_mem = match get_json(
+            let stats = get_json(
                 &ep.path,
                 &format!("/containers/{id}/stats?stream=false&one-shot=true"),
                 left(),
-            ) {
+            );
+            let info = out.infos.iter_mut().find(|i| &i.id == id);
+            if let (Ok(v), Some(info)) = (&stats, info) {
+                let st = parse_stats(v);
+                info.cpu_total_ns = st.cpu_total_ns;
+                info.stats_at_ms = Some(now_ms());
+            }
+            sb.guest_mem = match stats {
                 Ok(v) => match parse_stats(&v).working_set {
                     Some(ws) => Measured::exact(ws, format!("{runtime} stats (usage − inactive file)")),
                     None => Measured::unavailable(
@@ -407,6 +515,16 @@ pub fn probe_engine(
             }
             if let Ok(v) = inspect {
                 let ins = parse_inspect(&v);
+                if let Some(info) = out.infos.iter_mut().find(|i| &i.id == id) {
+                    info.oom_killed = ins.oom_killed;
+                    info.started_ms = ins.started_ms;
+                    info.finished_ms = ins.finished_ms;
+                    info.restart_count = ins.restart_count;
+                    info.exit_code = ins
+                        .exit_code
+                        .filter(|_| info.state != "running")
+                        .or(info.exit_code);
+                }
                 sb.limits = SandboxLimits {
                     mem_max: ins.mem_limit,
                     cpus: ins.cpus,
@@ -448,6 +566,8 @@ pub fn probe_engine(
     }
     out.stats_done = done;
     out.containers.sort_by(|a, b| a.label.cmp(&b.label));
+    out.infos
+        .sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     Ok(out)
 }
 
@@ -481,6 +601,17 @@ pub fn carry_over(new: &mut EngineProbe, old: &EngineProbe) {
             if !c.host_pids.contains(id) {
                 c.host_pids.push(*id);
             }
+        }
+        // Inspect-derived facts of the skipped container. Its CPU counter and read time stay unset: a
+        // carried-over value is not a new reading (the CPU and limit trends must not count it twice).
+        let sid = c.id.clone();
+        if let (Some(i), Some(p)) = (
+            new.infos.iter_mut().find(|i| i.sandbox_id == sid),
+            old.infos.iter().find(|i| i.sandbox_id == sid),
+        ) {
+            i.oom_killed = i.oom_killed.or(p.oom_killed);
+            i.started_ms = i.started_ms.or(p.started_ms);
+            i.restart_count = i.restart_count.or(p.restart_count);
         }
     }
 }
@@ -984,6 +1115,85 @@ mod tests {
         );
         new.containers[0].guest_mem = skipped();
         assert!(container_sum(&new).is_none());
+    }
+
+    /// `?all=1` listing: stopped containers become [`ContainerInfo`]s only (never sandboxes); running ones
+    /// get inspect facts (OOMKilled, start time, restarts), the CPU counter and the read time.
+    #[cfg(unix)]
+    #[test]
+    fn infos_cover_stopped_containers_and_inspect_facts() {
+        const LIST: &str = r#"[
+          {"Id":"aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222","Names":["/web"],"Image":"nginx","State":"running","Status":"Up 3 hours","Created":1796400000,"Labels":{"io.kubernetes.pod.name":"web-1","secret.token":"x"}},
+          {"Id":"cccc1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222","Names":["/old"],"Image":"redis","State":"exited","Status":"Exited (137) 2 days ago","Created":1796000000,"SizeRw":12345}
+        ]"#;
+        const STATS: &str = r#"{"memory_stats":{"usage":300,"limit":1000,"stats":{"inactive_file":100}},"cpu_stats":{"cpu_usage":{"total_usage":987654321}}}"#;
+        const INS: &str = r#"{"RestartCount":2,"State":{"Pid":0,"Status":"running","OOMKilled":true,"ExitCode":0,"StartedAt":"2026-12-05T09:00:00.5Z","FinishedAt":"0001-01-01T00:00:00Z"},"HostConfig":{"Memory":1000}}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let sock = dir.path().join("docker.sock");
+        let server = tiny_http::Server::http_unix(&sock).unwrap();
+        let h = std::thread::spawn(move || {
+            let mut urls = Vec::new();
+            while let Ok(Some(req)) = server.recv_timeout(Duration::from_secs(2)) {
+                let url = req.url().to_string();
+                let body = if url == "/info" {
+                    INFO
+                } else if url.starts_with("/containers/json") {
+                    LIST
+                } else if url.contains("/stats") {
+                    STATS
+                } else {
+                    INS
+                };
+                urls.push(url);
+                let _ = req.respond(tiny_http::Response::from_string(body));
+                if urls.len() == 4 {
+                    break;
+                }
+            }
+            urls
+        });
+        let ep = EngineSocket {
+            runtime: "docker-desktop",
+            path: sock.clone(),
+        };
+        let env = HostEnv {
+            is_macos: true,
+            ..Default::default()
+        };
+        let eng = probe_engine(
+            &ep,
+            &Snapshot::default(),
+            &env,
+            Duration::from_secs(20),
+            Duration::from_secs(60),
+            8,
+            0,
+        )
+        .unwrap();
+        let urls = h.join().unwrap();
+        assert_eq!(urls[1], "/containers/json?all=1");
+        assert_eq!(eng.containers.len(), 1, "only the running one is a sandbox");
+        assert_eq!(eng.infos.len(), 2);
+        let old = eng.infos.iter().find(|i| i.name == "old").unwrap();
+        assert_eq!(
+            (old.state.as_str(), old.exit_code, old.size_rw),
+            ("exited", Some(137), Some(12345))
+        );
+        assert_eq!(old.created_ms, Some(1_796_000_000_000));
+        assert!(old.vm_hosted);
+        let web = eng.infos.iter().find(|i| i.name == "web").unwrap();
+        assert_eq!(web.sandbox_id, eng.containers[0].id);
+        assert_eq!(web.oom_killed, Some(true));
+        assert_eq!(web.restart_count, Some(2));
+        assert_eq!(
+            web.started_ms,
+            oomtop_core::cluster::parse_rfc3339_ms("2026-12-05T09:00:00.5Z")
+        );
+        assert_eq!(web.finished_ms, None, "docker zero time");
+        assert_eq!(web.cpu_total_ns, Some(987654321));
+        assert!(web.stats_at_ms.is_some());
+        assert_eq!(web.labels.len(), 1, "allowlisted labels only");
+        assert_eq!(exit_code_from_status("Up 2 hours"), None);
     }
 
     /// A container the engine has no memory numbers for says so (it used to say "stats not read yet").

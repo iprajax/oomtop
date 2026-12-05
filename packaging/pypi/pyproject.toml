@@ -10,7 +10,7 @@ build-backend = "hatchling.build"
 [project]
 name = "oomtop"
 dynamic = ["version"]
-description = "See the OOM coming: true memory accounting, attribution and headroom for local AI work (agents, models, sandboxes)."
+description = "Know before you run out of memory: true memory accounting, attribution and headroom for local AI work (agents, models, sandboxes)."
 readme = "README.md"
 license = "MIT"
 # THIRD-PARTY-NOTICES.md: the macOS binary statically links jemalloc (BSD-2-Clause); build_wheels.py stages it.

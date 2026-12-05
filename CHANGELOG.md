@@ -11,16 +11,49 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
-Fixes from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and UX.md §14.
+## [0.2.0] - 2026-12-05
+
+New: staleness (`oomtop stale`), ports and local links (`oomtop ports`), sandbox limits, local Kubernetes and
+namespaces (`oomtop sandboxes`, `oomtop ns`), and new TUI views (Map, Network, lifelines and strata). Plus fixes
+from a full audit of v0.1.0. Details and reasons are in SPEC.md §21 and UX.md §14.
 
 ### Added
 
-- Site: a scroll-driven 3D tour of the recorded 24 GB machine (memory by class, by owner, what is reclaimable,
-  and whether a model fits), drawn with a vendored three.js that loads only when the section is near. Falls back
-  to plain cards without WebGL and stops animating with reduced motion. New sections: how it works, what is
+- Site: a scroll-driven tour of the recorded 24 GB machine (memory by class, by owner, what is reclaimable,
+  and whether a model fits), an isometric SVG drawn with a vendored d3 (19 KB gzipped) that loads only when the
+  section is near and draws nothing while idle. Falls back to plain cards without script. New sections: how it works, what is
   measured per OS, MCP tools with descriptions, FAQ. Small-screen menu.
+- How long and how stale: per process and group age, CPU time, duty cycle (CPU time ÷ age) and idle rent
+  (GiB-hours held while idle). Staleness evidence: working directory gone, binary replaced or deleted, stopped,
+  orphaned, idle past a threshold, agent transcript quiet, listening with no clients. Cohorts of what an ended
+  session left behind, duplicate instances per project. `oomtop stale`; query `age>1d duty<1% rent>10 stale`
+  and `:sort age|duty|rent|stale`; settings `thresholds.stale_*`.
+- Ports and connections: listening sockets with their owner, scope, clients and age; a finding when a model,
+  MCP or dev server listens on all interfaces; idle listeners; port forwards and tunnels (kubectl, ssh, ngrok,
+  cloudflared, tailscale); who talks to whom between groups. `oomtop ports [--exposed] [--links]`. Foreign
+  addresses are never exported, only their class and port.
+- Containers and local clusters: a forecast against each container or cgroup memory limit, recent OOM kills,
+  a node → namespace → pod → container tree for local Kubernetes (loopback API servers only, never credential
+  plugins), VM slack (memory an engine's VM holds that its containers don't use), stale containers, and Linux
+  namespace sets. `oomtop sandboxes`, `oomtop ns`.
+- TUI: `7` Map (treemap of groups: area is memory, hatching is staleness), `8` Network (ports, findings and a
+  client × server matrix), Timeline modes `v` Lifelines and Strata (stacked memory with ceiling, margin,
+  forecast and a brush; `s` for a streamgraph baseline), cluster trees with limit gauges in Sandboxes, `b`
+  to group by owner, project, kind, sandbox or cohort, columns AGE, DUTY, RENT, STALE and HISTORY, and rows
+  that glide to their new place on a re-sort (`appearance.motion`; off over SSH and with `TERM=dumb`).
 
 ### Changed
+
+- Tagline: "Know before you run out of memory." (was "See the OOM coming."), in the CLI help, README, site and
+  package descriptions: plainer for people who don't know the term OOM.
+- `oomtop stale` answers first and reads like a table: one line when nothing is stale; otherwise WHAT / MEMORY /
+  ALIVE / WHY, biggest first, then the next command. Ids, scores, duty, rent and weak signals moved to `--json`.
+  "Listening with no clients" counts only for model servers, build daemons, loose dev servers and orphans, and
+  apps the OS ships (under `/System`, `/usr/libexec`, `/usr/sbin`) are never scored.
+- Site speed: demo recordings are MP4s with posters (1.6 MB instead of 4.8 MB of GIFs), loaded near the screen and
+  playing only while visible; three.js (750 KB) replaced by d3 + SVG; no backdrop blur on the sticky header.
+  Measured in Chrome on the M5 Air, one full scroll at 2x: 5.8 instead of 7.4 CPU-seconds, 2.4 instead of
+  5.8 MB downloaded.
 
 - A session's group id is now `agent:<rule-id>:<root pid>` and stays the same for the life of the session.
   `agent:<hash12>` remains as an alias. Ids saved from v0.1.0 output may differ.
@@ -167,5 +200,6 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/iprajax/oomtop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/iprajax/oomtop/releases/tag/v0.1.0

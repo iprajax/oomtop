@@ -1,0 +1,136 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: None, 14, draw_strata)"
+---
+=== 60 columns
+                             ├─────────┤   now ▾ full ~6 min
+.............................aaaaaaaaaaa...bbb.aaaaaaaaaaaaa
+ceiling 24.0G ──────────────────────────────┆─··············
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.a
+margin 2.0G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▂▄▅▅▆▆▇▇▇▆▅▄▄▅▆┆·┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+.............................bbbbbbbbbbbbbbb
+                           ▄▇░░█████████████┆
+...........................bbbb
+                        ▁▅░█████████████████┆
+........................bbb
+                     ▂▃▆░███████████████████┆
+.....................bbbb
+▁▁     ▁▁▁      ▁▂▄▆░░░█████████████████████┆
+bb.....bbb......bbbbbbb
+░░░▇▇▇░░░░░▇▆▆▆▇░░░████ sd-server 9.9G █████┆
+bbbbbbbbbbbbbbbbbbb
+▒▒▒▒▒▒▒▒▒▒▒▸ Google Chrome 2.0G ▒▒▒▒▒▒▒▒▒▒▒▒┆
+bbbbbbbbbbbcccccccccccccccccccccbbbbbbbbbbbb
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Claude 2.1G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓┆
+
+░░░░░░░░░░░↺ GradleDaemon 3.1G ░░░░░░░░░░░░░┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+████████████████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+████████↺ KotlinCompileDaemon 3.4G █████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+░ 5 other 1.9G
+b.bbbbbbbbbbbbb
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 80 columns
+                                       ├─────────────┤    now      ▾ full ~6 min
+.......................................aaaaaaaaaaaaaaa....bbb......aaaaaaaaaaaaa
+ceiling 24.0G ─────────────────────────────────────────────┆─···················
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.a
+margin 2.0G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▂▃▅▅▅▆▆▇▇▇▇▇▆▅▅▄▄▅▅▆┆·┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+.......................................bbbbbbbbbbbbbbbbbbbb
+                                   ▁▄▆░░░██████████████████┆
+...................................bbbbbb
+                                ▁▃▆░███████████████████████┆
+................................bbbb
+                            ▁▂▄▆░██████████████████████████┆
+............................bbbbb
+▁▁        ▁▁▁▁        ▁▂▃▅▆░░░█████████████████████████████┆
+bb........bbbb........bbbbbbbb
+░░░▇▇▇▇▇░░░░░░░▇▆▆▆▆▇░░░░░████████ sd-server 9.9G █████████┆
+bbbbbbbbbbbbbbbbbbbbbbbbbb
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▸ Google Chrome 2.0G ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒┆
+bbbbbbbbbbbbbbbbbbcccccccccccccccccccccbbbbbbbbbbbbbbbbbbbb
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Claude 2.1G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓┆
+
+░░░░░░░░░░░░░░░░░░░↺ GradleDaemon 3.1G ░░░░░░░░░░░░░░░░░░░░┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+███████████████████████████████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+███████████████↺ KotlinCompileDaemon 3.4G █████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+░ 5 other 1.9G
+b.bbbbbbbbbbbbb
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 120 columns
+                                                           ├────────────────────┤       now               ▾ full ~6 min
+...........................................................aaaaaaaaaaaaaaaaaaaaaa.......bbb...............aaaaaaaaaaaaa
+ceiling 24.0G ───────────────────────────────────────────────────────────────────────────┆───···························
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaa
+margin 2.0G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▁▃▄▄▄▄▄▅▅▆▆▆▇▇▆▆▆▅▅▄▄▃▃▃▃▄▄▅▅┆···┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+............................................................bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                                                      ▁▃▄▆▇░░░░░░░░████████████░░░░░░░░██┆
+......................................................bbbbbbbbbbbbb............bbbbbbbb
+                                                   ▃▅▆░░░████████████████████████████████┆
+...................................................bbbbbb
+                                              ▂▃▅▇░░█████████████████████████████████████┆
+..............................................bbbbbb
+                                      ▂▃▄▅▅▆▇░░░█████████████████████████████████████████┆
+......................................bbbbbbbbbb
+▅▅▅▄▄▃▃▃▂▂▃▃▄▄▅▅▅▅▅▅▅▄▃▃▂▂▁▁▂▂▂▃▄▅▅▆▆░░░░░███████████████ sd-server 9.9G ████████████████┆
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+▒▒▒▒░░░░░░░░░░░▒▒▒▒▒▒░ 5 other ░░▒▒▒▒▒▒▒▒████████████▒▒▒▒▒███████████▒▒▒▒▒▒▒▒████████████┆
+bbbbbbbbbbbbbbbbbbbbbb.........bbbbbbbbbb............bbbbb...........bbbbbbbb
+▒▒▒▒▒▒▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▒▒▸ Google Chrome 2.0G ▒▒▒▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒┆
+bbbbbb....bbbbbbbbbbbbbbbbbbbbbbbbbb....bbcccccccccccccccccccccbbb...bbbbbbbbbbbbbbbbbbbb
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Claude 2.1G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓┆
+
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░↺ GradleDaemon 3.1G ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+█████████████████████████████████████████████████████████████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+██████████████████████████████↺ KotlinCompileDaemon 3.4G ████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 200 columns
+                                                                                                   ├────────────────────────────────────┤           now                          ▾ full ~6 min
+...................................................................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........bbb..........................aaaaaaaaaaaaa
+ceiling 24.0G ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┆──────············································
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaa
+margin 2.0G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▁▂▃▃▄▄▄▄▄▄▄▅▅▅▅▆▆▆▆▆▇▇▇▇▆▆▆▆▆▅▅▅▄▄▄▄▃▃▃▃▃▄▄▄▄▅▅▅▆┆······┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄
+....................................................................................................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+                                                                                           ▂▃▄▅▅▆▇░░░░░░░░░░░░░█████████████████████░░░░░░░░░░░░░████┆
+...........................................................................................bbbbbbbbbbbbbbbbbbbb.....................bbbbbbbbbbbbb
+                                                                                    ▁▂▄▅▆▇░░░░███████████████████████████████████████████████████████┆
+....................................................................................bbbbbbbbbb
+                                                                            ▁▂▃▄▅▆▇░░░░██████████████████████████████████████████████████████████████┆
+............................................................................bbbbbbbbbbb
+                                                              ▁▁▂▃▃▄▄▅▅▆▆▇░░░░░░█████████████████████████████████████████████████████████████████████┆
+..............................................................bbbbbbbbbbbbbbbbbb
+▅▅▅▅▅▄▄▄▃▃▃▃▂▂▂▂▃▃▃▃▄▄▄▅▅▅▅▅▅▅▅▅▅▅▄▄▄▃▃▂▂▂▂▁▁▁▁▂▂▂▃▃▃▄▄▅▅▆▆▆▇░░░░░░░░████████████████████████████████ sd-server 9.9G ████████████████████████████████┆
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+▒▒▒▒▒▒░░░░░░░░░░░░░░░░░░▒▒▒▒▒▒▒▒▒▒░░░ 5 other 1.9G ░░░▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████████████████████▒▒▒▒▒▒▒▒███████████████████▒▒▒▒▒▒▒▒▒▒▒▒█████████████████████┆
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..............bbbbbbbbbbbbbbbbb.....................bbbbbbbb...................bbbbbbbbbbbb
+▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▸ Google Chrome 2.0G ▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒┆
+bbbbbbbbbb......bbbbbbbbbbbcccccccccccccccccccccbbbbbbbbbbbb......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Claude 2.1G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓┆
+
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░↺ GradleDaemon 3.1G ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+█████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+████████████████████████████████████████████████████████████↺ KotlinCompileDaemon 3.4G ██████████████████████████████████████████████████████████████┆
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse

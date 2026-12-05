@@ -1,0 +1,51 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: Ascii, 11, draw_matrix)"
+---
+=== 60 columns
+                     A   B   C   D   E   F   G sum
+  open-webui       ###   .   .   .   .   .   . 220
+  python3 bench..    . =37   .   . : 5   . . 1  43
+> Claude Code      : 3   . =14 : 9   .   .   .  26
+  Codex            . 1   . : 6   .   .   .   .   7
+  Cursor             . : 4 : 2   .   .   .   .   6
+  Claude             .   . : 3 . 1   .   .   .   4
+  curl               .   .   .   .   . : 2   .   2
+  total            224  41  25  10   5   2   1 308
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm
+F sd-server  G lm-studio
+=== 80 columns
+                     A   B   C   D   E   F   G sum
+  open-webui       ###   .   .   .   .   .   . 220
+  python3 bench..    . =37   .   . : 5   . . 1  43
+> Claude Code      : 3   . =14 : 9   .   .   .  26
+  Codex            . 1   . : 6   .   .   .   .   7
+  Cursor             . : 4 : 2   .   .   .   .   6
+  Claude             .   . : 3 . 1   .   .   .   4
+  curl               .   .   .   .   . : 2   .   2
+  total            224  41  25  10   5   2   1 308
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio
+
+=== 120 columns
+                     A   B   C   D   E   F   G sum
+  open-webui       ###   .   .   .   .   .   . 220
+  python3 bench..    . =37   .   . : 5   . . 1  43
+> Claude Code      : 3   . =14 : 9   .   .   .  26
+  Codex            . 1   . : 6   .   .   .   .   7
+  Cursor             . : 4 : 2   .   .   .   .   6
+  Claude             .   . : 3 . 1   .   .   .   4
+  curl               .   .   .   .   . : 2   .   2
+  total            224  41  25  10   5   2   1 308
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio
+
+=== 200 columns
+                     A   B   C   D   E   F   G sum
+  open-webui       ###   .   .   .   .   .   . 220
+  python3 bench..    . =37   .   . : 5   . . 1  43
+> Claude Code      : 3   . =14 : 9   .   .   .  26
+  Codex            . 1   . : 6   .   .   .   .   7
+  Cursor             . : 4 : 2   .   .   .   .   6
+  Claude             .   . : 3 . 1   .   .   .   4
+  curl               .   .   .   .   . : 2   .   2
+  total            224  41  25  10   5   2   1 308
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio

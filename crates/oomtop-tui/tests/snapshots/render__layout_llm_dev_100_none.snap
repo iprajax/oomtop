@@ -6,8 +6,8 @@ expression: styled(&buf)
 .aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  could free 3.0 GiB.  [r]
 .aaaaaaaaaaaaaaaaaaaaaaaa
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline      ▲ Pressure  72% speed
-aaaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaa.aaaaaaaaaaa.aaaaaaaaa.aaaaaaaaaa
+ oomtop  [1 Home] 2 3 4 5 6 7 8              mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+aaaaaaaa.aaaaaaaa.a.a.a.a.a.a.a..............bbbbbbbbbbbbb
  ▲ Leftovers: chrome-headless-shell from Claude Code · 7c11 450M · r reclaims
 
 ─ Ranked ───────────────────────────────────────── sorted by memory · / filter · : command · i why ─

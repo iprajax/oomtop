@@ -372,6 +372,15 @@ pub fn decode_procs(
                 };
                 let repeated =
                     matches!((prev_ru.and_then(|pr| pr.read_ms), ru.read_ms), (Some(a), Some(b)) if a == b);
+                // Total CPU time since start (SPEC §5 time fields).
+                p.cpu_time_s = Measured::exact(
+                    (ru.user_time.saturating_add(ru.system_time)) as f64 * numer / denom / 1e9,
+                    if repeated {
+                        format!("ri_user_time+ri_system_time{REUSED_NOTE}")
+                    } else {
+                        "ri_user_time+ri_system_time".to_string()
+                    },
+                );
                 match (prev_ru, dt) {
                     _ if repeated => {
                         // The source repeated its last reading of an idle process (at most a few seconds
@@ -416,9 +425,11 @@ pub fn decode_procs(
                     swapped: Measured::unavailable("proc_pid_rusage", why.clone()),
                     non_resident_est: Measured::unavailable("proc_pid_rusage", why.clone()),
                 };
+                p.cpu_time_s = Measured::unavailable("proc_pid_rusage", why.clone());
                 p.cpu_pct = Measured::unavailable("proc_pid_rusage", why);
             }
         }
+        super::stale::apply_probe(&mut p, r.probe.as_ref(), None);
         out.push(p);
     }
     let mut part = PartialSnapshot {

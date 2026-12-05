@@ -4,6 +4,8 @@
 pub mod linux;
 pub mod macos;
 pub mod macos_extras;
+pub mod net;
+pub mod stale;
 
 use crate::raw::{RawPayload, RawSample};
 use oomtop_core::{
@@ -22,6 +24,10 @@ pub struct PartialSnapshot {
     pub accelerators: Option<Vec<Accelerator>>,
     pub thermal: Option<Thermal>,
     pub processes: Option<Vec<Process>>,
+    /// Sockets (socket sources only; listeners/links are derived later by `oomtop_core::net::analyze`).
+    pub net: Option<oomtop_core::net::Net>,
+    /// Linux container / limited cgroups (`linux::ns`), replacing `Snapshot::cgroups` when present.
+    pub cgroups: Option<Vec<oomtop_core::limits::CgroupMem>>,
     pub status: BTreeMap<String, SourceStatus>,
 }
 
@@ -66,6 +72,12 @@ impl PartialSnapshot {
         }
         if let Some(p) = self.processes {
             s.processes = p;
+        }
+        if let Some(n) = self.net {
+            s.net = n;
+        }
+        if let Some(c) = self.cgroups {
+            s.cgroups = c;
         }
         s.source_status.extend(self.status);
         s.cpu.tasks = task_counts(&s.processes);
@@ -115,6 +127,13 @@ impl PartialSnapshot {
         mark(&mut self.accelerators);
         mark(&mut self.thermal);
         mark(&mut self.processes);
+        if let Some(n) = &mut self.net {
+            if n.quality == oomtop_core::Quality::Exact {
+                n.quality = oomtop_core::Quality::Estimate;
+            }
+            n.source.push_str(CARRIED_OVER_NOTE);
+            n.sockets.iter_mut().for_each(|s| s.stale = true);
+        }
     }
 }
 
@@ -195,6 +214,8 @@ pub fn decode(raw: &RawSample, prev: Option<&RawSample>) -> PartialSnapshot {
             crate::linux::enrich(&raw.source, f, p, dt_ms, &mut part);
             part
         }
+        RawPayload::MacNet(_) | RawPayload::LinuxNet(_) => net::decode(raw)
+            .unwrap_or_else(|| PartialSnapshot::unavailable(&raw.source, "not a socket sample")),
     }
 }
 

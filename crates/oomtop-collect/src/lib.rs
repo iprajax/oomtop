@@ -13,6 +13,8 @@ pub mod decode;
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
+#[cfg(unix)]
+pub mod probe;
 pub mod raw;
 pub mod replay;
 pub mod sampler;

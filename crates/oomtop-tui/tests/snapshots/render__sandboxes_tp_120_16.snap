@@ -1,0 +1,90 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+  E0[|||||              21.5%]  E3[                    2.0%]  P6[||||||||||         42.4%]  P9[|||                11.8%]
+.aaabcccccddddddddddddddaaaaab.aaabddddddddddddddddddddaaaab.aaabccccccccccdddddddddaaaaab.aaabcccddddddddddddddddaaaaab
+  E1[||||               16.0%]  E4[                    1.3%]  P7[|||||||||||||||||||78.0%]
+.aaabccccdddddddddddddddaaaaab.aaabddddddddddddddddddddaaaab.aaabeeeeeeeeeeeeeeeeeeeaaaaab
+  E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
+.aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
+ Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
+.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+ Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+ GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+ Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+ MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
+aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+ SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
+aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8                             mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b.............................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+─ Sandboxes ──────────────────────────────────────────────────────────────────────────────────────────────── 1 sandbox ─
+ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
+   KIND           RUNTIME                   LABEL                           HOST   CONFIG    GUEST STARTED BY
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ ▸ vm             virtualization.framework  Claude desktop VM              ≥1.5G     4.0G      n/a Claude
+jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkk
+─ Clusters ─────────────────────────────────────────────────────────────────────────────────────── 1 · 3 kube contexts ─
+ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa
+   kind dev                                            2.3G
+
+   └ node dev-control-plane                            2.3G
+...dd
+     ├ default                                         1.4G
+...dddd
+     │ └ web-7f9c           [|||||||||||||||||·······| 69% of 2.0G]
+...dddddd...................d.................dddddddb............d
+     │   ├ app              [|||||||||||||||||||||···| 86% of 1.5G  ~4 min]
+...dddddddd.................deeeeeeeeeeeeeeeeeeeeedddb............eeeeeeeed
+     │   └ nginx            [||||····················| 18% of 512M]
+...dddddddd.................d....ddddddddddddddddddddb............d
+     └ cache                                           256M
+...dddd
+       └ redis-0            [||||||||||||||||||||||||| 100% of 256M]
+...dddddd...................dffffffffffffffffffffffffb.............d
+         └ redis            [||||||||||||||||||||||||| 100% of 256M]
+...dddddddd.................dffffffffffffffffffffffffb.............d
+   context docker-desktop: needs TLS client certificates, which oomtop does not read
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+   context staging: not a local cluster: never contacted
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+─ Limits ─────────────────────────────────────────────────────────────────────────────────────────── most urgent first ─
+ddaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
+ ■ container `redis-0/redis` is at its 256.0 MiB limit (256.0 MiB used); 2 OOM kill(s) since it started
+ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ ▲ container `web-7f9c/app` hits its 1.5 GiB limit in ~4 min (+50.0 MiB/min, R² 0.91)
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+ ● pod `default/web-7f9c` uses 1.4 GiB of 2.0 GiB (68%)
+
+─ VM slack ─────────────────────────────────────────────────────────────────────── configured but unused by containers ─
+ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   Claude desktop VM holds 1.5 GiB for 600 MiB of containers: ~900 MiB of slack (configured 4 GiB)
+
+─ Stale containers ───────────────────────────────────────────────────────────────────────────────────────────────── 1 ─
+ddaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaa
+   · pg-test (postgres:16) exited for 3d · disk 420M · exited 3 days ago; its writable layer still uses disk
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+─ Namespaces ─────────────────────────────────────────────────────────────────────── 1 set · 140 processes share yours ─
+ddaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   · kind node dev-control-plane · 12 processes · 2.3G · own pid, net, mnt
+
+F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
+..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+--- legend
+a = dim
+b = bold
+c = fg:Green
+d = fg:DarkGray
+e = fg:Yellow
+f = fg:Red bold
+g = dim italic
+h = fg:Yellow bold
+i = italic
+j = bold reverse
+k = dim reverse
+l = italic reverse
+m = reverse

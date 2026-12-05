@@ -11,6 +11,15 @@ no emoji glyphs · contrast guard scoped to themes with known colors.
 Tasks / Load average / Uptime) and htop's function-key bar at the bottom (F1–F10 in every preset, F5 tree,
 F6 sort-by picker); view tabs moved to a tab row under the header — owner feedback: "where are the CPUs at the
 top, overall system health, and the bottom F-key mapping like htop".
+**v0.2.2 (2026-12-05) — time and place:** two new views, `7` Map (treemap of groups) and `8` Network (findings,
+ports, tunnels, a client × server matrix); Timeline modes (`v`: list → lifelines → strata, `s` streamgraph);
+`b` groups Home and the Map by owner → project → kind → sandbox → cohort; AGE / DUTY / RENT / STALE / HISTORY
+columns, `:sort age|duty|rent|stale` and the matching filters; the Sandboxes view gains a cluster tree with limit
+gauges, limits by urgency, VM slack, stale containers and namespace sets. **Rows glide again on a re-sort**
+(`appearance.motion = "auto"`, ~150 ms, only while a re-sort is in flight): this supersedes the v0.2 "reorders
+are no longer animated" — the owner asked for object constancy on re-sort; the budget concern is met because the
+frames are bounded (≈ 9 frames, then the loop is back to sample-driven redraws) and the glide is off under
+reduced motion (`marks` / `none`), over SSH and on `TERM=dumb`.
 
 > The screen should answer *"is my machine OK, and what do I care about right now?"* before you read a single number —
 > and it should get better at that the longer you use it, on this machine, for this person.
@@ -26,7 +35,9 @@ top, overall system health, and the bottom F-key mapping like htop".
 3. **Adaptive to the situation.** Healthy → calm and minimal. Memory pressure → memory and reclaim first.
    Throttling → thermals first. A model generating → its progress first.
 4. **Stable, not jumpy.** Rows never reshuffle under your cursor; reorders are rate-limited, and a row that
-   just moved carries a one-refresh marker instead of an animation.
+   just moved carries a one-refresh marker. When a table re-sorts, rows glide from their old place to the new one
+   for ~150 ms (object constancy: the eye follows the row instead of re-reading the list); the glide is bounded,
+   needs no frames once it ends, and is off under reduced motion (§8).
 5. **Explainable.** Every personalized placement answers *"why is this here?"* with one keypress.
 6. **Local and inspectable.** Learning happens on-device, stores no secrets, and can be viewed, edited or reset.
 7. **Keyboard-first, mouse-complete.** Every action by key; every visible thing clickable.
@@ -77,8 +88,46 @@ two to four in standard ones (more when there are many cores), one aggregate `CP
 before per-core data exists; terminals under 16 rows get a single `CPU[…] Mem[…] Swp[…]` row. `appearance.header`
 without `"meters"` brings back the v0.2 header (segmented `MEM ▕…▏` bar, CPU/GPU mini-bars).
 
-**Tab row** (htop's "Main" row): views `[1 Home] 2 Processes …` on the left (numbers only when the badges need
-the room), machine name and state badges on the right. **Function-key bar** on the last line (§7).
+**Tab row** (htop's "Main" row): views `[1 Home] 2 Processes … 7 Map 8 Network` on the left (numbers only when
+the badges need the room — every badge, not only pressure), machine name and state badges on the right; a
+`by owner` badge while a grouping (`b`) is active. **Function-key bar** on the last line (§7).
+
+**Time columns.** When ages were collected (SPEC §5 "Time and staleness"), wide Home rows carry
+`HISTORY` (a one-row horizon chart of the group's memory over the history window, replacing the braille trend),
+`AGE`, `STALE` (a density glyph `░▒▓` plus the score, blank below 0.15) and, from ~180 columns, `DUTY` (CPU time ÷
+age) and `RENT` (GiB-hours held while idle), under a column-title row. Standard layouts from 120 columns get AGE
+and STALE; 80 columns are unchanged. The selected stale row's "because" names its top staleness evidence. The
+Processes table adds AGE and DUTY (wide) or AGE (≥ 120). Drop order when the width runs out: DUTY/RENT → HISTORY →
+because → kind → trend → AGE → STALE → cpu → tag → state.
+
+**Grouping (`b`).** Home rows become buckets of the active pivot (owner → project → kind → sandbox → cohort →
+off): `+`/`−` bucket, label, group / process / stale counts, idle rent, footprint; `enter` opens a bucket, `←`
+closes it. The Map nests its rectangles by the same buckets.
+
+**7 Map.** A squarified treemap of the groups that pass the filter: area = footprint, hatching density =
+staleness (idle time against 6 h when ages are unknown), the accent and `↺` = reclaimable, `▸` = selected. Arrows
+move to the neighbouring rectangle, `enter` zooms into the group's processes, `esc` zooms out; a caption row under
+the map says what is selected and why it matters (top staleness evidence or the "because"). The selection is the
+app's: `x` / `z` / `r` act on it with the usual confirmation; clicking a rectangle selects it (again: zoom).
+
+**8 Network.** Findings first, exposed listeners before idle ones (sentence + fix when wide); the ports table
+(PORT, PROTO, OWNER, SCOPE — `▲ all interfaces` is a warning in words —, CLIENTS, AGE, ROLE); tunnels; and a
+"Who talks to whom" client × server matrix (beside the ports from 160 columns, below them otherwise). `enter`
+moves the arrows into the matrix and back; the selected cell is named in words ("Claude Code → sd-server: 1
+connection (tcp port 7860)"); a click selects a cell. When no socket data was collected the view says so and
+points at `oomtop doctor` — nothing is guessed.
+
+**4 Sandboxes** keeps its list and adds an isolation panel: a cluster tree (cluster → node → namespace → pod →
+container) with usage/limit gauges and the forecast ETA, kube contexts that were not read and why ("needs TLS
+client certificates…", "not a local cluster"), limits sorted by urgency (at the limit, then by ETA, near, ok),
+VM slack, stale containers and Linux namespace sets. "No local clusters found (kind, k3d, …)" when there are none.
+
+**6 Timeline modes (`v`).** *List* (as before, scrubbable). *Lifelines*: one row per group from its start to now
+on a log-like axis (1h/1d/7d scale picked from the oldest group), marks where it was running (until it went idle;
+groups younger than the history window show their sampled CPU activity). *Strata*: memory of the largest groups
+stacked over the history window plus "everything else", ceiling = RAM, the safety-margin band, the OOM forecast
+dots when a forecast exists, and a brush (`←`/`→` move, `<`/`>` width) that lists what grew in it. Stacked from
+zero by default; `s` switches to a streamgraph baseline (shapes, not levels: no ceiling or forecast then).
 
 Standard (80–139 cols): no Details pane (opens as an overlay); the accelerator/thermal row only while throttling.
 Compact (< 80 cols): aggregate meters + headline + "Your things" + top 5 ranked, one metric column chosen by the
@@ -203,7 +252,8 @@ score = w_s · salience        # share of memory/GPU/CPU, weighted by current mo
   (Pressure boosts memory/idle cost; Throttle boosts power/temps).
 - **Diversity (MMR)** so one app with 30 helpers doesn't fill the list; groups are ranked, members nest.
 - **Stability**: a row moves only if its score beats the row above by a margin for ≥ 2 refreshes; the selected row
-  never moves; a row that moved shows a `›` marker for one refresh (no animation frames, so no extra CPU).
+  never moves; a row that moved shows a `›` marker for one refresh, and with `appearance.motion = "auto"` the
+  rows glide to their new places for ~150 ms (§8 Motion).
 - **Anomaly**: the change-rate term ignores samples from before the group existed (a new group is not an
   anomaly by itself). The TUI computes it once per sample; a spike counts fully in its sample and halves each
   sample after, so a lifted row settles back instead of dropping at once.
@@ -262,7 +312,8 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 | Area | Keys |
 |---|---|
 | Move | `↑↓` / `jk` move · `enter` / `→` / `l` expand · `←` / `h` collapse · `g`/`G` top/bottom |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `tab` next |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next |
+| Time and place | `b` group by owner → project → kind → sandbox → cohort → off · `v` timeline mode (list → lifelines → strata) · `s` strata streamgraph on/off · Map: arrows between rectangles, `enter` zoom, `esc` out · Network: `enter` matrix ↔ ports · Strata: `←`/`→` brush, `<`/`>` brush width |
 | Find | `/` filter · `:` command · `Ctrl-K` palette |
 | Act (always confirm) | `x` stop · `z` suspend/resume (CPU relief only) |
 | Shape | `p` pin · `m` mute · `-` show less · `n` rename · `u` undo · `M` pin mode |
@@ -307,7 +358,12 @@ narrow terminal the prompt wraps onto up to 4 message rows and never loses the w
 progress (for model servers), and its "cost to keep running".
 
 **Timeline (`t`)**: last 10 minutes (ring buffer) with markers for insights ("swap +2 GB", "throttle start",
-"Gradle started"); scrub to see the ranked list as it was.
+"Gradle started"); scrub to see the ranked list as it was. `v` switches to lifelines and strata (§2).
+
+**Sorting and filtering by time**: `:sort age|duty|rent|stale` (oldest, least used, most idle rent, most stale
+first; `:sort age|duty|rent` sorts the Processes view when it is on screen) and the filters `age>1d`, `duty<1%`,
+`rent>10`, `stale` work on Home, Map and Processes alike. `:pivot owner|project|kind|sandbox|cohort|off`,
+`:map`, `:network`, `:lifelines`, `:strata` are commands too.
 
 ## 8. Visual system
 
@@ -318,8 +374,13 @@ progress (for model servers), and its "cost to keep running".
 - **Glyphs**: Unicode blocks and braille sparklines; optional Nerd Font icons with ASCII fallback (`--ascii`).
   No emoji: their width varies between terminals and breaks alignment. Width is measured with `unicode-width`
   and checked in snapshot tests.
-- **Motion**: none that needs extra frames. A changed value or a moved row is marked for one refresh (bold or `›`).
-  There is no blinking and no tweening.
+- **Motion**: a changed value or a moved row is marked for one refresh (bold or `›`). Rows are tweened in one case
+  only: when a table re-sorts, each row glides from its old place to its new one over ~150 ms with an ease-out
+  (object constancy — you keep track of "your" row instead of re-reading the list). The glide is bounded (the loop
+  redraws at ~60 Hz for those 150 ms and then returns to sample-driven redraws; nothing animates continuously),
+  never runs on a view change, filter or expand (rows appear or vanish there), and is off under reduced motion:
+  `appearance.motion = "marks"` (markers only) or `"none"`, and with `"auto"` over SSH, on `TERM=dumb`, and in
+  `--plain` / screen-reader output. There is no blinking.
 - **Density**: comfortable (default) and compact; font-size independent — layout is column-count driven.
 - **Accessibility**: `--plain` mode emits a linear, screen-reader-friendly summary; every color meaning has a text twin.
 - **Consistency**: numbers right-aligned, units always shown, memory in the same unit per column.
@@ -363,6 +424,19 @@ Template-based, deterministic, localized later:
 12. `oomtop keys list --conflicts` is empty for the `default`, `vim` and `htop` presets.
 13. With swap growing steadily in a replayed fixture, the headline shows the OOM ETA and the best reclaim action
     (golden text); on a fixture with a single spike it doesn't.
+14. Time and place (`tests/render.rs`, `fixtures::time_and_place`): `:sort age|duty|rent|stale` and the filters
+    `age>1d`, `duty<0.05%`, `stale` sort and filter Home and Processes; the stale orphan's top evidence shows on its
+    selected row, in the details and under `i` ("Time and place"); `b` cycles owner → project → kind → sandbox →
+    cohort → off and shows `by <key>` in the header.
+15. Map: arrows move between rectangles, `enter` zooms into a group's processes and `esc` zooms out with the
+    group still selected; `x` on a Map selection asks for confirmation; a click selects a rectangle.
+16. Network: exposed listeners are listed before idle ones; `enter` moves into the matrix and the selected cell
+    names both groups and the port; a click selects a cell; with no socket data the view says so.
+17. Sandboxes: limits are listed most urgent first (at the limit before an ETA); "No local clusters found" and
+    "needs TLS" are said in words.
+18. Re-sort glide: only with `motion = "auto"` on a local terminal, done after ~150 ms (no frames after that),
+    never with `marks` / `none`, over SSH or on `TERM=dumb`. New views and modes render at 60/80/120/200 columns,
+    in 16 colors, `none` and ASCII, under 5 ms per frame at 200×50 (release).
 
 ## 12. Appearance, themes & settings — the terminal way
 
@@ -468,7 +542,7 @@ background   = "transparent"   # transparent | theme  (paint the theme surface)
 glyphs       = "unicode"       # unicode | nerd | ascii
 borders      = "rounded"       # rounded | plain | thick | double | none
 density      = "comfortable"   # comfortable | compact
-motion       = "marks"         # marks (one-refresh change markers) | none
+motion       = "auto"          # auto (re-sort glide ~150 ms + markers; off over SSH / TERM=dumb) | marks | none
 sparklines   = "braille"       # braille | blocks | none
 header       = ["meters", "headline", "memory", "swap", "accelerators", "thermal"]   # order = display order
 
@@ -490,8 +564,12 @@ rows = ["header", "your-things", { split = ["ranked:65%", "details:35%"] }]
 [columns.groups]
 show  = ["name", "footprint", "gpu", "trend", "state", "because"]
 width = { name = "flex", footprint = 9, gpu = 8, trend = 12 }
-sort  = "rank"             # rank (personalized) | footprint | gpu | cpu | name
+sort  = "rank"             # rank (personalized) | footprint | gpu | cpu | name | idle | reclaim
+                           # | age | duty | rent | stale
 ```
+Built-in group columns: `name kind footprint resident gpu swapped cpu trend state idle members reclaim confidence
+because age duty rent stale history` (`history` is the one-row horizon chart); process columns add `pid user group
+cmdline` and `age duty rent`.
 Custom columns via small expressions over entity fields (sandboxed, no I/O):
 ```toml
 [[columns.custom]]
@@ -687,3 +765,22 @@ reference.
   `pty_late_replies` (answers delayed 0/150/250/400/1500 ms; `q` must quit).
 - tmux: queries are not wrapped in DCS passthrough; doctor relies on tmux's own answers and prints the
   `allow-passthrough` hint.
+
+**Time and place (v0.2.2, 2026-12-05)**
+- Keys: `7` Map and `8` Network (htop's F-key bar unchanged: it has no free slot, and F8 stays Reclaim); `b`
+  pivot (`g` is move:top, so "group" could not take it), `v` timeline mode, `s` stream. All three were free in
+  every preset (`presets_have_no_conflicts`). Inside the Map the arrow keys move between rectangles and `enter`
+  zooms; inside Strata `←`/`→` move the brush and `<`/`>` change its width — raw keys handled by the view, so a
+  rebound `h`/`l` still means expand/collapse there.
+- `appearance.motion` gained `auto` (the new default) for the re-sort glide; `marks` keeps the v0.2 behaviour.
+  There is no separate screen-reader setting: `--plain` is the screen-reader mode and never starts the TUI.
+- Time columns appear only when ages were collected for some group, so snapshots and replays without time data
+  render as before; a column-title row comes with them (wide and ≥ 120 standard).
+- With eight views the tab row switches to numbers-only whenever the full titles would push out any state badge
+  (it used to reserve room for the pressure badge only).
+- Lifelines: CPU-sampled activity only for groups younger than the history window — for an older group a 10-minute
+  bitmap would look like "only active just now"; older groups show running-until-idle from their start.
+- Strata stacks the six largest groups plus "everything else" (used − their sum), so the top of the stack is memory
+  in use and the RAM ceiling and margin are meaningful; the forecast dots extrapolate the host OOM forecast's
+  rate from the last used value (no forecast drawn when the forecast is absent).
+- The cohort sentence is not repeated when the staleness evidence already quotes it ("orphaned: left by …").

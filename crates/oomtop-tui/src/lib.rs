@@ -21,6 +21,7 @@ pub mod replies;
 pub mod settings;
 pub mod style;
 pub mod timeline;
+pub mod viz;
 
 pub use app::DiskModel;
 use app::{App, Effect, MouseInput, MouseKind};
@@ -389,6 +390,13 @@ pub fn key_string(code: KeyCode, mods: KeyModifiers) -> Option<String> {
     Some(out)
 }
 
+/// Rows may glide on a re-sort (`appearance.motion = "auto"`): not on `TERM=dumb` and not over SSH (a
+/// remote or slow link would turn 150 ms of frames into lag). `--plain` and screen-reader output never get
+/// here; `marks` and `none` turn the glide off.
+pub fn glide_allowed(motion: oomtop_config::model::Motion, caps: &caps::TermCaps) -> bool {
+    motion == oomtop_config::model::Motion::Auto && !caps.dumb && !caps.ssh
+}
+
 /// Human description per keymap action (the `?` help lists keys from the active keymap).
 pub fn action_description(action: &str) -> &'static str {
     match action {
@@ -405,7 +413,12 @@ pub fn action_description(action: &str) -> &'static str {
         "view:models" => "Models",
         "view:sandboxes" => "Sandboxes",
         "view:reclaim" => "Reclaim candidates",
-        "view:timeline" => "Timeline (last 10 min)",
+        "view:timeline" => "Timeline (last 10 min; v: lifelines, strata)",
+        "view:map" => "Map: treemap of groups (area = memory)",
+        "view:network" => "Network: ports, tunnels, who talks to whom",
+        "pivot" => "group Home and Map by owner → project → kind → sandbox → cohort → off",
+        "timeline-mode" => "timeline: list → lifelines → strata",
+        "stream" => "strata: streamgraph baseline on/off",
         "view:next" => "next view",
         "filter" => "filter (mem>2G kind:daemon …)",
         "command" => "command (:reclaim :headroom 13G :why …)",
@@ -1526,14 +1539,30 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
         let mut dirty = true;
         // A config change seen while the settings screen is open is applied when it closes.
         let mut reload_pending = false;
+        let mut was_animating = false;
         loop {
+            app.glide_allowed = glide_allowed(app.motion, &s.caps);
+            let now_ms = started.elapsed().as_millis() as u64;
+            // A re-sort glide (UX §8 motion) redraws at ~60 Hz for its ~150 ms and then stops: never a
+            // continuous redraw. The frame after the last one puts every row at its final place.
+            let animating = app.animating(now_ms);
+            if animating || was_animating {
+                dirty = true;
+            }
+            if !animating {
+                app.glide = None;
+            }
+            was_animating = animating;
             if dirty {
+                app.frame_ms.set(Some(now_ms));
                 draw_frame(&mut term, &s, &app)?;
                 dirty = false;
             }
             let timeout = s.next_refresh.saturating_duration_since(Instant::now());
             // While a possible late probe answer is held, poll often so a user's key is never delayed long.
-            let cap = if replies.holding() {
+            let cap = if animating {
+                Duration::from_millis(16)
+            } else if replies.holding() {
                 replies::HOLD_MAX / 3
             } else {
                 Duration::from_millis(250)
@@ -1655,6 +1684,28 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glide_only_with_auto_motion_on_local_capable_terminals() {
+        use oomtop_config::model::{ColorMode, Motion};
+        let env = |pairs: &[(&str, &str)]| -> Vec<(String, String)> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        let local = caps::detect_from(&env(&[("TERM", "xterm-256color")]), ColorMode::Auto);
+        assert!(glide_allowed(Motion::Auto, &local));
+        assert!(!glide_allowed(Motion::Marks, &local));
+        assert!(!glide_allowed(Motion::None, &local));
+        let ssh = caps::detect_from(
+            &env(&[("TERM", "xterm-256color"), ("SSH_CONNECTION", "1 2 3 4")]),
+            ColorMode::Auto,
+        );
+        assert!(!glide_allowed(Motion::Auto, &ssh), "remote: no glide");
+        let dumb = caps::detect_from(&env(&[("TERM", "dumb")]), ColorMode::Auto);
+        assert!(!glide_allowed(Motion::Auto, &dumb));
+    }
     use ratatui::crossterm::event::KeyEvent;
 
     #[test]

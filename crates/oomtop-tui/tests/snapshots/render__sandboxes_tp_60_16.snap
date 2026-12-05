@@ -1,0 +1,64 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+ CPU[||||||||||                                       18.0%]
+.aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
+ Mem[|||||||||||||######################***=====20.1G/24.0G]
+.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+ Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
+.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+ GPU[|||||||||||||||||||||||||||||||                  58.0%]
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
+ Tight on memory — 223 MiB headroom. sd-server ·
+.ggggggggggggggggggggggggggggggggggggggggggggggg
+ qwen-image-studio holds 9.9 GiB; 3 idle groups could free
+.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+ 3.0 GiB.  [r]
+.ggggggggbbbbb
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8            ▲ Pressure
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b............ffffffffff
+─ Sandboxes ──────────────────────────────────── 1 sandbox ─
+ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
+   SANDBOX                                              HOST
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ ▸ Claude desktop VM                                   ≥1.5G
+hhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiijjjjjjjjj
+─ Clusters ─────────────────────────── 1 · 3 kube contexts ─
+ddaaaaaaaaadddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa
+   kind dev                            2.3G
+
+   └ node dev-control-p…               2.3G
+...dd
+     ├ default                         1.4G
+...dddd
+     │ └ web-7f9c        [||||||||···| 69% of 2.0G]
+...dddddd................d........dddb............d
+     │   ├ app           [|||||||||··| 86% of 1.5G  ~4 min]
+...dddddddd..............dfffffffffddb............ffffffffd
+     │   └ nginx         [||·········| 18% of 512M]
+...dddddddd..............d..dddddddddb............d
+     └ cache                           256M
+...dddd
+       └ redis-0         [|||||||||||| 100% of 256M]
+...dddddd................dkkkkkkkkkkkb.............d
+         └ redis         [|||||||||||| 100% of 256M]
+...dddddddd..............dkkkkkkkkkkkb.............d
+   context docker-desktop: needs TLS client certificates, w…
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+   context staging: not a local cluster: never contacted
+dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
+..jjjjj..jjjj..jjjjj..jjjjj..jjjjj..jjjjj..jjjjj...jjjjjjjjj
+--- legend
+a = dim
+b = bold
+c = fg:Green
+d = fg:DarkGray
+e = dim italic
+f = fg:Yellow
+g = fg:Yellow bold
+h = bold reverse
+i = italic reverse
+j = reverse
+k = fg:Red bold

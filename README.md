@@ -2,9 +2,9 @@
 
 # oomtop
 
-### See the OOM coming.
+### Know before you run out of memory.
 
-**Who's eating your machine: agents, models, sandboxes.**
+**See what's using it, what you can safely stop, and whether the next model will fit.**
 
 A terminal resource monitor for local AI work on **macOS and Linux**, with true memory accounting, every process
 attributed to the agent, app, sandbox or model server that owns it, and a straight answer to
@@ -155,7 +155,7 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ## Install
 
-> **v0.1.0** was tagged and released on GitHub on 2026-10-02 (pre-1.0). Building from source always works. The
+> **v0.2.0** was released on GitHub on 2026-12-05 (pre-1.0). Building from source always works. The
 > other channels depend on the release assets and on registry accounts: status per channel in
 > [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -202,8 +202,9 @@ $ oomtop doctor                   # what was measured, what wasn't, and why
 |---|---|
 | **F-keys** (htop) | `F1` Help · `F2` Setup · `F3` Search · `F4` Filter · `F5` Tree · `F6` SortBy · `F7` Why · `F8` Reclaim · `F9` Stop · `F10` Quit |
 | Move | `↑↓` / `jk` · `enter` expand · `g`/`G` top/bottom |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline |
-| Find | `/` filter (`mem>2G kind:daemon idle>30m`, `gpu hogs`, `claude`) · `:` command · `Ctrl-K` palette |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network |
+| Look around | `b` group by owner → project → kind → sandbox → cohort · `v` timeline: list → lifelines → strata · `s` streamgraph baseline |
+| Find | `/` filter (`mem>2G kind:daemon idle>30m`, `age>1d duty<1% rent>10 stale`, `gpu hogs`, `claude`) · `:` command · `Ctrl-K` palette |
 | Act (always confirms) | `x` stop · `z` suspend (CPU relief only; frees no memory) |
 | Make it yours | `p` pin · `m` mute · `n` rename · `i` why ranked here · `w` watch · `c` compare · `,` settings |
 
@@ -256,8 +257,8 @@ flowchart LR
 
 ## Status
 
-**v0.1.0** (tagged and released on GitHub 2026-10-02; pre-1.0). 866 tests pass on macOS (3 ignored). On Linux
-(aarch64, in a local VM), 832 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
+**v0.2.0** (released on GitHub 2026-12-05; pre-1.0). 1027 tests pass on macOS (4 ignored). On Linux (aarch64 and
+x86_64, in a local VM), 991 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
 yet done: signed/notarized release builds, the registry channels that need the owner's accounts
 ([docs/INSTALL.md](docs/INSTALL.md)), and live tests of throttling on an NVIDIA box and of the 10 GB model-server
 scenario (both covered by recorded fixtures today). Details: [SPEC.md](SPEC.md) (system design, §17 acceptance, §18 milestones) and

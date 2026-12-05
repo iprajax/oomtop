@@ -1,0 +1,92 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: C16, 9, draw_horizon)"
+---
+=== 60 columns
+sd-server                         ▁▂▃▄▆▇█▁▂▄▅▆▇▓▓▓▓▓▓▓▓▓▓▓▓▓
+................aaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbb
+Google Chrome   ▓▆▂█▇█▃▆▓▓▆▃▁▇▇▂▅▓▓▆▃▁▇▇▂▄▇▓▆▄▁▇▇▁▄▇▓▇▄▁▇▇▁▄
+................bbbaaabbbbbbbaabbbbbbbaabbbbbbbaabbbbbbbaabb
+Claude          ▇▇▓▓▓▓▇▇▇▆▆▆▆▆▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▓▓▓▓▓▇▇▆▆▆▆▆▇
+................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+swap used       ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▃▃▃▃▄▄▅▅▅▆▆▇▇█▁▁▁▂▃▃▄▄▅▆▆▇▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbb
+gaps            ▁▃▆▁▄▇▆▃▅▁▄▆▃▂▅       ▂▅▓▁▃▆▂▄▇▆▃▆▁▄▆▃▂▅█▃▆▃
+................aaabbbaaabbbbaa.......bbbaaabbbaaabbbbaaabbb
+
+
+ridge (3 rows)  ▇▄     ▄▇█▄     ▄▇█▆▁    ▃▆█▆▂    ▂▆█▇▃    ▂
+aaaaaaaaaaaaaaa
+                ██▇▃▂▄██████▄▂▃▆█████▄▂▃▆█████▆▂▃▆█████▆▃▂▅█
+
+                ████████████████████████████████████████████
+
+--- legend
+a = dim
+b = bold
+=== 80 columns
+sd-server                          ▁▁▂▃▄▆▇█▁▂▃▄▅▆▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbb
+Google Chrome   ▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄
+................bbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabb
+Claude          ▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇
+................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+swap used       ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▃▃▃▄▄▄▅▅▅▆▆▇▇▇█▁▁▁▂▂▃▄▄▅▅▆▇▇▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbb
+gaps            ▁▃▆▁▃▅▓▁▄▆▁▃▆▃▂▄        ▂▄▇▆▃▅█▂▅▇▁▃▆▁▃▅▓▁▄▆▁▃▆▃
+................aaabbbbaaabbbbaa........bbbaaaabbbaaabbbbaaabbbb
+
+
+ridge (3 rows)  █▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂
+aaaaaaaaaaaaaaa
+                ███▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆█
+
+                ████████████████████████████████████████████████
+
+--- legend
+a = dim
+b = bold
+=== 120 columns
+sd-server                          ▁▁▂▃▄▆▇█▁▂▃▄▅▆▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbb
+Google Chrome   ▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄
+................bbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabb
+Claude          ▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇
+................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+swap used       ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▃▃▃▄▄▄▅▅▅▆▆▇▇▇█▁▁▁▂▂▃▄▄▅▅▆▇▇▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbb
+gaps            ▁▃▆▁▃▅▓▁▄▆▁▃▆▃▂▄        ▂▄▇▆▃▅█▂▅▇▁▃▆▁▃▅▓▁▄▆▁▃▆▃
+................aaabbbbaaabbbbaa........bbbaaaabbbaaabbbbaaabbbb
+
+
+ridge (3 rows)  █▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂
+aaaaaaaaaaaaaaa
+                ███▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆█
+
+                ████████████████████████████████████████████████
+
+--- legend
+a = dim
+b = bold
+=== 200 columns
+sd-server                          ▁▁▂▃▄▆▇█▁▂▃▄▅▆▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbb
+Google Chrome   ▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄▇▓▓▆▃▁▇▇▁▄
+................bbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabbbbbbbbaabb
+Claude          ▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇▇▇▓▓▓▓▓▇▇▆▆▆▆▆▆▇
+................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+swap used       ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▃▃▃▄▄▄▅▅▅▆▆▇▇▇█▁▁▁▂▂▃▄▄▅▅▆▇▇▓
+................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbb
+gaps            ▁▃▆▁▃▅▓▁▄▆▁▃▆▃▂▄        ▂▄▇▆▃▅█▂▅▇▁▃▆▁▃▅▓▁▄▆▁▃▆▃
+................aaabbbbaaabbbbaa........bbbaaaabbbaaabbbbaaabbbb
+
+
+ridge (3 rows)  █▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂▆██▄     ▂
+aaaaaaaaaaaaaaa
+                ███▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆██████▄▂▃▆█
+
+                ████████████████████████████████████████████████
+
+--- legend
+a = dim
+b = bold

@@ -37,6 +37,14 @@ expression: init_template()
 # idle_after_s = 1800
 ## minimum age in seconds before a leftover counts as an orphan
 # orphan_age_s = 600
+## seconds a group must be idle before that counts as staleness evidence; 0 = off
+# stale_idle_s = 14400
+## seconds an agent session's transcript may go unmodified before that counts as staleness evidence (mtime only; content never read); 0 = off
+# stale_transcript_s = 43200
+## staleness score, 0–1, at or above which a group is flagged stale
+# stale_score = 0.5
+## groups younger than this many seconds are never flagged stale
+# stale_min_age_s = 600
 
 ## Safety margin for headroom and can_fit answers (SPEC §8.1)
 # [headroom]
@@ -98,8 +106,8 @@ expression: init_template()
 # borders = "rounded"
 ## comfortable | compact
 # density = "comfortable"
-## marks (one-refresh change markers) | none
-# motion = "marks"
+## auto (rows glide ~150 ms on a re-sort, plus one-refresh change markers; off over SSH and on TERM=dumb) | marks (markers only, no glide) | none
+# motion = "auto"
 ## braille | blocks | none
 # sparklines = "braille"
 ## header rows in display order: meters (htop-style per-core CPU, Mem, Swp, tasks/load/uptime) · headline · memory · swap · accelerators · thermal

@@ -28,7 +28,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
 # ---- runtime: distroless static (CA certs, /etc/passwd, tzdata; no shell, no package manager) ----
 FROM gcr.io/distroless/static-debian12:nonroot
 LABEL org.opencontainers.image.title="oomtop" \
-      org.opencontainers.image.description="See the OOM coming: true memory accounting, attribution and headroom for local AI work" \
+      org.opencontainers.image.description="Know before you run out of memory: true memory accounting, attribution and headroom for local AI work" \
       org.opencontainers.image.source="https://github.com/iprajax/oomtop" \
       org.opencontainers.image.licenses="MIT" \
       io.modelcontextprotocol.server.name="io.github.iprajax/oomtop"

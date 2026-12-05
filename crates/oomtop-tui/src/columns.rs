@@ -123,6 +123,11 @@ pub fn default_width(id: &str) -> Option<usize> {
         "members" => 5,
         "confidence" => 8,
         "because" => 40,
+        "age" => 6,
+        "duty" => 6,
+        "rent" => 7,
+        "stale" => 8,
+        "history" => 14,
         "user" => 10,
         "group" => 22,
         _ => 10,
@@ -150,7 +155,18 @@ pub fn right_aligned(id: &str, custom: Option<&CompiledColumn>) -> bool {
         Some(c) => c.align_right,
         None => matches!(
             id,
-            "pid" | "footprint" | "resident" | "gpu" | "swapped" | "cpu" | "idle" | "members" | "reclaim"
+            "pid"
+                | "footprint"
+                | "resident"
+                | "gpu"
+                | "swapped"
+                | "cpu"
+                | "idle"
+                | "members"
+                | "reclaim"
+                | "age"
+                | "duty"
+                | "rent"
         ),
     }
 }

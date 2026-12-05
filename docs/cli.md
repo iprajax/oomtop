@@ -83,6 +83,32 @@ or writes the state store.
 Never targeted: oomtop itself, its terminal/shell ancestry, the calling agent's session, protected names
 (`protected.names`), system groups, and anything owned by another user. Suspend is not reclaim.
 
+### `oomtop stale [--json] [--limit N]`
+
+What has been sitting around, and why it looks abandoned (SPEC §7 "Staleness"). The first line is the answer
+("3 things are stale, holding 4.1 GiB." or "Nothing is stale."). When something is stale, an aligned table
+follows, biggest first, up to `--limit` rows (default 10): WHAT (the group; a pid is added when two share a
+name), MEMORY, ALIVE (age) and WHY (a few words per piece of evidence), then the next command to run. Ids,
+scores (0–1), duty cycle, idle rent and groups with only weak evidence are in `--json`. The evidence:
+
+- the working directory no longer exists;
+- the executable was deleted, or replaced since the process started (it still runs the old version);
+- a process is stopped (state T);
+- orphaned (its agent session or tool is gone; names the session when the lineage journal knows it);
+- idle longer than `thresholds.stale_idle_s` (default 4 h);
+- an agent session whose transcript was not modified for `thresholds.stale_transcript_s` (default 12 h; only
+  the file's modification time is read, never its content);
+- listening on a port with nobody connected (only for model servers, build daemons, loose dev servers and
+  orphans: apps, agent sessions and sandboxes listen idle by design).
+
+A group is flagged stale when its score reaches `thresholds.stale_score` (default 0.5) and it is at least
+`thresholds.stale_min_age_s` old. Then two sections when they apply: **Left behind by ended agent sessions**
+and **Running more than once in the same project**. Protected, system and oomtop's own groups, and apps the OS
+ships (anything under `/System`, `/usr/libexec`, `/usr/sbin`), are never scored. Bold and dim only on a
+terminal and never with `NO_COLOR`; piped output is plain. Works with `--replay` (all frames are played, so idle times grow as in the
+TUI). `--json` prints `{ schema_version, taken_at_ms, thresholds, stale_count, groups[], cohorts[], duplicates[] }`
+(redacted like `oomtop json`). Nothing is ever stopped: use `oomtop reclaim` for that.
+
 ### `oomtop models [--json] [--no-hash]`
 
 Model files on disk (SPEC §10): the Hugging Face cache (`$HF_HUB_CACHE`), Ollama (`$OLLAMA_MODELS`,
@@ -92,6 +118,56 @@ of the first and last MiB) with the space a single copy would save, and which mo
 file loaded right now. Only directory entries are read, plus 2 MiB of each duplicate candidate (`--no-hash` skips
 that). `--json` prints the index with home-relative (`~/…`) paths.
 
+### `oomtop ports [--json] [--exposed] [--links]`
+
+Listening ports → process → group (SPEC §5 "Network"): bind address and scope (loopback · all interfaces ·
+specific), protocol, age (the process's: a socket's own open time is not visible), connected clients, role
+(model server, MCP server, dev server, tunnel, container port) and, for `docker-proxy`, the container port.
+Answer first, then typed findings in words: `EXPOSED` (a model/MCP/dev server or tunnel on 0.0.0.0 / `::`, with
+the fix: bind 127.0.0.1), `idle` (such a server listening ≥ 1 h with no client now), `stale tunnel`
+(`kubectl port-forward`, `ssh -L/-D` ≥ 1 h old, no client), `public tunnel` (ngrok, cloudflared, tailscale
+funnel) and `conflict` (one TCP port bound by several owners on overlapping addresses). `--exposed` keeps only
+all-interface listeners; `--links` adds who talks to whom: loopback TCP pairs and (macOS) unix-socket peers,
+aggregated per group. `--json` prints listeners, tunnels, findings, conflicts, links (with `--links`: ordered
+clients × servers with a count matrix) and per-group `clients_connected`, redacted like `json`. Works with
+`--replay`.
+
+Current user's processes only (other users' sockets need root and are counted, not listed); on Linux a process
+in another network namespace is reported as such, not joined with the wrong tables. Observation only: oomtop
+never connects, resolves names or probes ports. Foreign addresses are never stored or exported: only their
+class (loopback, private, public, …) and port.
+
+### `oomtop sandboxes [--json]`
+
+Containers, VMs and local Kubernetes (SPEC §8.3, §11). The output lists, in order:
+
+- **Limits**, most urgent first: one sentence each with usage, limit, percent, growth per minute, an ETA with
+  confidence when the trend is real, and OOM kills (cgroup `memory.events`, or Docker's `OOMKilled` / the
+  Kubernetes last termination reason). An ETA needs at least 2 min of readings, so a one-shot command usually
+  shows none; the TUI, `serve` and `--replay` keep the history.
+- **VM slack**: the memory an engine VM holds that its containers do not use ("held by the VM, not used by
+  containers; restarting the engine returns it"). It is an estimate and never counted as reclaim.
+- **Clusters**, as a node → namespace → pod → container tree, with QoS class, limits, restarts and the last
+  exit reason.
+- **Sandboxes**, with start time and a last OOM kill.
+- **Stale containers**: running with about 0 CPU for ≥ 2 min, or stopped, with the writable layer when known.
+- **Kubernetes contexts** with their safety verdict, and the relevant **source statuses**.
+
+`--json` prints all of it (`limits`, `clusters`, `containers`, `vm_slack`, `stale_containers`, `namespaces`,
+`kube_contexts`, `sandboxes`, `status`; empty lists are omitted), redacted like `json`.
+
+Kubernetes is read only from loopback API servers over plain HTTP (SPEC §13). Contexts with `exec` or
+`auth-provider` credentials, a `proxy-url`, or a non-loopback server are refused with a reason. Nothing is ever
+started, stopped or removed.
+
+### `oomtop ns [--json]`
+
+Linux namespace sets (SPEC §11): the current user's processes, grouped by the namespaces they do not share with
+oomtop. Each set shows its member count, memory total, which namespaces differ (`pid+net+mnt…`), the sandbox,
+group and owner group it belongs to, and how many other users' processes were not inspected. On macOS it says
+that namespaces do not exist there and points to `oomtop sandboxes`. `--json` includes `supported` and the
+`linux.ns` status.
+
 ### `oomtop json [--compact]` · `oomtop ndjson [--interval 2s] [--count N]`
 
 A snapshot (schema version 1) as JSON, or one per interval as newline-delimited JSON (minimum interval 250 ms).
@@ -99,6 +175,14 @@ A snapshot (schema version 1) as JSON, or one per interval as newline-delimited 
 asks for more (`fixtures/linux/nvidia-oom-trend.json` gives 16 lines).
 Every measured number is `{ "value", "source", "quality" }`; unavailable values are `null` with the reason,
 never 0. Command lines are redacted; environments are never included.
+
+Time and staleness fields (additive, schema version unchanged; left out of a snapshot that never computed them):
+per process `age_s`, `cpu_time_s`, `duty_pct`, `idle_rent_gib_h`, `cwd_missing`, `exe_change`
+(`deleted` / `replaced`), `project` (git root of the working directory, else the directory),
+`transcript_mtime_ms` (agent session roots), `listening_no_clients` (reserved); per group `age_s` (root, else
+oldest member), `cpu_time_s`, `duty_pct`, `longest_idle_s` / `longest_idle`, `idle_rent_gib_h`, `project`,
+`cohort`, `staleness { score, stale, evidence[{ signal, weight, sentence, pid, members }] }`; on the snapshot
+`cohorts[]` and `duplicates[]`. Paths and sentences are redacted like the cwd.
 
 ### `oomtop serve [--listen 127.0.0.1:9469] [--allow-host NAME]`
 

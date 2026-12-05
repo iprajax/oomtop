@@ -3,7 +3,7 @@
 pkgname=oomtop-bin
 pkgver=@VERSION@
 pkgrel=1
-pkgdesc="See the OOM coming: true memory accounting, attribution and headroom for local AI work"
+pkgdesc="Know before you run out of memory: true memory accounting, attribution and headroom for local AI work"
 arch=('x86_64' 'aarch64')
 url="https://github.com/iprajax/oomtop"
 license=('MIT')

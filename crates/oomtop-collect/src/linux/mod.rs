@@ -21,6 +21,8 @@
 pub mod decode;
 pub mod gpu;
 pub mod host;
+pub mod net;
+pub mod ns;
 pub mod nvml;
 pub mod oom;
 pub mod parse;

@@ -250,7 +250,7 @@
     update();
   }
 
-  /* shared with scene.js (the 3D machine uses the same rule and the same sentences) */
+  /* shared with scene.js (the machine drawing uses the same rule and the same sentences) */
   window.oomtop = { fmt: fmt, snapshot: snapshot, answer: headroomAnswer, sentence: sentence };
 
   /* ── small-screen menu closes after a choice or an outside click ── */
@@ -350,4 +350,20 @@
       b.click();
     });
   }
+
+  /* demo recordings: MP4s (a fraction of the GIF bytes), fetched when near the screen,
+     playing only while visible so an idle page costs nothing */
+  var vids = Array.prototype.slice.call(document.querySelectorAll("video.demo[data-src]"));
+  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  function load(v) { if (!v.src) { v.src = v.dataset.src; v.load(); } }
+  function play(v) { if (still.matches) return; load(v); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  if ("IntersectionObserver" in window) {
+    var vio = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) play(e.target); else if (!e.target.paused) e.target.pause(); });
+    }, { rootMargin: "200px 0px", threshold: 0.01 });
+    vids.forEach(function (v) { vio.observe(v); });
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) vids.forEach(function (v) { if (!v.paused) v.pause(); });
+    });
+  } else vids.forEach(play);
 })();

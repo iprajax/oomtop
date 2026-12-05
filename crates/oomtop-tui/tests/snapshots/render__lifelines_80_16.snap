@@ -1,0 +1,75 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+  E0[|||      21.5%]  E3[          2.0%]  P6[||||||   42.4%]  P9[||       11.8%]
+.aaabcccddddddaaaaab.aaabddddddddddaaaab.aaabccccccdddaaaaab.aaabccdddddddaaaaab
+  E1[||       16.0%]  E4[          1.3%]  P7[|||||||||78.0%]
+.aaabccdddddddaaaaab.aaabddddddddddaaaab.aaabeeeeeeeeeaaaaab
+  E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
+.aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
+ Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
+.aaab........bbbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+ Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+ GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+ Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
+.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+ GiB; 3 idle groups could free 3.0 GiB.  [r]
+.ggggggggggggggggggggggggggggggggggggggbbbbb
+ MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
+aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+ SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
+aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  1 2 3 4 5 [6 Timeline] 7 8              ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..............eeeeeeeeee..eeeeeeeee..eeeeee
+─ Timeline · lifelines  start to now · yours first, oldest first · v next mode ─
+ddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                   7d       1d         1h        10m      now
+...................aa.......aa.........aa........aaa......aaa
+ ▸ KotlinCompileD… ┊ ├──────────────────────────────────────┤  3.0G  idle 6h35m
+.jjjjjjjjjjjjjjjjj.d..dddddddddddddddddddddddddddddddddddddd..bbbbb..aaaaaaaaaa
+   Google Chrome   ┊  ├──────────────────────────────▪▪▪▪▪▪▪┤  2.9G
+...................d...dddddddddddddddddddddddddddddd
+ ↺ GradleDaemon 9… ┊   ├────────────────────────────────────┤  2.9G  idle 3h40m
+.bbbbbbbbbbbbbbbbb.d....dddddddddddddddddddddddddddddddddddd..bbbbb..aaaaaaaaaa
+   Claude desktop… ┊      ├──────────────────────────▪▪▪▪▪▪▪┤ ≥1.5G
+...................d.......dddddddddddddddddddddddddd
+   Claude          ┊      ├──────────────────────────▪▪▪▪▪▪▪┤  420M
+...................d.......dddddddddddddddddddddddddd
+   sd-server · qw… ┊         ├───────────────────────▪▪▪▪▪▪▪┤  9.9G
+...................d..........ddddddddddddddddddddddd
+   Claude Code · … ┊         ┊├─────────────────────────────┤  372M
+...................d.........d.ddddddddddddddddddddddddddddd
+ ↺ chrome-headles… ┊         ┊  ├───────────────────────────┤  450M  stale
+.bbbbbbbbbbbbbbbbb.d.........d...ddddddddddddddddddddddddddd..bbbbb..aaaaa
+   ChatGPT / Codex ┊         ┊    ├─────────────────────────┤  1.0G
+...................d.........d.....ddddddddddddddddddddddddd
+   ssh             ┊         ┊      ├───────────────────────┤  9.0M  idle 3h
+...................d.........d.......ddddddddddddddddddddddd.........aaaaaaa
+   Claude Code · … ┊         ┊       ├───────────────▪▪▪▪▪▪▪┤  350M
+...................d.........d........ddddddddddddddd
+   Claude Code · … ┊         ┊          ┊ ├─────────────────┤  383M
+...................d.........d..........d..ddddddddddddddddd
+   clang           ┊         ┊          ┊         ┊├─▪▪▪▪▪▪▪┤  120M
+...................d.........d..........d.........d.d
+   oomtop (this)   ┊         ┊          ┊         ┊  ├──────┤ 22.0M
+...................d.........d..........d.........d...dddddd
+ marks = CPU ≥ 1% of a core in a sample (history window only); a plain line = a…
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ timeline: lifelines (v cycles list → lifelines → strata)
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
+..jjjjj..jjjjjj..jjjjjjj..jjjjjjj..jjjjj..jjjjjjj..jjjj..jjjjjjjj..jjjjj...jjjjj
+--- legend
+a = dim
+b = bold
+c = fg:Green
+d = fg:DarkGray
+e = fg:Yellow
+f = fg:Red bold
+g = fg:Yellow bold
+h = dim italic
+i = italic
+j = reverse

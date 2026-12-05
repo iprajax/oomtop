@@ -756,6 +756,51 @@ impl StateDb {
         Ok(out)
     }
 
+    /// Journal entries of one agent session (SPEC §7 cohorts), stored and queued, newest first, at most
+    /// `limit`: rows recorded under the session's group id (`agent:<rule>:<root pid>`), or — for a session
+    /// alias `agent:<12 hex>` — rows whose hashed session id starts with those 12 hex digits. The caller
+    /// drops the processes that are still alive: the newest of the rest is when the session was last seen.
+    /// No index covers this (a scan of a journal bounded to 100 000 rows); callers cache the answer.
+    pub fn session_entries(&self, key: &str, limit: usize) -> Result<Vec<LineageEntry>> {
+        let alias = key
+            .strip_prefix("agent:")
+            .filter(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_hexdigit()))
+            .unwrap_or("");
+        let matches = |e: &LineageEntry| {
+            e.group_id == key
+                || (!alias.is_empty() && e.session_id.as_deref().is_some_and(|s| s.starts_with(alias)))
+        };
+        let mut out: BTreeMap<ProcId, LineageEntry> = BTreeMap::new();
+        {
+            let mut st = self.conn.prepare_cached(&format!(
+                "SELECT {} FROM lineage WHERE group_id = ?1 OR (?2 <> '' AND substr(session_id, 1, 12) = ?2) \
+                 ORDER BY last_seen_ms DESC LIMIT ?3",
+                Self::LINEAGE_COLS
+            ))?;
+            let rows = st.query_map(
+                params![key, alias, limit.min(i64::MAX as usize) as i64],
+                Self::lineage_row,
+            )?;
+            for r in rows {
+                let e = r?;
+                out.insert(e.id, e);
+            }
+        }
+        for (id, p) in &self.pending.lineage {
+            let merged = match out.get(id) {
+                Some(db) => merge_lineage(db, p),
+                None => p.clone(),
+            };
+            if matches(&merged) {
+                out.insert(*id, merged);
+            }
+        }
+        let mut v: Vec<LineageEntry> = out.into_values().collect();
+        v.sort_by(|a, b| b.last_seen_ms.cmp(&a.last_seen_ms).then(a.id.cmp(&b.id)));
+        v.truncate(limit);
+        Ok(v)
+    }
+
     /// Whole journal.
     pub fn lineage_all(&self) -> Result<BTreeMap<ProcId, LineageEntry>> {
         let mut st = self

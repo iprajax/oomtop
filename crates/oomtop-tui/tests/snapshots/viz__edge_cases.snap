@@ -1,0 +1,63 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: out
+---
+=== treemap empty (40x3)
+nothing to show
+
+
+=== treemap one item (30x4)
+╭────────────────────────────╮
+│sd-server                   │
+│9.9G                        │
+╰────────────────────────────╯
+=== treemap huge outlier (60x6)
+╭──────────────────────────────────────────────────┬───────╮
+│runaway                                           │39 more│
+│909495T                                           │37.2M  │
+│                                                  │       │
+│                                                  │       │
+╰──────────────────────────────────────────────────┴───────╯
+=== lifelines empty (40x3)
+nothing to show
+
+
+=== lifelines narrow (24x4)
+        7d  1h now
+↺ Grad… ┊├▪──────┤ 3.1G
+↺ Kotl… ┊├▪──────┤ 3.4G
+  … 5 more
+=== strata empty (40x3)
+no history yet
+
+
+=== strata one sample (20x4)
+████████████████████
+████████████████████
+████████████████████
+███████ a 5B ███████
+=== strata tiny (10x2)
+────▁▃▅▇▇▇
+░░░░░░████
+=== horizon empty and NaN (20x2)
+
+█████████████▓▓▓▓▓▓▓
+=== matrix empty (40x3)
+nothing to show
+
+
+=== matrix crowded (60x7)
+              A   B   C   D   E   F   G   H   I   J   +    Σ
+  client-1  ░ 1 ░ 2 ░ 3 ▒ 4 ▒ 5 ▒ 6 ▒ 7 ▒ 8 ▒ 9 ▒10 ▓▓▓  234
+  39 other  ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ▓▓▓ ███ 8190
+  total     234 234 234 234 234 234 234 234 234 234  6k 8424
+A server-1  B server-2  C server-3  D server-4  E server-5
+F server-6  G server-7  H server-8  I server-9  J server-10
++ 30 other
+=== tree_gauge empty (40x2)
+nothing to show
+
+=== tree_gauge short (60x3)
+  node lima-oomtop  [|||||||||||·····| 70% of 3.0G]
+  ├ kube-system                        410M
+… 6 more

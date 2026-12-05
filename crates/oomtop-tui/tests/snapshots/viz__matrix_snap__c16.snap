@@ -1,0 +1,116 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: C16, 11, draw_matrix)"
+---
+=== 60 columns
+                     A   B   C   D   E   F   G   Σ
+.....................a...a...b...a...a...a...aaaaa
+  open-webui       ███   ·   ·   ·   ·   ·   · 220
+.........................c...d...c...c...c...c
+  python3 bench.…    · ▓37   ·   · ▒ 5   · ░ 1  43
+.....................c.......d...c.......c
+▸ Claude Code      ▒ 3   · ▓14 ▒ 9   ·   ·   ·  26
+bbbbbbbbbbbbbbbbb..ddd...d.bbb.ddd...d...d...d
+  Codex            ░ 1   · ▒ 6   ·   ·   ·   ·   7
+.........................c.ddd...c...c...c...c
+  Cursor             · ▒ 4 ▒ 2   ·   ·   ·   ·   6
+.....................c.....ddd...c...c...c...c
+  Claude             ·   · ▒ 3 ░ 1   ·   ·   ·   4
+.....................c...c.ddd.......c...c...c
+  curl               ·   ·   ·   ·   · ▒ 2   ·   2
+.....................c...c...d...c...c.......c
+  total            224  41  25  10   5   2   1 308
+aaaaaaaaaaaaaaaaaa.........ddd................dddd
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+F sd-server  G lm-studio
+aaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a = dim
+b = reverse
+c = fg:DarkGray
+d = bold
+=== 80 columns
+                     A   B   C   D   E   F   G   Σ
+.....................a...a...b...a...a...a...aaaaa
+  open-webui       ███   ·   ·   ·   ·   ·   · 220
+.........................c...d...c...c...c...c
+  python3 bench.…    · ▓37   ·   · ▒ 5   · ░ 1  43
+.....................c.......d...c.......c
+▸ Claude Code      ▒ 3   · ▓14 ▒ 9   ·   ·   ·  26
+bbbbbbbbbbbbbbbbb..ddd...d.bbb.ddd...d...d...d
+  Codex            ░ 1   · ▒ 6   ·   ·   ·   ·   7
+.........................c.ddd...c...c...c...c
+  Cursor             · ▒ 4 ▒ 2   ·   ·   ·   ·   6
+.....................c.....ddd...c...c...c...c
+  Claude             ·   · ▒ 3 ░ 1   ·   ·   ·   4
+.....................c...c.ddd.......c...c...c
+  curl               ·   ·   ·   ·   · ▒ 2   ·   2
+.....................c...c...d...c...c.......c
+  total            224  41  25  10   5   2   1 308
+aaaaaaaaaaaaaaaaaa.........ddd................dddd
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+
+--- legend
+a = dim
+b = reverse
+c = fg:DarkGray
+d = bold
+=== 120 columns
+                     A   B   C   D   E   F   G   Σ
+.....................a...a...b...a...a...a...aaaaa
+  open-webui       ███   ·   ·   ·   ·   ·   · 220
+.........................c...d...c...c...c...c
+  python3 bench.…    · ▓37   ·   · ▒ 5   · ░ 1  43
+.....................c.......d...c.......c
+▸ Claude Code      ▒ 3   · ▓14 ▒ 9   ·   ·   ·  26
+bbbbbbbbbbbbbbbbb..ddd...d.bbb.ddd...d...d...d
+  Codex            ░ 1   · ▒ 6   ·   ·   ·   ·   7
+.........................c.ddd...c...c...c...c
+  Cursor             · ▒ 4 ▒ 2   ·   ·   ·   ·   6
+.....................c.....ddd...c...c...c...c
+  Claude             ·   · ▒ 3 ░ 1   ·   ·   ·   4
+.....................c...c.ddd.......c...c...c
+  curl               ·   ·   ·   ·   · ▒ 2   ·   2
+.....................c...c...d...c...c.......c
+  total            224  41  25  10   5   2   1 308
+aaaaaaaaaaaaaaaaaa.........ddd................dddd
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+
+--- legend
+a = dim
+b = reverse
+c = fg:DarkGray
+d = bold
+=== 200 columns
+                     A   B   C   D   E   F   G   Σ
+.....................a...a...b...a...a...a...aaaaa
+  open-webui       ███   ·   ·   ·   ·   ·   · 220
+.........................c...d...c...c...c...c
+  python3 bench.…    · ▓37   ·   · ▒ 5   · ░ 1  43
+.....................c.......d...c.......c
+▸ Claude Code      ▒ 3   · ▓14 ▒ 9   ·   ·   ·  26
+bbbbbbbbbbbbbbbbb..ddd...d.bbb.ddd...d...d...d
+  Codex            ░ 1   · ▒ 6   ·   ·   ·   ·   7
+.........................c.ddd...c...c...c...c
+  Cursor             · ▒ 4 ▒ 2   ·   ·   ·   ·   6
+.....................c.....ddd...c...c...c...c
+  Claude             ·   · ▒ 3 ░ 1   ·   ·   ·   4
+.....................c...c.ddd.......c...c...c
+  curl               ·   ·   ·   ·   · ▒ 2   ·   2
+.....................c...c...d...c...c.......c
+  total            224  41  25  10   5   2   1 308
+aaaaaaaaaaaaaaaaaa.........ddd................dddd
+A ollama  B llama-server  C mcp-fs  D mcp-git  E vllm  F sd-server  G lm-studio
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+
+--- legend
+a = dim
+b = reverse
+c = fg:DarkGray
+d = bold

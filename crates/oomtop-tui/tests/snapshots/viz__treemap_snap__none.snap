@@ -1,0 +1,152 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: None, 16, draw_treemap)"
+---
+=== 60 columns
+╭ build daemons 6.5G ────┬───────────────┬─────────────────╮
+abbbbbbbbbbbbbbbbbbbbaaaaa...............aaaaaaaaaaaaaaaaaaa
+│↺ KotlinCompileDaemon ▓▓│Claude         │▸ Google Chrome  │
+aaaaaaaaaaaaaaaaaaaaaaabba...............accccccccccccccc..a
+│3.4G reclaimable ▓▓▓▓▓▓▓│2.1G           │1.9G             │
+aaaaaaaaaaaaaaaaaabbbbbbba...............a.................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │                 │
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │                 │
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │                 │
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               ├ agents ─┬───────┤
+abbbbbbbbbbbbbbbbbbbbbbbba...............abbbbbbbbaaaaaaaaaa
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │3 more   │12 more│
+abbbbbbbbbbbbbbbbbbbbbbbba...............abbbbbb...abbbbbbb
+├────────────────────────┼───────────────┤877M     │837M   │
+a........................a...............a.........a
+│↺ GradleDaemon ▒▒▒▒▒▒▒▒▒│ChatGPT        │         │       │
+aaaaaaaaaaaaaaaabbbbbbbbba...............a.........a
+│3.1G reclaimable ▒▒▒▒▒▒▒│2.0G           │         │       │
+aaaaaaaaaaaaaaaaaabbbbbbba...............a.........a
+│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               ├─────────┤       │
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.........a
+│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │Codex    ├───────┤
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.........a
+│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │803M     │Termin…│
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.........a
+│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │         │453M   │
+abbbbbbbbbbbbbbbbbbbbbbbba...............a.........a
+╰────────────────────────┴───────────────┴─────────┴───────╯
+aaaaaaaaaaaaaaaaaaaaaaaaaa...............aaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 80 columns
+╭ build daemons 6.5G ──────────┬───────────────────┬──────────────┬────────────╮
+abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaa...................aaaaaaaaaaaaaaaa
+│↺ KotlinCompil…│↺ GradleDaemon│Claude             │▸ Google Chro…│11 more     │
+aaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaa...................accccccccccccccabbbbbbb
+│3.4G ▓▓▓▓▓▓▓▓▓▓│3.1G ▒▒▒▒▒▒▒▒▒│2.1G               │1.9G          │680M        │
+aaaaaabbbbbbbbbb.aaaaabbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒├───────────────────┤              │            │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│ChatGPT            ├ agents 1.6G ─┴─────┬──────┤
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................abbbbbbbbbbbbbaaaaaaaa
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│2.0G               │Codex    │2 more    │Termi…│
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a..........bbbbbb....a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │803M     │500M      │453M  │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │         ├──────────┤      │
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │         │Claude Co…├──────┤
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │         │377M      │Spotl…│
+abbbbbbbbbbbbbbb.bbbbbbbbbbbbbba...................a....................a
+╰───────────────┴──────────────┴───────────────────┴─────────┴──────────┴──────╯
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...................aaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 120 columns
+╭ build daemons 6.5G ─────┬───────────────────────┬───────────────┬──────────────┬──────────────┬ agents 1.6G ─────────╮
+abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaa
+│↺ KotlinCompileDaemon ▓▓▓│↺ GradleDaemon ▒▒▒▒▒▒▒▒│Claude         │ChatGPT       │▸ Google Chro…│Codex     │2 more     │
+aaaaaaaaaaaaaaaaaaaaaaabbb.aaaaaaaaaaaaaaabbbbbbbba..............................acccccccccccccca...........bbbbbb.....a
+│3.4G reclaimable ▓▓▓▓▓▓▓▓│3.1G reclaimable ▒▒▒▒▒▒│2.1G           │2.0G          │1.9G          │803M      │500M       │
+aaaaaaaaaaaaaaaaaabbbbbbbb.aaaaaaaaaaaaaaaaabbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          │           │
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          │           │
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          ├───────────┤
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          │Claude Code│
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          │377M       │
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a......................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              ├───────┬──┴────┬──────┤
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............aaaaaaaaaaaaaaaaaaaaaaaa
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │Termin…│9 more │Spotl…│
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a........bbbbbb
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │453M   │439M   │157M ░│
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a.....................b
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │       │       ├──────┤
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │       │       │login…│
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │       │       ├──────┤
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │       │       │Finder│
+abbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbba..............................a..............a
+╰─────────────────────────┴───────────────────────┴───────────────┴──────────────┴──────────────┴───────┴───────┴──────╯
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse
+=== 200 columns
+╭ build daemons 6.5G ──────────────────────┬────────────────────────────────────────┬──────────────────────────┬─────────────────────────┬────────────────────────┬ agents 1.6G ───────┬───────────────╮
+abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaa
+│↺ KotlinCompileDaemon ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│↺ GradleDaemon ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│Claude                    │ChatGPT                  │▸ Google Chrome         │Codex               │Terminal       │
+aaaaaaaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbb.aaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbba....................................................accccccccccccccc.........a....................a
+│3.4G reclaimable ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│3.1G reclaimable ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│2.1G                      │2.0G                     │1.9G                    │803M                │453M           │
+aaaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbb.aaaaaaaaaaaaaaaaabbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    │               │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    │               │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    ├───────────────┤
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    │8 more         │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................abbbbbb
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        ├────────┬───────────┤336M           │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │Claude …│Claude Code│               │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │377M    │284M       ├────────┬──────┤
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │        │           │Spotlig…│Finder│
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │        │           │157M ░░░│111M ░│
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a.....bbb......b
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │        ├───────────┼────────┼──────┤
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │        │Claude Code│loginwi…│Wallp…│
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │        │216M       │130M    │103M  │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba....................................................a........................a....................a
+╰──────────────────────────────────────────┴────────────────────────────────────────┴──────────────────────────┴─────────────────────────┴────────────────────────┴────────┴───────────┴────────┴──────╯
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+--- legend
+a = bold
+b = dim
+c = reverse

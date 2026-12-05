@@ -4,11 +4,14 @@
 mod config;
 mod doctor;
 mod export;
+mod isolation;
 mod keys;
 mod measure;
 mod models;
+mod ports;
 mod profile;
 mod reclaim;
+mod stale;
 mod theme;
 mod tui;
 
@@ -259,7 +262,11 @@ pub fn dispatch(cli: Cli) -> Result<i32> {
         Some(Cmd::Headroom(a)) => measure::headroom(&ctx, a),
         Some(Cmd::Why { json }) => measure::why(&ctx, json),
         Some(Cmd::Models { json, no_hash }) => models::run(&ctx, json, no_hash),
+        Some(Cmd::Ports { json, exposed, links }) => ports::run(&ctx, json, exposed, links),
         Some(Cmd::Reclaim(a)) => reclaim::run(&ctx, a),
+        Some(Cmd::Sandboxes { json }) => isolation::sandboxes(&ctx, json),
+        Some(Cmd::Ns { json }) => isolation::ns(&ctx, json),
+        Some(Cmd::Stale { json, limit }) => stale::run(&ctx, json, limit),
         Some(Cmd::Json { compact }) => export::json(&ctx, compact),
         Some(Cmd::Ndjson {
             interval,

@@ -708,6 +708,46 @@ pub fn redact_snapshot(s: &Snapshot) -> Snapshot {
             p.label = redact_text(&p.label);
         }
     }
+    // Time and staleness (SPEC §5): projects are paths like the cwd; evidence and cohort sentences name
+    // processes and sessions; cohort and duplicate lists refer to group ids.
+    for p in &mut out.processes {
+        if let Some(pr) = &p.project {
+            p.project = Some(redact_text(pr));
+        }
+    }
+    for g in &mut out.groups {
+        if let Some(pr) = &g.project {
+            g.project = Some(redact_text(pr));
+        }
+        rename(&mut g.cohort);
+        for e in &mut g.staleness.evidence {
+            e.sentence = redact_text(&e.sentence);
+        }
+    }
+    let rename_all = |ids: &mut Vec<String>| {
+        for id in ids.iter_mut() {
+            let mut o = Some(std::mem::take(id));
+            rename(&mut o);
+            *id = o.unwrap_or_default();
+        }
+    };
+    for c in &mut out.cohorts {
+        let mut id = Some(std::mem::take(&mut c.id));
+        rename(&mut id);
+        c.id = id.unwrap_or_default();
+        c.label = redact_text(&c.label);
+        c.sentence = redact_text(&c.sentence);
+        rename_all(&mut c.group_ids);
+    }
+    for d in &mut out.duplicates {
+        d.label = redact_text(&d.label);
+        d.project = redact_text(&d.project);
+        rename_all(&mut d.group_ids);
+    }
+    // Ports and links: labels, unix paths and group ids (foreign addresses are never stored, SPEC §13).
+    crate::net::redact(&mut out.net, &rename);
+    // Containers, clusters, limits, namespace sets (SPEC §11): names and labels from engines and processes.
+    crate::cluster::redact(&mut out.isolation, &rename);
     out
 }
 

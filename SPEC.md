@@ -1,6 +1,6 @@
 # oomtop — specification
 
-> **See the OOM coming.** Who's eating your machine: agents, models, sandboxes.
+> **Know before you run out of memory.** See what's using it, what you can safely stop, and whether the next model will fit.
 
 Status: draft v0.2 · 2026-09-29 · Linux + macOS
 
@@ -113,9 +113,13 @@ Host ─┬─ Memory (total, available, free, cached, wired, compressed, swap u
       │           low_power_mode, on_battery, battery %)
       ├─ Processes[] ─ id=(pid, start_time), ppid, responsible_pid, exe, cmdline (redacted), cwd, user, cpu %,
       │                mem{resident, footprint_or_pss, gpu, compressed, swapped, non_resident_est},
-      │                disk io, state, idle_for, markers{session_id?, agent?}
+      │                disk io, state, idle_for, markers{session_id?, agent?},
+      │                age, cpu_time, duty, idle_rent, cwd_missing?, exe_change?, project?, transcript_mtime?
       ├─ Groups[]    ─ id, kind, label, fingerprint, root, members[], totals, reclaim_gain, confidence,
-      │                owner_group, orphan, idle
+      │                owner_group, orphan, idle, age, cpu_time, duty, longest_idle, idle_rent, project?,
+      │                cohort?, staleness{score, stale, evidence[]}
+      ├─ Cohorts[]   ─ ended agent session → groups it left (id, label, ended_at, footprint, sentence)
+      ├─ Duplicates[] ─ fingerprint × project with more than one live instance (group ids, extra footprint)
       ├─ ModelServers[] ─ kind, endpoint, models[{name, file, weights_bytes, kv_bytes, device}], tok_s|s_per_step, queue
       └─ Sandboxes[] ─ kind, id, label, host_pids[], configured_mem, guest_mem?, limits, started_by_group
 ```
@@ -142,6 +146,45 @@ pages and matches Activity Monitor).
 **Known under-count:** Virtualization.framework VMs. ✓ The Claude desktop VM showed footprint 1.5 GB while `top`
 reported 2.7 GB compressed for it. Sandbox groups therefore also show the VM's *configured* memory and mark the
 footprint as a lower bound until §19 Q2 is resolved.
+
+**Network (ports and "who talks to whom").** `Snapshot.net` (`oomtop-core::net`): the sockets of the current
+user's processes, and computed from them after attribution: listeners (port → process → group, bind scope,
+age, connected clients, role, container mapping), tunnels, typed findings (exposed, idle listener, stale tunnel,
+public tunnel, port conflict), a client-group × server-group link matrix and per-group `clients_connected`
+(reclaim safety). Unprivileged and observation-only: no connection, DNS lookup or port probe.
+
+| Source | Linux | macOS (unprivileged) |
+|---|---|---|
+| `linux.net` / `macos.net` (process tier, own 25 ms budget, rotating through processes like §6.2) | `/proc/<pid>/fd/*` → `socket:[inode]` joined with `/proc/net/{tcp,tcp6,udp,udp6,unix}`; a process whose `/proc/<pid>/ns/net` differs from oomtop's is reported as "other network namespace", never joined with the wrong tables; unix peers are not in procfs (would need `sock_diag`) → no unix links | `proc_pidinfo(PROC_PIDLISTFDS)` + `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)` (`struct socket_fdinfo`): family, protocol, TCP state, local/foreign address and port, unix path and peer handle (unix links); other users' processes are EPERM → counted, not listed |
+
+**Time and staleness ("how long, how stale").** Computed by `oomtop-core::staleness::apply` after attribution
+and idle tracking, from inputs the collectors record (`ProcProbeRaw` in `RawSample`, `#[serde(default)]`, so
+older fixtures replay with these inputs absent — never as "fine").
+
+| Field | Meaning | Source / quality |
+|---|---|---|
+| `age_s` (process) | now − start time | `(pid, start_time)` id; exact |
+| `cpu_time_s` (process) | user + system CPU since start | macOS `ri_user_time + ri_system_time` (Mach units → s); Linux `stat` utime + stime ÷ `CLK_TCK`; exact, unavailable for other users' processes on macOS |
+| `duty_pct` | CPU time ÷ age, % of one core | exact when both inputs are |
+| `idle_rent_gib_h` | footprint × idle time, GiB-hours, once idle ≥ `thresholds.idle_after_s` | always an estimate (today's footprint, sampled idle time) |
+| `cwd_missing` | the working directory is gone | Linux `cwd` link " (deleted)"; macOS `PROC_PIDVNODEPATHINFO` path + `stat` (same user) |
+| `exe_change` | `deleted` / `replaced` since start | Linux `exe` link " (deleted)", then whether the path exists again (replaced); macOS `stat` of the executable: missing, or mtime > start + 2 s |
+| `project` | git root of the cwd (nearest ancestor with `.git`, never `/` or `$HOME`), else the cwd | cached walk in the collector (30 s TTL per directory) |
+| `transcript_mtime_ms` (agent roots) | when the session's transcript last changed | Claude Code `~/.claude/projects/<cwd, non-alphanumerics → '-'>/<session id>.jsonl`, matched by hashing file names like session markers (exact), else the project's newest transcript (estimate); Codex `~/.codex/sessions/Y/M/D/rollout-…-<id>.jsonl` by session id only, else unavailable with the reason. Metadata only — content is never read |
+| group `age_s` | root's age, else the oldest member's (the source says which) | |
+| group `longest_idle_s` / `longest_idle` | the member idle longest (`idle_for_s` stays the group's, i.e. the shortest) | |
+| `staleness` | `score` 0..1 = noisy-OR of evidence weights `1 − Π(1 − wᵢ)`; `stale` when score ≥ `thresholds.stale_score` and age ≥ `thresholds.stale_min_age_s`; evidence strongest first | heuristic; protected, system and oomtop's own groups are never scored |
+
+Evidence signals and base weights: `cwd_missing` 0.6, `orphaned` 0.6, `stopped` (state T) 0.5, `exe_deleted`
+0.45, `transcript_quiet` 0.4, `exe_replaced` 0.35, `idle_long` 0.3, `listening_no_clients` 0.3 (reserved slot,
+fed by `Process::listening_no_clients` once network data fills it). Duration signals grow on a log scale from the
+base weight at the threshold to twice it at 8× the threshold; a per-process signal seen on some members only
+weighs by their share (at least half) unless the root shows it. **Cohorts**: groups whose `owner_group` names an
+agent session that is no longer live, bucketed by that session, with the session's label and last-seen time from
+the lineage journal (an estimate: it ended at or after that). **Duplicates**: more than one live group with the
+same fingerprint and the same `project`. **Pivot** (`oomtop-core::pivot`): regroups groups by owner (top of the
+`owner_group` chain; an ended session keeps its leftovers together) | project | kind | sandbox | cohort with
+bucket totals that add up to the snapshot's.
 
 ## 6. Architecture
 
@@ -311,6 +354,17 @@ resolution from a table calibrated on the qwen-image-studio fixture. Without met
 - **Recent kills:** Linux — kernel OOM kills only (`/proc/vmstat` `oom_kill`, cgroup v2 `memory.events`
   `oom_kill`); kills by systemd-oomd or earlyoom are not attributed (§21). macOS —
   `JetsamEvent-*.ips` in `/Library/Logs/DiagnosticReports` (✓ readable by admin users via `_analyticsusers`).
+- **Per-limit forecast** (`oomtop_core::limits`): every container, pod, limited cgroup and container-engine VM
+  with a memory limit gets usage, limit, percent, state (`ok` / `near` ≥ 90 % / `at limit` ≥ 99 %), growth per
+  minute, an ETA with confidence, and OOM kills. A limit's OOM killer is the kernel's memcg killer (or the engine
+  VM's own kernel), so its forecast does not depend on which host killer applies. The trend and ETA use the host
+  forecast's rules (`forecast::eta_to_threshold`: R² ≥ 0.6, ≥ 8 points over ≥ 2 min, step guard, ETA < 30 min,
+  otherwise none). The target is `memory.max`; `memory.high` (throttling, not killing) is the target only when
+  no `memory.max` is set; otherwise it is reported alongside. Usage is the working set (`memory.current − inactive_file`, the number the kubelet and
+  `docker stats` evict and report on). Readings that are not newer than the last one (an engine's carried-over
+  stats) do not enter the trend. Kills come from cgroup v2 `memory.events` `oom_kill`: the counter itself, plus
+  kills observed while watching, with the time of the last one. On macOS and other VM-backed engines they come
+  from Docker inspect `State.OOMKilled` (the last exit only) and the Kubernetes API's last termination reason.
 
 ## 9. Throttling & "why is it slow"
 
@@ -370,6 +424,55 @@ many values were carried over. Container memory is `usage − inactive_file`; on
 `total_inactive_file` is used. A relative Firecracker `--config-file` or Lima `--pidfile` resolves against the
 target process's cwd.
 
+**Every container, running or not** (`Snapshot.isolation.containers`, from `GET /containers/json?all=1`):
+name, image, state, created / started / finished times, exit code, `OOMKilled`, restart count, the cumulative
+CPU counter, the writable-layer size when the engine reports it, and allowlisted labels only (Kubernetes, kind,
+k3d, minikube, compose). Only running containers become `Sandbox` rows.
+
+**Limits** (§8.3): Linux reads cgroup v2 directly (`memory.current`, `memory.max`, `memory.high`,
+`memory.events`, `memory.peak`, `memory.swap.current`, `memory.stat` anon/file/inactive_file) for container,
+pod and limited cgroups found under the current user's processes (`linux.cgroups`; at most 96 watched,
+discovery every 10 s). Elsewhere a container's limit is the engine's `HostConfig.Memory`, and an engine VM's
+limit is its `MemTotal`, with the sum of its containers as usage.
+
+**Local Kubernetes: node → namespace → pod → container** (`Snapshot.isolation.clusters`). The sources are
+merged by node name, each adding what it knows:
+- kubelet cgroup paths (`kubepods[.slice]/{burstable,besteffort}/pod<uid>/<runtime>-<id>[.scope]`, cgroupfs and
+  systemd forms; containerd, CRI-O incl. `crio-conmon-`, docker/cri-dockerd), which give QoS class, pod UID, full
+  container id and host pids. A host kubelet / k3s / microk8s `kubelite` names the cluster; a nested node
+  (kind, k3d, minikube with the docker driver) is matched through its node container's scope id;
+- node containers recognised by their labels (kind `io.x-k8s.kind.*`, k3d `k3d.*`, minikube
+  `name.minikube.sigs.k8s.io`) and cri-dockerd containers by `io.kubernetes.*` labels (pod and container names);
+- VM-backed distributions (Docker Desktop, OrbStack, Rancher Desktop, colima) from their running app plus a
+  kubeconfig context of that name: the VM is the node, and the tree below it is only as deep as the API allows;
+- the API (`crate oomtop-adapters::k8s`, §13 rules): pod list (names, namespaces, limits, requests, restarts,
+  last termination reason) and each node's kubelet summary (`/api/v1/nodes/<node>/proxy/stats/summary`,
+  working sets).
+
+The distribution is recognised from the context name and labels: kind, minikube, k3d, k3s, Docker Desktop,
+OrbStack, Rancher Desktop, colima, microk8s.
+
+**VM slack** (`Snapshot.isolation.vm_slack`): an engine VM's host footprint minus the sum of its containers'
+working sets. It is a typed finding with the sentence "held by the VM, not used by containers; restarting the
+engine returns it". The quality is always `estimate`: footprint under-counts guests (§5), and the sum is a lower
+bound when stats were carried over. It is shown only above max(256 MiB, 10 % of the footprint), and it is
+**never** counted as safe reclaim or by `can_fit`.
+
+**Stale containers** (`Snapshot.isolation.stale_containers`):
+- running containers with ≈ 0 CPU (< 0.5 % of one core) over at least 2 min of observation, from the engine's
+  cumulative CPU counter, with age and start time;
+- stopped containers, with the disk they hold when the engine reports `SizeRw` (it does not without `size=1`,
+  which oomtop does not request: too slow).
+
+This is typed data only; oomtop never removes containers.
+
+**Linux namespaces** (`Snapshot.isolation.namespaces`, `oomtop ns`): `/proc/<pid>/ns/{pid,net,mnt,user,uts,
+ipc,cgroup}` link identities are read for the current user's processes (cached per process, rescanned every
+60 s, at most 512 new reads per sample). Processes are grouped into sets relative to oomtop's own namespaces
+(the most common set when oomtop's own cannot be read). Each set has its member count, memory total, the
+group it belongs to and the group that started it, the sandbox it maps to, and which namespaces differ. macOS
+has no namespaces; `oomtop ns` says so there and points to `oomtop sandboxes`.
+
 ## 12. Interfaces
 
 Full UX — adaptive modes, personalization, layouts, keys, visual system, themes, settings — is in
@@ -379,7 +482,7 @@ Full UX — adaptive modes, personalization, layouts, keys, visual system, theme
 htop-style meter block (per-core CPU bars tagged P/E, `Mem[…]` segmented by oomtop's memory truth, `Swp[…]`,
 `GPU[…]`; Tasks / Load average / Uptime on the right), then the headline sentence, true-memory legend (apps · GPU/Metal · compressed · wired · free), swap trend + forecast,
 pressure, thermal/throttle badge, accelerator mini-bars. Views: `1` Home (ranked groups) · `2` Processes · `3` Models ·
-`4` Sandboxes · `5` Reclaim · `6` Timeline. Keys per UX §7 (`x` stop, `z` suspend, `/` filter, `?` help), plus an htop-style F1–F10 bar on the last line in every preset.
+`4` Sandboxes · `5` Reclaim · `6` Timeline (list / lifelines / strata) · `7` Map · `8` Network (UX §2). Keys per UX §7 (`x` stop, `z` suspend, `/` filter, `?` help), plus an htop-style F1–F10 bar on the last line in every preset.
 
 ### 12.2 CLI
 ```
@@ -389,6 +492,8 @@ oomtop why [--json]                      # ranked causes of slowness / pressure
 oomtop reclaim [--dry-run] [--yes] [--groups a,b] [--wait 5s] [--json]
                                          # idle/orphan groups; stops only with confirmation (or --yes)
 oomtop models [--json]                   # model files on disk
+oomtop sandboxes [--json]                # limits + ETAs, cluster tree, VM slack, stale containers (§11)
+oomtop ns [--json]                       # Linux namespace sets (§11)
 oomtop json | oomtop ndjson [--interval 2s] [--count N]
 oomtop serve [--listen 127.0.0.1:9469] [--allow-host NAME]   # HTTP JSON + Prometheus /metrics
 oomtop mcp [--allow-actions]             # MCP server over stdio
@@ -429,6 +534,28 @@ Read-only by default, annotated `readOnlyHint`; structured results with an `outp
   hash placeholder-ized templates. A group id that embeds a redacted label, a UUID or a long hex string is
   exported as `…redacted-<8 hex>…`; MCP `reclaim` and `oomtop reclaim --groups` accept that form back.
   `Process.user` (the login name) is exported as is.
+- **Network data:** sockets are observed, never touched: no connection, DNS / reverse-DNS lookup or port probe.
+  Foreign (remote) addresses are never stored in a snapshot — a socket's far end is its address *class*
+  (loopback, private, link-local, multicast, public) and port only — so `json`, `ndjson`, `serve` and MCP cannot
+  leak who the machine talks to. Local bind addresses of listeners are kept (they are this machine's own). Kernel
+  socket handles are never serialized; unix socket paths and labels go through `redact_text`. Fixtures
+  (`tools/capture`) replace foreign addresses by documentation addresses of the same class.
+- **Kubernetes:** the kubeconfig (`$KUBECONFIG`, colon-separated, else `~/.kube/config`) is read only while
+  something Kubernetes-shaped runs, and never with `--offline`. These rules are enforced in
+  `oomtop-adapters::k8s` and covered by its tests:
+  - a context is called only when its server host is loopback *as written*: a 127.0.0.0/8 or `::1` literal,
+    `localhost`, or `*.localhost`. No DNS or hosts-file lookup is made, so Docker Desktop's
+    `kubernetes.docker.internal` is refused;
+  - a context whose user has an `exec` credential plugin or an `auth-provider` is refused, and the helper is
+    never run;
+  - `proxy-url` is refused, and so is userinfo in the URL;
+  - requests are `GET` only, with no redirects and no proxy, a capped body, and DNS-1123 node names only in
+    paths;
+  - a token file is read only for a context that is otherwise allowed, and only from an absolute path;
+  - tokens and server URLs are never exported; refused contexts carry only the reason.
+
+  oomtop has no TLS stack, so an HTTPS context (every distribution's default) is reported as "local, needs TLS"
+  and not called.
 - `serve` binds 127.0.0.1 unless `--listen` says otherwise and checks the `Host` header on every bind
   (`--allow-host NAME` adds a name, e.g. a reverse proxy's); MCP runs over stdio.
 - No telemetry, no network calls except to local adapter endpoints.
@@ -517,7 +644,10 @@ session_key = "env:CLAUDE_CODE_SESSION_ID"          # one group per session (val
 1. **Cross-agent reservations** — `can_fit` is advisory; a `reserve({bytes, ttl})` lease shared via `oomtop-state`
    would stop two agents loading at once. Recommended: experiment after M3.
 2. **VM memory on macOS** — footprint under-counts Virtualization.framework guests (§5). Spike in M6: configured
-   size vs host compressor deltas vs sudo task ports.
+   size vs host compressor deltas vs sudo task ports. *Partly answered (2026-12):* for container-engine VMs the
+   guest's own view is now used: the engine's `MemTotal` is the VM's limit, the sum of its containers is usage,
+   and footprint − Σ containers is reported as VM slack (an estimate, never reclaim). Footprint is still a lower
+   bound of what the guest holds, and other guests (Claude's VM, UTM) remain configured-vs-footprint only.
 3. **Per-process Metal split** — can IOAccelerator user clients in the IOKit registry attribute GPU memory per pid
    without root? Spike deferred past M1 (§21); until then `gpu` is folded into footprint on macOS.
 4. **agtop NDJSON import** — recommended: not before 1.0.
@@ -571,6 +701,16 @@ names the reason; the code is the reference for details.
   (PROC_PIDTBSDINFO is refused for them); `proc_pid_rusage`/`PROC_PIDTASKINFO` are not retried for a process
   once refused with EPERM for its uid, and the responsible pid is cached per `(pid, start_time)`. This halved the
   collector's cost on a two-user Mac (§14).
+- Sockets (2026-12, §5 "Network"): separate sources `macos.net` / `linux.net` on the process tier with their own
+  25 ms budget; a read that runs out resumes at the next pid and the rest keep their previous read (sockets
+  marked `stale`, quality `estimate`, status `partial`). Measured on the M5 Air (release, 460 own processes,
+  279 other users', 268 sockets): median 4.2 ms, p90 4.8 ms, max 5.3 ms per read, never truncated — about 0.2 %
+  of one core at the 2 s refresh. Listening ports matched `lsof -nP -a -iTCP -sTCP:LISTEN -u $(id -u)` exactly
+  (9 sockets, 6 rows after folding dual-stack). Socket owners are resolved to the process list by pid with a
+  1.5 s start-time tolerance (a reused pid is dropped, not merged). Unix links to sockets of other users'
+  daemons (syslog, mDNSResponder) are left out: every app has them and they would bury the links between your
+  own groups. Listener "age" is the owning process's age (a socket's own open time is not visible
+  unprivileged), always an `estimate`. UDP sockets count as listeners only off the OS's ephemeral range.
 - `iogpu.wired_limit_mb = 0` means "OS default": the GPU budget is then an `estimate` of 2/3 of RAM up to 36 GiB,
   3/4 above. `hw.perflevel*` and `iogpu.wired_limit_mb` are optional (Apple Silicon only) and never degrade
   `macos.host` when absent.
@@ -821,6 +961,27 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   Mac was unplugged**. Fixed with a regression test (`null_copy_results_are_none_and_never_released`); the
   collector tests now pass on battery.
 
+**§5 / §7 time and staleness (2026-12)**
+- Built as specified in §5 "Time and staleness": `oomtop-core::{staleness, pivot}`, `ProcProbeRaw` +
+  `oomtop-collect::probe::FsProbe` (cached, rotated within the sample budget: a process is re-checked every
+  30 s, executable/directory metadata and git roots are shared per path for 30 s, transcript listings for 30 s;
+  probing stops at 90 % of the sample budget and the rest keep their last result), `StateDb::session_entries`
+  (no schema change), `thresholds.stale_*` settings, query keys `age` / `duty` / `rent` / `stale` and
+  `:sort age|duty|rent|stale`, and `oomtop stale [--json] [--limit N]`.
+- Deviation: **project falls back to the cwd, not to a compose project label** — the docker adapter reads
+  `com.docker.compose.project` but no snapshot type carries it yet; adding it needs an adapter/`Sandbox` change.
+- Deviation: the time comparisons use a separate `TimeMetric` and `Term::TimeCmp` (not new `Metric` variants)
+  and `EntityView` carries their values as hidden `time:<key>=<value>` state entries, so frontends that match
+  `Metric` exhaustively or build `EntityView` literals keep compiling; `Understanding::sort_time` carries the
+  new sort keys.
+- Linux reports a replaced executable only when the replacement was a new file (the old inode shows
+  " (deleted)"); an in-place overwrite of a running binary is refused by the kernel (`ETXTBSY`). A path seen
+  from another mount namespace is never `stat`'ed (links are trusted), so container processes get no git root.
+- Codex transcripts are found only by session id: Codex does not key them by directory, and reading a
+  transcript to learn its directory would read content.
+- Cohorts need the lineage journal: when it has no row for the dead session (first run, `--replay`), the cohort
+  is still listed with `ended_at_ms` unavailable and the reason.
+
 **§17 / §18 status (what is verified, and how)**
 - Verified by fixtures/goldens and on this Mac: acceptance #3, #4, #6, #7 (Linux and macOS goldens; replay
   test after an OOM kill), UX §11 tests 1–13 (test 2 end to end through the real ranker and "Your things";
@@ -863,3 +1024,19 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   IOAccelerator, and per-process Metal memory stays folded into `ri_phys_footprint` (which is what acceptance #1
   needs). Revisit with the studio running (IOAccelerator user clients per pid).
 - `sandbox_check` joins IOReport as a runtime-resolved private-API dependency.
+
+**Containers, local Kubernetes, VM slack, namespaces (2026-12)**
+- Container facts that are not a `Sandbox` field live in `Snapshot.isolation.containers`, keyed by
+  `sandbox_id`. `Sandbox` gains no fields, so existing literals and goldens are unchanged. All new snapshot
+  fields are skipped when empty, so `oomtop json` changes only additively.
+- Namespace links are recorded in the existing Linux files map under a synthetic `<pid>/@ns` key, and cgroup
+  files under their absolute `/sys/fs/cgroup/…` paths. Old fixtures decode as before: no `linux.ns` or
+  `linux.cgroups` status appears without data.
+- Container CPU staleness uses the Docker counter `cpu_stats.cpu_usage.total_usage` across refreshes; a one-shot
+  stats call has no `precpu`, so a single call cannot tell.
+- The Kubernetes live call is limited to plain-HTTP loopback servers because `ureq` is built without TLS.
+  Adding rustls would end that limit, but it is a dependency decision for the owner. `kubectl proxy` is not
+  used on purpose: it can forward to a remote cluster that the loopback rule would otherwise refuse.
+- **Not verified live:** Docker and Kubernetes are not installed on the development Mac, and the Linux guest was
+  not used for this change. Engine and API parsing are tested against recorded responses and a mock loopback
+  API server, and cgroup and namespace decoding against synthetic files.

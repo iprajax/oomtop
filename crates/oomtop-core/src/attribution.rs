@@ -1113,6 +1113,165 @@ pub fn parse_cgroup(path: &str) -> Option<CgroupScope> {
     Some(CgroupScope::App { app })
 }
 
+/// Kubernetes QoS class, as encoded in the kubelet's cgroup layout (and `status.qosClass`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum QosClass {
+    /// Pod cgroup directly under `kubepods` (requests = limits for every container).
+    Guaranteed,
+    #[default]
+    Burstable,
+    BestEffort,
+}
+
+impl QosClass {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            QosClass::Guaranteed => "Guaranteed",
+            QosClass::Burstable => "Burstable",
+            QosClass::BestEffort => "BestEffort",
+        }
+    }
+
+    /// `status.qosClass` spelling ("Guaranteed", "Burstable", "BestEffort"), case-insensitive.
+    pub fn parse(s: &str) -> Option<QosClass> {
+        match s.to_ascii_lowercase().as_str() {
+            "guaranteed" => Some(QosClass::Guaranteed),
+            "burstable" => Some(QosClass::Burstable),
+            "besteffort" => Some(QosClass::BestEffort),
+            _ => None,
+        }
+    }
+}
+
+/// What a kubelet-managed cgroup path says (SPEC §11 "Local Kubernetes"): QoS class, pod UID and the
+/// **full** container id, from the path alone. [`parse_cgroup`] keeps only a 12-character id for grouping;
+/// this keeps everything the cluster tree needs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub struct KubeCgroup {
+    pub qos: QosClass,
+    /// Pod UID with dashes (`systemd` driver paths spell them `_`).
+    pub pod_uid: String,
+    /// Full container id (64 hex for containerd / CRI-O / docker), `None` for the pod-level cgroup.
+    pub container_id: Option<String>,
+    /// `containerd` | `cri-o` | `docker` from the scope prefix; `None` for cgroupfs-driver paths (bare id).
+    pub runtime: Option<String>,
+    /// CRI-O's `crio-conmon-<id>.scope` (the monitor, not the container itself).
+    pub conmon: bool,
+    /// Path of the pod cgroup (`…/kubepods-burstable-pod<uid>.slice` or `…/pod<uid>`).
+    pub pod_cgroup: String,
+    /// Path of the container cgroup, when the path goes below the pod.
+    pub container_cgroup: Option<String>,
+    /// Everything before the `kubepods` segment: empty on a node that is this host; a container scope
+    /// (`/system.slice/docker-<id>.scope/kubelet.slice`) for kind / k3d / minikube nodes seen from the host.
+    pub node_prefix: String,
+}
+
+fn is_uid_like(s: &str) -> bool {
+    (32..=40).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-' || b == b'_')
+}
+
+/// `pod<uid>` / `kubepods[-<qos>]-pod<uid>.slice` / `kubelet-kubepods-<qos>-pod<uid>.slice` → uid.
+fn pod_uid_of(seg: &str) -> Option<String> {
+    let s = seg.strip_suffix(".slice").unwrap_or(seg);
+    let idx = s.rfind("pod")?;
+    let head = &s[..idx];
+    if !(head.is_empty() || head.ends_with('-')) {
+        return None;
+    }
+    let uid = &s[idx + 3..];
+    is_uid_like(uid).then(|| uid.replace('_', "-"))
+}
+
+/// QoS from a `kubepods…` segment: `burstable` / `besteffort` anywhere in it.
+fn qos_of(seg: &str) -> Option<QosClass> {
+    let s = seg.to_ascii_lowercase();
+    if s.contains("besteffort") {
+        Some(QosClass::BestEffort)
+    } else if s.contains("burstable") {
+        Some(QosClass::Burstable)
+    } else {
+        None
+    }
+}
+
+/// Container scope below a pod: `cri-containerd-<id>.scope`, `crio-<id>.scope`, `crio-conmon-<id>.scope`,
+/// `docker-<id>.scope`, or a bare 64-hex id (cgroupfs driver). → (id, runtime, conmon)
+fn container_of(seg: &str) -> Option<(String, Option<String>, bool)> {
+    if let Some(s) = seg.strip_suffix(".scope") {
+        for (prefix, runtime, conmon) in [
+            ("cri-containerd-", "containerd", false),
+            ("crio-conmon-", "cri-o", true),
+            ("crio-", "cri-o", false),
+            ("docker-", "docker", false),
+            ("containerd-", "containerd", false),
+        ] {
+            if let Some(id) = s.strip_prefix(prefix) {
+                return is_hex_id(id).then(|| (id.to_string(), Some(runtime.to_string()), conmon));
+            }
+        }
+        return None;
+    }
+    // cgroupfs driver: the bare id; CRI-O cgroupfs writes "crio-<id>" without ".scope".
+    if let Some(id) = seg.strip_prefix("crio-conmon-") {
+        return is_hex_id(id).then(|| (id.to_string(), Some("cri-o".into()), true));
+    }
+    if let Some(id) = seg.strip_prefix("crio-") {
+        return is_hex_id(id).then(|| (id.to_string(), Some("cri-o".into()), false));
+    }
+    is_hex_id(seg).then(|| (seg.to_string(), None, false))
+}
+
+/// Parses a kubelet-managed cgroup v2 path (cgroupfs and systemd drivers; containerd, CRI-O and
+/// cri-dockerd scopes; nodes nested in a container such as kind / k3d / minikube). `None` when the path
+/// is not below a `kubepods` cgroup with a pod segment.
+pub fn parse_kube_cgroup(path: &str) -> Option<KubeCgroup> {
+    let path = path.trim().trim_start_matches("0::");
+    let segs: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    // The first segment naming kubepods (`kubepods`, `kubepods.slice`, `kubelet-kubepods.slice`).
+    let start = segs.iter().position(|s| {
+        let s = s.strip_suffix(".slice").unwrap_or(s);
+        s == "kubepods" || s.ends_with("-kubepods") || s.starts_with("kubepods")
+    })?;
+    let mut qos = QosClass::Guaranteed;
+    let mut i = start;
+    let mut pod: Option<(usize, String)> = None;
+    while i < segs.len() {
+        let seg = segs[i];
+        if let Some(uid) = pod_uid_of(seg) {
+            if let Some(q) = qos_of(seg) {
+                qos = q;
+            }
+            pod = Some((i, uid));
+            break;
+        }
+        if let Some(q) = qos_of(seg) {
+            qos = q;
+        } else if i > start && !seg.contains("kubepods") {
+            return None;
+        }
+        i += 1;
+    }
+    let (pi, pod_uid) = pod?;
+    let join = |n: usize| format!("/{}", segs[..n].join("/"));
+    let node_prefix = if start == 0 { String::new() } else { join(start) };
+    let mut out = KubeCgroup {
+        qos,
+        pod_uid,
+        pod_cgroup: join(pi + 1),
+        node_prefix,
+        ..Default::default()
+    };
+    if let Some(seg) = segs.get(pi + 1) {
+        let (id, runtime, conmon) = container_of(seg)?;
+        out.container_id = Some(id);
+        out.runtime = runtime;
+        out.conmon = conmon;
+        out.container_cgroup = Some(join(pi + 2));
+    }
+    Some(out)
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Builder
 // ---------------------------------------------------------------------------------------------------------
@@ -2815,6 +2974,114 @@ mod tests {
             c("/user.slice/user-1000.slice/user@1000.service/init.scope"),
             None
         );
+    }
+
+    /// Real-world kubelet cgroup layouts: cgroupfs and systemd drivers, every QoS class, containerd /
+    /// CRI-O / cri-dockerd scopes, pod-level paths, nodes nested in kind / k3d containers, rootless k3s.
+    #[test]
+    fn kube_cgroups() {
+        let cid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        let uid = "8f6c1c3e-3b5a-4b8e-9d55-0a1b2c3d4e5f";
+        let uid_ = uid.replace('-', "_");
+        let k = |p: &str| parse_kube_cgroup(p);
+        // cgroupfs driver (containerd/k3s/microk8s default), burstable.
+        let c = k(&format!("0::/kubepods/burstable/pod{uid}/{cid}")).unwrap();
+        assert_eq!(c.qos, QosClass::Burstable);
+        assert_eq!(c.pod_uid, uid);
+        assert_eq!(c.container_id.as_deref(), Some(cid));
+        assert_eq!(c.runtime, None);
+        assert_eq!(c.pod_cgroup, format!("/kubepods/burstable/pod{uid}"));
+        assert_eq!(
+            c.container_cgroup,
+            Some(format!("/kubepods/burstable/pod{uid}/{cid}"))
+        );
+        assert_eq!(c.node_prefix, "");
+        // cgroupfs guaranteed (pod directly under kubepods) and besteffort.
+        assert_eq!(
+            k(&format!("/kubepods/pod{uid}/{cid}")).unwrap().qos,
+            QosClass::Guaranteed
+        );
+        assert_eq!(
+            k(&format!("/kubepods/besteffort/pod{uid}/{cid}")).unwrap().qos,
+            QosClass::BestEffort
+        );
+        // systemd driver, containerd.
+        let c = k(&format!(
+            "/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod{uid_}.slice/cri-containerd-{cid}.scope"
+        ))
+        .unwrap();
+        assert_eq!((c.qos, c.pod_uid.as_str()), (QosClass::Burstable, uid));
+        assert_eq!(c.runtime.as_deref(), Some("containerd"));
+        assert_eq!(c.container_id.as_deref(), Some(cid));
+        assert!(c
+            .pod_cgroup
+            .ends_with(&format!("kubepods-burstable-pod{uid_}.slice")));
+        // systemd driver guaranteed + CRI-O, and its conmon scope.
+        let c = k(&format!(
+            "/kubepods.slice/kubepods-pod{uid_}.slice/crio-{cid}.scope"
+        ))
+        .unwrap();
+        assert_eq!(
+            (c.qos, c.runtime.as_deref(), c.conmon),
+            (QosClass::Guaranteed, Some("cri-o"), false)
+        );
+        let c = k(&format!(
+            "/kubepods.slice/kubepods-pod{uid_}.slice/crio-conmon-{cid}.scope"
+        ))
+        .unwrap();
+        assert!(c.conmon);
+        // cri-dockerd (Docker Desktop / minikube docker runtime).
+        let c = k(&format!(
+            "/kubepods.slice/kubepods-besteffort.slice/kubepods-besteffort-pod{uid_}.slice/docker-{cid}.scope"
+        ))
+        .unwrap();
+        assert_eq!(
+            (c.qos, c.runtime.as_deref()),
+            (QosClass::BestEffort, Some("docker"))
+        );
+        // Pod-level cgroup: no container.
+        let c = k(&format!("/kubepods/burstable/pod{uid}")).unwrap();
+        assert_eq!((c.container_id, c.container_cgroup), (None, None));
+        // kind node (kubelet cgroup root /kubelet) seen from the host, inside the node's docker scope.
+        let node = format!("/system.slice/docker-{cid}.scope");
+        let c = k(&format!(
+            "{node}/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-burstable.slice/kubelet-kubepods-burstable-pod{uid_}.slice/cri-containerd-{cid}.scope"
+        ))
+        .unwrap();
+        assert_eq!(c.node_prefix, format!("{node}/kubelet.slice"));
+        assert_eq!((c.qos, c.pod_uid.as_str()), (QosClass::Burstable, uid));
+        // k3d node (cgroupfs inside a docker container), rootless k3s under a user service.
+        let c = k(&format!(
+            "/system.slice/docker-{cid}.scope/kubepods/besteffort/pod{uid}/{cid}"
+        ))
+        .unwrap();
+        assert_eq!(c.node_prefix, format!("/system.slice/docker-{cid}.scope"));
+        let c = k(&format!(
+            "/user.slice/user-1000.slice/user@1000.service/k3s-rootless.service/kubepods/burstable/pod{uid}/{cid}"
+        ))
+        .unwrap();
+        assert_eq!(c.qos, QosClass::Burstable);
+        // Not kubelet paths.
+        for p in [
+            "/system.slice/kubelet.service",
+            "/kubepods.slice",
+            "/kubepods/burstable",
+            &format!("/system.slice/docker-{cid}.scope"),
+            &format!("/kubepods/burstable/podnot-a-uid/{cid}"),
+            &format!("/kubepods/burstable/pod{uid}/not-an-id"),
+            &format!("/kubepods/burstable/extra/pod{uid}/{cid}"),
+        ] {
+            assert_eq!(k(p), None, "{p}");
+        }
+        // The grouping parser still keeps its 12-character id for the same paths.
+        assert_eq!(
+            parse_cgroup(&format!("/kubepods/burstable/pod{uid}/{cid}")),
+            Some(CgroupScope::Container {
+                runtime: "kubernetes".into(),
+                id: cid[..12].into()
+            })
+        );
+        assert_eq!(QosClass::parse("BestEffort"), Some(QosClass::BestEffort));
     }
 
     #[test]

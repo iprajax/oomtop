@@ -931,7 +931,10 @@ fn processes_tree_and_sort_by_picker() {
             ":sort cpu",
             ":sort resident",
             ":sort pid",
-            ":sort name"
+            ":sort name",
+            ":sort age",
+            ":sort duty",
+            ":sort rent"
         ]
     );
     assert!(app.palette[app.palette_sel].detail.ends_with("(current)"));
@@ -1248,5 +1251,434 @@ fn marker_hashes_are_not_shown() {
     assert!(
         !t.contains("0123456789abcdef") && !t.contains("fedcba98") && !t.contains("ID="),
         "{t}"
+    );
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Time and place (SPEC §5): Map (7), Network (8), Timeline lifelines / strata, Sandboxes isolation panel,
+// pivot buckets and the AGE / DUTY / RENT / STALE / HISTORY columns.
+// ---------------------------------------------------------------------------------------------------------
+
+fn tp_app(w: u16, h: u16) -> App {
+    app_for(fixtures::time_and_place(), w, h)
+}
+
+/// Every new view and mode at 60/80/120/200 columns in 16 colors, plus `none` and ASCII at 80.
+#[test]
+fn time_and_place_views_at_every_width() {
+    let views: [(&str, &[&str]); 7] = [
+        ("home_tp", &[]),
+        ("map", &["7"]),
+        ("network", &["8"]),
+        ("lifelines", &["6", "v"]),
+        ("strata", &["6", "v", "v"]),
+        ("sandboxes_tp", &["4"]),
+        ("pivot_owner", &["b"]),
+    ];
+    for (name, keys) in views {
+        for w in [60u16, 80, 120, 200] {
+            let h = size_for(w);
+            let mut app = tp_app(w, h);
+            press(&mut app, keys);
+            snap(
+                &format!("{name}_{w}_16"),
+                &app,
+                w,
+                h,
+                ColorDepth::Ansi16,
+                &UNICODE,
+            );
+        }
+        let mut app = tp_app(80, 30);
+        press(&mut app, keys);
+        snap(
+            &format!("{name}_80_none"),
+            &app,
+            80,
+            30,
+            ColorDepth::None,
+            &UNICODE,
+        );
+        let mut app = tp_app(80, 30);
+        app.ascii = true;
+        press(&mut app, keys);
+        let t = text(&render(&app, 80, 30, ColorDepth::None, &ASCII));
+        assert!(t.is_ascii(), "{name}: --ascii renders ASCII only:\n{t}");
+    }
+}
+
+#[test]
+fn time_columns_and_details_wide() {
+    let mut app = tp_app(200, 50);
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
+    for col in ["AGE", "DUTY", "RENT", "STALE", "HISTORY"] {
+        assert!(t.contains(col), "{col} column at 200:\n{t}");
+    }
+    // 80 columns stay as they were: no time columns, no header row
+    let t80 = text(&render(&tp_app(80, 30), 80, 30, ColorDepth::None, &UNICODE));
+    assert!(!t80.contains("STALE"), "{t80}");
+    // the stale orphan of the ended session: its evidence is in the details and in `i`
+    select(&mut app, "other:chrome-headless-shell");
+    let g = app.group("other:chrome-headless-shell").unwrap();
+    assert!(g.staleness.stale, "{:?}", g.staleness);
+    let first = g.staleness.evidence[0].sentence.clone();
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
+    assert!(
+        t.contains(&first),
+        "top evidence on the selected row / details:\n{t}"
+    );
+    press(&mut app, &["i"]);
+    let why = app.why_lines().join("\n");
+    assert!(why.contains("Time and place") && why.contains(&first), "{why}");
+    snap("why_stale_200", &app, 200, 50, ColorDepth::Ansi16, &UNICODE);
+    // cohort and listeners in the details of the orphan and the model server
+    press(&mut app, &["esc"]);
+    select(&mut app, "other:chrome-headless-shell");
+    let lines = app.time_place(app.selected_group().unwrap(), 1).join("\n");
+    assert!(
+        lines.contains("left by the Claude Code session that ended 5h ago"),
+        "{lines}"
+    );
+    select(&mut app, "model:sd-server");
+    let lines = app.time_place(app.selected_group().unwrap(), 1).join("\n");
+    assert!(lines.contains("listens on tcp 7860 (all interfaces)"), "{lines}");
+    assert!(lines.contains("2 connections now from Claude Code · "), "{lines}");
+    snap("details_tp_200", &app, 200, 50, ColorDepth::Ansi16, &UNICODE);
+}
+
+#[test]
+fn time_sorts_and_filters() {
+    let mut app = tp_app(120, 36);
+    let _ = app.run_command("sort age");
+    let ids: Vec<&str> = app.ranked.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids[0], "system:windowserver", "oldest first: {ids:?}");
+    let _ = app.run_command("sort duty");
+    let first = app.group(&app.ranked[0].id).unwrap();
+    assert!(
+        first.duty_pct.value.unwrap() < 0.05,
+        "least used first: {}",
+        first.id
+    );
+    let _ = app.run_command("sort stale");
+    assert_eq!(app.ranked[0].id, "other:chrome-headless-shell");
+    let _ = app.run_command("sort rent");
+    let rents: Vec<f64> = app
+        .ranked
+        .iter()
+        .filter_map(|r| app.group(&r.id).and_then(|g| g.idle_rent_gib_h.value))
+        .collect();
+    assert!(rents.windows(2).all(|w| w[0] >= w[1]), "{rents:?}");
+    // filters
+    let _ = app.run_command("filter age>1d");
+    assert!(!app.rows.is_empty());
+    for r in &app.rows {
+        if let RowKey::Group(id) = &r.key {
+            assert!(app.group(id).unwrap().age_s.value.unwrap() > 86_400, "{id}");
+        }
+    }
+    let _ = app.run_command("filter stale");
+    let ids: Vec<String> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Group(id) => Some(id.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        ids.contains(&"other:chrome-headless-shell".to_string()),
+        "{ids:?}"
+    );
+    assert!(!ids.contains(&"model:sd-server".to_string()), "{ids:?}");
+    // the Processes view filters and sorts on process times too
+    let _ = app.run_command("filter duty<0.05%");
+    press(&mut app, &["2"]);
+    assert!(!app.rows.is_empty());
+    for r in &app.rows {
+        if let RowKey::Proc(id) = &r.key {
+            assert!(app.process(*id).unwrap().duty_pct.value.unwrap() < 0.05);
+        }
+    }
+    let _ = app.run_command("clear");
+    let _ = app.run_command("sort age");
+    assert_eq!(app.proc_sort, oomtop_tui::app::ProcSort::Age);
+    let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+    assert!(t.contains("AGE"), "{t}");
+}
+
+#[test]
+fn pivot_cycles_and_shows_in_the_header() {
+    let mut app = tp_app(120, 36);
+    for want in ["owner", "project", "kind", "sandbox", "cohort"] {
+        press(&mut app, &["b"]);
+        assert_eq!(app.pivot.map(|p| p.as_str()), Some(want));
+        let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+        assert!(t.contains(&format!("by {want}")), "{want}:\n{t}");
+        assert!(
+            app.rows.iter().all(|r| matches!(r.key, RowKey::Bucket(_))),
+            "{want}"
+        );
+    }
+    press(&mut app, &["b"]);
+    assert!(app.pivot.is_none());
+    // a bucket opens with enter and lists its groups
+    press(&mut app, &["b", "b", "b"]);
+    assert_eq!(app.pivot.map(|p| p.as_str()), Some("kind"));
+    press(&mut app, &["enter"]);
+    assert!(app.rows.iter().any(|r| matches!(r.key, RowKey::Group(_))));
+    snap("pivot_kind_open_120", &app, 120, 36, ColorDepth::Ansi16, &UNICODE);
+}
+
+#[test]
+fn map_navigation_zoom_and_shared_selection() {
+    let mut app = tp_app(120, 36);
+    press(&mut app, &["7"]);
+    // the treemap is laid out on draw; arrows move between its rectangles
+    let _ = render(&app, 120, 36, ColorDepth::None, &UNICODE);
+    let first = app.selected_row().unwrap().key.clone();
+    assert_eq!(first, RowKey::Group("model:sd-server".into()));
+    press(&mut app, &["right"]);
+    let _ = render(&app, 120, 36, ColorDepth::None, &UNICODE);
+    assert_ne!(
+        app.selected_row().unwrap().key,
+        first,
+        "right moves to a neighbour"
+    );
+    press(&mut app, &["left"]);
+    assert_eq!(app.selected_row().unwrap().key, first, "left comes back");
+    // enter zooms into the group's processes, esc zooms out with the group still selected
+    press(&mut app, &["enter"]);
+    assert_eq!(app.map_zoom.as_deref(), Some("model:sd-server"));
+    assert!(app.rows.iter().all(|r| matches!(r.key, RowKey::Member(..))));
+    snap("map_zoom_120", &app, 120, 36, ColorDepth::Ansi16, &UNICODE);
+    press(&mut app, &["esc"]);
+    assert!(app.map_zoom.is_none());
+    assert_eq!(app.selected_row().unwrap().key, first);
+    // x acts on the Map selection with the usual confirmation
+    let _ = render(&app, 120, 36, ColorDepth::None, &UNICODE);
+    app.select_key(RowKey::Group("daemon:kotlin".into()));
+    press(&mut app, &["x"]);
+    let conf = app.confirm.as_ref().expect("stop asks first");
+    assert!(
+        conf.prompt.contains("Kotlin") || conf.prompt.contains("kotlin"),
+        "{}",
+        conf.prompt
+    );
+    press(&mut app, &["n"]);
+    assert!(app.confirm.is_none());
+}
+
+#[test]
+fn map_and_matrix_mouse_selection() {
+    use oomtop_tui::app::{MouseInput, MouseKind};
+    let mut app = tp_app(120, 36);
+    press(&mut app, &["7"]);
+    let _ = render(&app, 120, 36, ColorDepth::None, &UNICODE);
+    // click inside the rectangle of the Kotlin daemon
+    let (x, y) = {
+        let nav = app.map_nav.borrow();
+        let nav = nav.as_ref().unwrap();
+        let i = nav
+            .keys
+            .iter()
+            .position(|k| *k == RowKey::Group("daemon:kotlin".into()))
+            .unwrap();
+        let t = &nav.layout.tiles[nav.layout.tile_of(i).unwrap()];
+        (t.rect.x + 1, t.rect.y + 1)
+    };
+    let click = |at| MouseInput {
+        kind: MouseKind::Down,
+        col: x,
+        row: y,
+        at_ms: at,
+    };
+    let _ = app.on_mouse(click(1_000));
+    assert_eq!(app.selected_group().unwrap().id, "daemon:kotlin");
+    // Network: a click on a matrix cell selects it and names the two groups and the port
+    let mut app = tp_app(160, 40);
+    press(&mut app, &["8"]);
+    let _ = render(&app, 160, 40, ColorDepth::None, &UNICODE);
+    let (x, y) = {
+        let m = app.net_matrix.borrow();
+        let m = m.as_ref().expect("matrix drawn");
+        (m.area.x + m.label_w + 1, m.area.y + 1)
+    };
+    let _ = app.on_mouse(MouseInput {
+        kind: MouseKind::Down,
+        col: x,
+        row: y,
+        at_ms: 5_000,
+    });
+    let s = app.matrix_sentence().expect("cell selected");
+    assert!(
+        s.contains("Claude Code → sd-server") && s.contains("port 7860"),
+        "{s}"
+    );
+    snap("network_matrix_160", &app, 160, 40, ColorDepth::Ansi16, &UNICODE);
+}
+
+#[test]
+fn network_findings_keys_and_honest_empty_state() {
+    let mut app = tp_app(200, 50);
+    press(&mut app, &["8"]);
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
+    let exposed = t.find("all interfaces (0.0.0.0 port 7860)").expect(&t);
+    let idle = t.find("port 5173").expect(&t);
+    assert!(exposed < idle, "exposed first:\n{t}");
+    // first listener row is the exposed one
+    assert!(matches!(&app.selected_row().unwrap().key, RowKey::Listener(k) if k.starts_with("tcp/7860/")));
+    press(&mut app, &["enter"]);
+    assert_eq!(app.net_focus, oomtop_tui::app::NetFocus::Matrix);
+    assert!(app.matrix_sentence().unwrap().contains("→"));
+    press(&mut app, &["esc"]);
+    assert_eq!(app.net_focus, oomtop_tui::app::NetFocus::Ports);
+    // nothing collected: say so
+    let mut app = app_for(fixtures::motivating(), 80, 30);
+    press(&mut app, &["8"]);
+    let t = text(&render(&app, 80, 30, ColorDepth::None, &UNICODE));
+    assert!(t.contains("No socket data was collected"), "{t}");
+    snap(
+        "network_not_collected_80",
+        &app,
+        80,
+        30,
+        ColorDepth::Ansi16,
+        &UNICODE,
+    );
+}
+
+#[test]
+fn sandboxes_isolation_panel_and_empty_states() {
+    let mut app = tp_app(120, 50);
+    press(&mut app, &["4"]);
+    let t = text(&render(&app, 120, 50, ColorDepth::None, &UNICODE));
+    for want in [
+        "Clusters",
+        "kind dev",
+        "web-7f9c",
+        "needs TLS",
+        "Limits",
+        "VM slack",
+        "Stale containers",
+        "pg-test",
+        "Namespaces",
+    ] {
+        assert!(t.contains(want), "{want}:\n{t}");
+    }
+    // most urgent first: the container at its limit, then the one with an ETA
+    let at = t.find("redis-0/redis").expect(&t);
+    let eta = t.find("web-7f9c/app").expect(&t);
+    assert!(at < eta, "{t}");
+    snap("sandboxes_tp_120_50", &app, 120, 50, ColorDepth::Ansi16, &UNICODE);
+    let mut app = app_for(fixtures::motivating(), 120, 36);
+    press(&mut app, &["4"]);
+    let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+    assert!(t.contains("No local clusters found"), "{t}");
+}
+
+#[test]
+fn timeline_modes_and_brush() {
+    let mut app = tp_app(120, 36);
+    press(&mut app, &["6", "v"]);
+    assert_eq!(app.timeline_mode, oomtop_tui::app::TimelineMode::Lifelines);
+    let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+    assert!(t.contains("lifelines") && t.contains("now"), "{t}");
+    press(&mut app, &["v"]);
+    assert_eq!(app.timeline_mode, oomtop_tui::app::TimelineMode::Strata);
+    let before = app.brush_range().unwrap();
+    press(&mut app, &["left", "left"]);
+    let after = app.brush_range().unwrap();
+    assert_eq!(after.0 + 2, before.0, "the brush moves with the arrows");
+    let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+    assert!(t.contains("brush"), "{t}");
+    assert!(t.contains("stacked from zero"), "zero baseline by default:\n{t}");
+    press(&mut app, &["s"]);
+    assert!(app.stream);
+    let t = text(&render(&app, 120, 36, ColorDepth::None, &UNICODE));
+    assert!(t.contains("streamgraph"), "{t}");
+    snap("strata_stream_120", &app, 120, 36, ColorDepth::Ansi16, &UNICODE);
+    press(&mut app, &["v"]);
+    assert_eq!(app.timeline_mode, oomtop_tui::app::TimelineMode::List);
+}
+
+/// Rows glide on a re-sort only with `motion = auto` and when the loop allows it; never with `marks`/`none`,
+/// and the glide ends after its duration (no continuous redraw).
+#[test]
+fn rows_glide_only_while_resorting() {
+    let mut app = tp_app(120, 36);
+    app.glide_allowed = true;
+    app.input_clock_ms = Some(10_000);
+    let _ = app.run_command("sort age");
+    assert!(app.glide.is_some(), "a re-sort starts a glide");
+    assert!(app.animating(10_050));
+    assert!(!app.animating(10_000 + 151), "bounded: done after ~150 ms");
+    let mid = app.glide_rows(10_050).unwrap();
+    assert_ne!(mid, (0..app.rows.len() as i32).collect::<Vec<_>>());
+    // a mid-glide frame still renders every row once
+    app.frame_ms.set(Some(10_050));
+    let _ = render(&app, 120, 36, ColorDepth::None, &UNICODE);
+    // off when the loop does not allow it (SSH, TERM=dumb) or motion is marks / none
+    let mut app = tp_app(120, 36);
+    app.input_clock_ms = Some(10_000);
+    let _ = app.run_command("sort age");
+    assert!(app.glide.is_none());
+    for m in [
+        oomtop_config::model::Motion::Marks,
+        oomtop_config::model::Motion::None,
+    ] {
+        let mut cfg = Config::default();
+        cfg.appearance.motion = m;
+        let mut app = App::new(&cfg);
+        app.update(fixtures::time_and_place(), &History::default());
+        app.glide_allowed = true;
+        app.input_clock_ms = Some(10_000);
+        let _ = app.run_command("sort age");
+        assert!(app.glide.is_none(), "{m:?}");
+    }
+}
+
+#[test]
+fn render_budget_time_and_place_views_200x50() {
+    let s = fixtures::time_and_place();
+    let hist = fixtures::history_for(&s, 300);
+    let mut app = App::new(&Config::default());
+    app.set_protect(fixtures::protect());
+    app.area = Rect::new(0, 0, 200, 50);
+    app.update(s, &hist);
+    let p = Palette::new(terminal_theme(), ColorDepth::Ansi16, false);
+    let mut t = Terminal::new(TestBackend::new(200, 50)).unwrap();
+    let n = 40u32;
+    let mut report = Vec::new();
+    let budget = if cfg!(debug_assertions) {
+        std::time::Duration::from_millis(60)
+    } else {
+        std::time::Duration::from_millis(5)
+    };
+    for (name, keys) in [
+        ("home", &["1"][..]),
+        ("map", &["7"]),
+        ("network", &["8"]),
+        ("lifelines", &["6", "v"]),
+        ("strata", &["v"]),
+        ("sandboxes", &["4"]),
+    ] {
+        press(&mut app, keys);
+        let t0 = std::time::Instant::now();
+        for _ in 0..n {
+            t.draw(|f| draw_with(f, &app, &p, &UNICODE, oomtop_config::model::Borders::Rounded))
+                .unwrap();
+        }
+        let d = t0.elapsed() / n;
+        report.push(format!("{name} {d:?}"));
+        assert!(d < budget, "{name} draw {d:?} ≥ {budget:?}");
+    }
+    eprintln!(
+        "time-and-place views at 200x50, 300 history points: {}{}",
+        report.join(", "),
+        if cfg!(debug_assertions) {
+            " [debug build]"
+        } else {
+            " [release build]"
+        }
     );
 }

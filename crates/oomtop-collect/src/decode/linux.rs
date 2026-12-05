@@ -468,9 +468,11 @@ pub fn decode_files(
                 id,
                 ppid: Some(st.ppid),
                 name: st.comm.clone(),
-                exe: file("exe").cloned().unwrap_or_default(),
+                exe: file("exe")
+                    .map(|l| super::stale::strip_deleted(l).0.to_string())
+                    .unwrap_or_default(),
                 cmdline,
-                cwd: file("cwd").cloned(),
+                cwd: file("cwd").map(|l| super::stale::strip_deleted(l).0.to_string()),
                 uid,
                 state: state(st.state),
                 threads: Some(st.threads),
@@ -526,6 +528,13 @@ pub fn decode_files(
                 }
                 _ => p.cpu_pct = Measured::unavailable("/proc/<pid>/stat", "needs two samples"),
             }
+            // Time and staleness inputs (SPEC §5): CPU time since start, the exe/cwd links, the probe.
+            p.cpu_time_s = Measured::exact(
+                (st.utime + st.stime) as f64 / clk as f64,
+                "/proc/<pid>/stat utime+stime",
+            );
+            let deleted = |name: &str| file(name).is_some_and(|l| super::stale::strip_deleted(l).1);
+            super::stale::apply_probe(&mut p, f.probes.get(&pid), Some((deleted("exe"), deleted("cwd"))));
             procs.push(p);
         }
         part.processes = Some(procs);

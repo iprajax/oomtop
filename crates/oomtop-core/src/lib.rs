@@ -16,6 +16,10 @@
 //! | [`history`], [`forecast`] | SPEC §6.2, §8.3 |
 //! | [`attribution`] | SPEC §7 |
 //! | [`idle`] | SPEC §7 (idle/orphan) |
+//! | [`staleness`] | SPEC §5 (time fields), §7 (staleness, cohorts, duplicates) |
+//! | [`net`] | SPEC §5 (network), §13 (ports, links, exposure) |
+//! | [`pivot`] | SPEC §7 (pivot grouping) |
+//! | [`limits`], [`cluster`], [`namespaces`] | SPEC §8.3 (per-limit forecast), §11 (containers, clusters, VM slack, namespaces) |
 //! | [`fingerprint`] | UX §4 |
 //! | [`throttle`], [`why`] | SPEC §9 |
 //! | [`redact`] | SPEC §13 |
@@ -30,21 +34,27 @@
 pub mod actions;
 pub mod attribution;
 pub mod can_fit;
+pub mod cluster;
 pub mod fingerprint;
 pub mod forecast;
 pub mod headline;
 pub mod headroom;
 pub mod history;
 pub mod idle;
+pub mod limits;
 pub mod machine;
 pub mod measured;
 pub mod model;
 pub mod model_estimate;
 pub mod modes;
+pub mod namespaces;
+pub mod net;
+pub mod pivot;
 pub mod provider;
 pub mod query;
 pub mod ranking;
 pub mod redact;
+pub mod staleness;
 pub mod throttle;
 pub mod units;
 pub mod why;

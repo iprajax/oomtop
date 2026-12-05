@@ -1,0 +1,61 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+ CPU[||||||||||                                       18.0%]
+.aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
+ Mem[|||||||||||||######################***=====20.1G/24.0G]
+.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+ Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
+.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+ GPU[|||||||||||||||||||||||||||||||                  58.0%]
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
+ Tight on memory — 223 MiB headroom. sd-server ·
+.ggggggggggggggggggggggggggggggggggggggggggggggg
+ qwen-image-studio holds 9.9 GiB; 3 idle groups could free
+.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+ 3.0 GiB.  [r]
+.ggggggggbbbbb
+ oomtop  1 2 3 4 5 6 [7 Map] 8       ▲ Pressure  72% speed
+bbbbbbbb.b.b.b.b.b.b.bbbbbbb.b.......ffffffffff..fffffffff
+─ Map ──────────── area = memory · ▒ stale · ↺ reclaimable ─
+ddaaaaddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+╭────────────────────────┬──────────────┬─────────┬────────╮
+bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
+│▸ sd-server · qwen-imag…│↺ KotlinCompi…│↺ Gradle…│9 more  │
+bhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbdbbbbbbbbbdaaaaaa..d
+│9.9G                    │3.0G ░░░░░░░░░│2.9G     │2.5G    │
+b........................bbbbbbaaaaaaaaadbbbb.....d........d
+│                        │░░░░░░░░░░░░░░│         │        │
+b........................baaaaaaaaaaaaaad.........d........d
+│                        │░░░░░░░░░░░░░░│         │        │
+b........................baaaaaaaaaaaaaad.........d........d
+│                        │░░░░░░░░░░░░░░│         │        │
+b........................baaaaaaaaaaaaaad.........d........d
+│                        ├──────────────┤         │        │
+b........................bddddddddddddddd.........d........d
+│                        │Google Chrome │         │        │
+b........................b..............d.........d........d
+│                        │2.9G          ├─────────┴┬───────┤
+b........................b..............dddddddddddddddddddd
+│                        │              │Claude de…│ChatGP…│
+b........................b..............d..........d.......d
+│                        │              │≥1.5G     │1.0G   │
+b........................b..............d..........d.......d
+│                        │              │          │       │
+b........................b..............d..........d.......d
+╰────────────────────────┴──────────────┴──────────┴───────╯
+bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
+ ▸ sd-server · qwen-image-studio 9.9G · holds 41% of RAM
+
+F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
+..hhhhh..hhhh..hhhhh..hhhhh..hhhhh..hhhhh..hhhhh...hhhhhhhhh
+--- legend
+a = dim
+b = bold
+c = fg:Green
+d = fg:DarkGray
+e = dim italic
+f = fg:Yellow
+g = fg:Yellow bold
+h = reverse

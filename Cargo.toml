@@ -15,28 +15,28 @@ members = [
 default-members = ["crates/oomtop-cli"]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/iprajax/oomtop"
 homepage = "https://github.com/iprajax/oomtop"
-description = "See the OOM coming: true memory accounting, attribution and headroom for local AI work."
+description = "Know before you run out of memory: true memory accounting, attribution and headroom for local AI work."
 authors = ["oomtop contributors"]
 keywords = ["monitor", "memory", "tui", "oom", "mcp"]
 categories = ["command-line-utilities"]
 
 [workspace.dependencies]
 # internal crates
-oomtop-core = { path = "crates/oomtop-core", version = "0.1.0" }
-oomtop-collect = { path = "crates/oomtop-collect", version = "0.1.0" }
-oomtop-detect = { path = "crates/oomtop-detect", version = "0.1.0" }
-oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.1.0" }
-oomtop-config = { path = "crates/oomtop-config", version = "0.1.0" }
-oomtop-state = { path = "crates/oomtop-state", version = "0.1.0" }
-oomtop-tui = { path = "crates/oomtop-tui", version = "0.1.0" }
-oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.1.0" }
-oomtop-serve = { path = "crates/oomtop-serve", version = "0.1.0" }
+oomtop-core = { path = "crates/oomtop-core", version = "0.2.0" }
+oomtop-collect = { path = "crates/oomtop-collect", version = "0.2.0" }
+oomtop-detect = { path = "crates/oomtop-detect", version = "0.2.0" }
+oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.2.0" }
+oomtop-config = { path = "crates/oomtop-config", version = "0.2.0" }
+oomtop-state = { path = "crates/oomtop-state", version = "0.2.0" }
+oomtop-tui = { path = "crates/oomtop-tui", version = "0.2.0" }
+oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.2.0" }
+oomtop-serve = { path = "crates/oomtop-serve", version = "0.2.0" }
 
 # third party (synchronous design: no tokio/async anywhere)
 serde = { version = "1", features = ["derive"] }

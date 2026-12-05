@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>oomtop: see the OOM coming</title>
-<meta name="description" content="oomtop is the memory monitor for local AI on macOS and Linux. True memory, every process attributed to the agent, app, sandbox or model server that owns it, headroom checks, safe reclaim and an MCP server for agents.">
+<meta name="description" content="oomtop tells you before your machine runs out of memory, for local development and AI on macOS and Linux. True memory, every process attributed to the agent, app, sandbox or model server that owns it, headroom checks, safe reclaim and an MCP server for agents.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
@@ -14,22 +14,22 @@
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="oomtop">
 <meta property="og:title" content="oomtop: see the OOM coming">
-<meta property="og:description" content="The memory monitor for local AI. True memory, every process has an owner, headroom checks, safe reclaim and an MCP server, in your terminal.">
+<meta property="og:description" content="Know before you run out of memory. True memory, every process has an owner, headroom checks, safe reclaim and an MCP server, in your terminal.">
 <meta property="og:url" content="https://iprajax.github.io/oomtop/">
 <meta property="og:image" content="https://iprajax.github.io/oomtop/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="See the OOM coming. A 3D tank of a recorded 24 GB machine's memory: apps, compressed and wired memory, the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable, 4.5 GiB of headroom under a safety margin.">
+<meta property="og:image:alt" content="Know before you run out of memory. An isometric tank of a recorded 24 GB machine's memory: apps, compressed and wired memory, the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable, 4.5 GiB of headroom under a safety margin.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="oomtop: see the OOM coming">
-<meta name="twitter:description" content="The memory monitor for local AI on macOS and Linux.">
+<meta name="twitter:description" content="Know before you run out of memory: what's using it, what you can stop, and whether the next model fits. macOS and Linux.">
 <meta name="twitter:image" content="https://iprajax.github.io/oomtop/og.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
 <link rel="preload" href="data/snapshot.json" as="fetch" type="application/json" crossorigin>
-<link rel="preload" href="media/hero.gif" as="image" fetchpriority="high">
+<link rel="preload" href="media/hero.jpg" as="image" fetchpriority="high">
 <link rel="stylesheet" href="styles.css">
 <script>
   // theme before first paint (manual override only; default follows prefers-color-scheme)
@@ -58,7 +58,7 @@
       </ul>
     </nav>
     <div class="nav-end">
-      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.1.0">v0.1.0</a>
+      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.2.0">v0.2.0</a>
       <a class="nav-gh" href="https://github.com/iprajax/oomtop" aria-label="oomtop on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       </a>
@@ -87,9 +87,9 @@
 <!-- ───────────── Hero ───────────── -->
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-copy">
-    <h1 id="hero-title">See the <span class="accent">OOM</span> coming.</h1>
-    <p class="hero-sub">The memory monitor for local AI.</p>
-    <p class="hero-sub2">Agents, models and sandboxes, accounted for. On macOS and Linux.</p>
+    <h1 id="hero-title">Know before you run out of <span class="accent">memory</span>.</h1>
+    <p class="hero-sub">See what's using it, what you can safely stop, and whether the next model will fit.</p>
+    <p class="hero-sub2">Agents, models, dev servers and sandboxes, each with an owner. A terminal monitor for local development on macOS and Linux.</p>
     <div class="hero-actions">
       <div class="cmd-pill">
         <span class="prompt" aria-hidden="true">$</span>
@@ -105,24 +105,24 @@
     <figure class="win win-hero" id="hero-win">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <img src="media/hero.gif" width="1640" height="960" decoding="async" fetchpriority="high"
-          alt="The oomtop terminal UI: per-core meters tagged E and P, a memory bar split into apps, GPU, compressed, wired and cache, the one-line verdict “All good, 9.2 GiB free”, processes grouped by owner, and a “Why is this here?” panel on a Claude Code session.">
+        <video class="demo" autoplay muted loop playsinline preload="auto" width="1640" height="960" poster="media/hero.jpg" src="media/hero.mp4" data-src="media/hero.mp4" role="img"
+          aria-label="The oomtop terminal UI: per-core meters tagged E and P, a memory bar split into apps, GPU, compressed, wired and cache, the one-line verdict “All good, 9.2 GiB free”, processes grouped by owner, and a “Why is this here?” panel on a Claude Code session."></video>
       </div>
     </figure>
   </div>
 </section>
 
-<!-- ───────────── The machine (3D, scroll-driven) ───────────── -->
+<!-- ───────────── The machine (isometric SVG, scroll-driven) ───────────── -->
 <section class="machine" id="machine" aria-labelledby="machine-title">
   <div class="wrap machine-head reveal">
-    <p class="eyebrow">A recorded machine, in 3D</p>
+    <p class="eyebrow">A recorded machine, drawn to scale</p>
     <h2 id="machine-title">One laptop. <span data-m="total">24 GB</span>.<br>Where it all went.</h2>
-    <p class="lede">A real snapshot of a MacBook Air running four agent sessions. Scroll through it, drag to turn it, tap a block to read it.</p>
+    <p class="lede">A real snapshot of a MacBook Air running four agent sessions. Scroll through it, tap a block to read it.</p>
   </div>
   <div class="wrap machine-grid">
     <div class="stage" id="stage" data-step="0">
-      <p class="sr">Interactive 3D model of the recorded machine's memory: a 24 gigabyte tank stacked with wired memory, apps, two idle build daemons, compressed memory, and the cache and free space on top. The same numbers are in the text beside it and in the memory bar below.</p>
-      <p class="m-hint mono" aria-hidden="true">drag to turn · tap a block</p>
+      <p class="sr">Interactive drawing of the recorded machine's memory: a 24 gigabyte tank stacked with wired memory, apps, two idle build daemons, compressed memory, and the cache and free space on top. The same numbers are in the text beside it and in the memory bar below.</p>
+      <p class="m-hint mono" aria-hidden="true">tap a block</p>
       <div class="m-dots" role="group" aria-label="Jump to a view">
         <button type="button" aria-label="By memory class" aria-current="step"></button>
         <button type="button" aria-label="By owner" aria-current="false"></button>
@@ -316,8 +316,8 @@
     <figure class="win win-lg">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop --replay m5-air-agents.json</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <img src="media/tui-replay.gif" width="1640" height="960" loading="lazy" decoding="async"
-          alt="A recorded 24 GB MacBook Air: groups ranked by memory with GradleDaemon and KotlinCompileDaemon marked reclaimable, Claude Code and Codex sessions highlighted, then the Reclaim view asking to stop both daemons to free about 5.8 GB.">
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/tui-replay.jpg" data-src="media/tui-replay.mp4" role="img"
+          aria-label="A recorded 24 GB MacBook Air: groups ranked by memory with GradleDaemon and KotlinCompileDaemon marked reclaimable, Claude Code and Codex sessions highlighted, then the Reclaim view asking to stop both daemons to free about 5.8 GB."></video>
       </div>
     </figure>
     <ul class="chips" aria-label="Recognised owners">
@@ -375,8 +375,8 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
       <div class="win-body" style="--ar: 1400 / 370; --mt: -2.286%;">
-        <img src="media/headroom.gif" width="1400" height="560" loading="lazy" decoding="async"
-          alt="oomtop headroom --need 13G answers No with exit 4; 8G answers Yes after reclaiming the two daemons with exit 3; 2G answers Yes and the script goes on to load the model.">
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" poster="media/headroom.jpg" data-src="media/headroom.mp4" role="img"
+          aria-label="oomtop headroom --need 13G answers No with exit 4; 8G answers Yes after reclaiming the two daemons with exit 3; 2G answers Yes and the script goes on to load the model."></video>
       </div>
     </figure>
     <div class="snippet center-snip">
@@ -397,8 +397,8 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
       <div class="win-body" style="--ar: 1400 / 270; --mt: -2.286%;">
-        <img src="media/reclaim.gif" width="1400" height="560" loading="lazy" decoding="async"
-          alt="oomtop reclaim --dry-run lists GradleDaemon at about 3.0 GiB and KotlinCompileDaemon at about 2.7 GiB, total about 5.8 GiB; oomtop why reports that nothing looks wrong.">
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" poster="media/reclaim.jpg" data-src="media/reclaim.mp4" role="img"
+          aria-label="oomtop reclaim --dry-run lists GradleDaemon at about 3.0 GiB and KotlinCompileDaemon at about 2.7 GiB, total about 5.8 GiB; oomtop why reports that nothing looks wrong."></video>
       </div>
     </figure>
   </div>
@@ -433,8 +433,8 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop mcp</span></div>
       <div class="win-body" style="--ar: 1400 / 290; --mt: -2.286%;">
-        <img src="media/mcp.gif" width="1400" height="640" loading="lazy" decoding="async"
-          alt="An MCP client calls can_fit for 13 GB and gets a structured answer: no, short by 1.8 GiB even after reclaiming 5.8 GiB. Then suggest_reclaim lists GradleDaemon and KotlinCompileDaemon.">
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="640" poster="media/mcp.jpg" data-src="media/mcp.mp4" role="img"
+          aria-label="An MCP client calls can_fit for 13 GB and gets a structured answer: no, short by 1.8 GiB even after reclaiming 5.8 GiB. Then suggest_reclaim lists GradleDaemon and KotlinCompileDaemon."></video>
       </div>
     </figure>
     <dl class="tools" aria-label="MCP tools">
@@ -462,8 +462,8 @@
     <figure class="win win-lg">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop --theme ember</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <img src="media/themes.gif" width="1640" height="960" loading="lazy" decoding="async"
-          alt="oomtop theme list, then the TUI in the ember theme with an amber accent, then in the monochrome none theme.">
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/themes.jpg" data-src="media/themes.mp4" role="img"
+          aria-label="oomtop theme list, then the TUI in the ember theme with an amber accent, then in the monochrome none theme."></video>
       </div>
     </figure>
   </div>
@@ -480,8 +480,8 @@
     <figure class="win win-doc reveal">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop doctor</span></div>
       <div class="win-body" style="--ar: 1400 / 770; --mt: -2.286%;">
-        <img src="media/doctor.gif" width="1400" height="900" loading="lazy" decoding="async"
-          alt="oomtop doctor lists each data source, such as macos.host ok and macos.procs partial, with the reason, followed by the detected terminal capabilities.">
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="900" poster="media/doctor.jpg" data-src="media/doctor.mp4" role="img"
+          aria-label="oomtop doctor lists each data source, such as macos.host ok and macos.procs partial, with the reason, followed by the detected terminal capabilities."></video>
       </div>
     </figure>
   </div>
@@ -569,7 +569,7 @@
   <div class="wrap case-head reveal">
     <p class="eyebrow">Install</p>
     <h2 id="install-title">One binary. No root.</h2>
-    <p class="lede">v0.1.0 is out. Pick your channel.</p>
+    <p class="lede">v0.2.0 is out. Pick your channel.</p>
   </div>
   <div class="wrap narrow reveal">
     <div class="install" data-tabs>
@@ -593,7 +593,7 @@
           <code>curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh</code>
           <button class="copy" type="button" data-copy="curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh" aria-label="Copy the install script command">Copy</button>
         </div>
-        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.1.0">GitHub Releases</a> has macOS universal, Linux glibc and static musl builds, plus .deb and .rpm.</p>
+        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.2.0">GitHub Releases</a> has macOS universal, Linux glibc and static musl builds, plus .deb and .rpm.</p>
       </div>
       <div class="tab-panel" role="tabpanel" id="p-cargo" aria-labelledby="t-cargo" hidden>
         <div class="snippet">
@@ -673,7 +673,7 @@ cargo build --release -p oomtop-cli
   <div class="wrap footer-grid">
     <div>
       <a class="brand" href="#top"><svg class="brand-mark" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" class="bm-bg"/><path d="M12 17h40" class="bm-accent" stroke-width="4" stroke-linecap="round"/><rect x="13" y="38" width="9" height="14" rx="2" class="bm-a"/><rect x="27.5" y="30" width="9" height="22" rx="2" class="bm-b"/><rect x="42" y="23" width="9" height="29" rx="2" class="bm-c"/></svg><span>oomtop</span></a>
-      <p class="muted small">See the OOM coming. Open source, MIT licensed.</p>
+      <p class="muted small">Know before you run out of memory. Open source, MIT licensed.</p>
     </div>
     <nav aria-label="Documentation">
       <h2 class="foot-h">Docs</h2>
@@ -704,7 +704,7 @@ cargo build --release -p oomtop-cli
     </nav>
   </div>
   <div class="wrap foot-base small muted">
-    <span>The 3D machine, memory bar and headroom calculator use <code>data/snapshot.json</code>, from <code>oomtop --replay fixtures/macos/m5-air-agents.json json</code> (groups only, redacted).</span>
+    <span>The machine drawing, memory bar and headroom calculator use <code>data/snapshot.json</code>, from <code>oomtop --replay fixtures/macos/m5-air-agents.json json</code> (groups only, redacted).</span>
   </div>
 </footer>
 

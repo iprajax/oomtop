@@ -93,6 +93,11 @@ pub fn problems(cfg: &Config) -> Vec<Problem> {
         t.idle_cpu_pct.is_finite() && t.idle_cpu_pct >= 0.0,
         "must be a number ≥ 0".into(),
     );
+    check(
+        "thresholds.stale_score",
+        t.stale_score.is_finite() && (0.0..=1.0).contains(&t.stale_score),
+        "must be between 0 and 1".into(),
+    );
     let h = &cfg.headroom;
     check(
         "headroom.min_margin",

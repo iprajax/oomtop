@@ -14,6 +14,10 @@ extend-exclude = [
     "fixtures/**/*.groundtruth.txt",
 ]
 
+[default]
+# The TUI truncates text to fit a column and ends it with "…" ("connec…"): a cut word is not a typo.
+extend-ignore-re = ["\\w+…"]
+
 [default.extend-words]
 thm = "thm"             # site: CSS grid area / class for the themes tile
 metalness = "metalness" # three.js material property (site/scene.js)

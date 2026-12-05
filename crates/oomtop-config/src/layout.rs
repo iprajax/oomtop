@@ -10,6 +10,7 @@
 //! show  = ["name", "footprint", "gpu", "trend", "state", "because"]
 //! width = { name = "flex", footprint = 9, gpu = 8, trend = 12 }
 //! sort  = "rank"             # rank (personalized) | footprint | gpu | cpu | name | idle | reclaim
+//!                            # | age | duty | rent | stale (time and staleness, SPEC §5)
 //! [[columns.custom]]
 //! id = "mem_share"
 //! title = "MEM%"
@@ -55,6 +56,11 @@ pub const GROUP_COLUMNS: &[&str] = &[
     "reclaim",
     "confidence",
     "because",
+    "age",
+    "duty",
+    "rent",
+    "stale",
+    "history",
 ];
 
 /// Built-in process columns.
@@ -72,10 +78,25 @@ pub const PROCESS_COLUMNS: &[&str] = &[
     "idle",
     "trend",
     "cmdline",
+    "age",
+    "duty",
+    "rent",
 ];
 
 /// Sort keys.
-pub const SORTS: &[&str] = &["rank", "footprint", "gpu", "cpu", "name", "idle", "reclaim"];
+pub const SORTS: &[&str] = &[
+    "rank",
+    "footprint",
+    "gpu",
+    "cpu",
+    "name",
+    "idle",
+    "reclaim",
+    "age",
+    "duty",
+    "rent",
+    "stale",
+];
 
 /// Fields available to custom column expressions: (name, description). Byte fields are bytes, times seconds,
 /// CPU in % of one core, flags 1/0.
@@ -201,7 +222,7 @@ pub struct ColumnSet {
     /// Columns in display order (built-in ids or custom column ids).
     pub show: Vec<String>,
     pub width: BTreeMap<String, Width>,
-    /// rank (personalized) | footprint | gpu | cpu | name | idle | reclaim
+    /// rank (personalized) | footprint | gpu | cpu | name | idle | reclaim | age | duty | rent | stale
     pub sort: Option<String>,
 }
 

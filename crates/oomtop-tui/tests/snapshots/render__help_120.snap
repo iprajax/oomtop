@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8                                  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b..................................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ You╭ Help · j/k scroll · any key closes ────────────────────────────────────────────────────────────────────────╮─────
 ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
  sd-s│Keys (from your keymap)                                                                                     │
@@ -52,23 +52,23 @@ bbb..bbbbbbbbbbbbbbbbbbbbbbbbb..................................................
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
    cl│  5 / F8                Reclaim candidates                                                                  │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Cl│  6 / t                 Timeline (last 10 min)                                                              │
+   Cl│  6 / t                 Timeline (last 10 min; v: lifelines, strata)                                        │
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Wi│  tab                   next view                                                                           │d
+   Wi│  7                     Map: treemap of groups (area = memory)                                              │d
 bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Cl│  backtab               previous view                                                                       │
+   Cl│  8                     Network: ports, tunnels, who talks to whom                                          │
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   oo│  / / F4                filter (mem>2G kind:daemon …)                                                       │
+   oo│  tab                   next view                                                                           │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+     │  backtab               previous view                                                                       │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+     │  / / F4                filter (mem>2G kind:daemon …)                                                       │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      │  :                     command (:reclaim :headroom 13G :why …)                                             │
 .....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      │  ctrl-k / F3           palette: search, filters, commands                                                  │
 .....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      │  x / F9                stop group (SIGTERM; again for SIGKILL) — confirms                                  │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  z                     suspend / resume (CPU relief only) — confirms                                       │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  p                     pin to Your things                                                                  │
 .....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

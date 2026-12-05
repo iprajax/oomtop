@@ -11,6 +11,7 @@
 //! | [`models`] | Ollama, llama.cpp, sd.cpp, vLLM, LM Studio, MLX, generic weight users; gentle actions; stop guard |
 //! | [`sandboxes`] | VMs, microVMs, containers, process sandboxes; configured VM sizes |
 //! | [`docker`] | Docker Engine API (Docker, Docker Desktop, OrbStack, Colima, Rancher Desktop, Podman) |
+//! | [`k8s`] | kubeconfig safety filter, local Kubernetes API (loopback plain HTTP only), response decoders |
 //! | [`weights`] | weight files open or mapped by a process (macOS `proc_pidinfo`, Linux `/proc`) |
 //! | [`model_files`] | load estimates from headers (never the weights) |
 //! | [`model_index`] | model files on disk: sizes, last used, duplicates, which server has them loaded |
@@ -19,6 +20,7 @@
 pub mod docker;
 pub mod env;
 pub mod http;
+pub mod k8s;
 pub mod model_files;
 pub mod model_index;
 pub mod models;
@@ -105,6 +107,11 @@ pub struct Probe {
     pub status: BTreeMap<String, SourceStatus>,
     /// Weight files found open or mapped per process (written to `Process::model_files` by [`apply`]).
     pub process_model_files: BTreeMap<ProcId, Vec<String>>,
+    /// Every container the engines listed, running or not (→ `Snapshot::isolation.containers`).
+    pub containers: Vec<oomtop_core::cluster::ContainerInfo>,
+    /// kubeconfig contexts with their safety verdicts, and API data of the callable ones (SPEC §11, §13).
+    pub kube_contexts: Vec<oomtop_core::cluster::KubeContextSummary>,
+    pub kube: Vec<oomtop_core::cluster::KubeApiData>,
 }
 
 fn shared() -> &'static Mutex<Prober> {
@@ -149,5 +156,8 @@ pub fn apply(snapshot: &mut Snapshot, probe: Probe) {
     }
     snapshot.model_servers = probe.model_servers;
     snapshot.sandboxes = probe.sandboxes;
+    snapshot.isolation.containers = probe.containers;
+    snapshot.isolation.kube_contexts = probe.kube_contexts;
+    snapshot.isolation.kube = probe.kube;
     snapshot.source_status.extend(probe.status);
 }

@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 [3 Models] 4 5 6     mode pressure  ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.bbbbbbbbbb.b.b.b.....aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 [3 Models] 4 5 6 7 8                ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.bbbbbbbbbb.b.b.b.b.b................eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Models ──────────────────────────────────────────────────────────── 1 server ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaa
    KIND      MODELS         WEIGHTS DEVICE         SPEED JOB                 MEM

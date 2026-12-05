@@ -1,0 +1,100 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: C16, 9, draw_lifelines)"
+---
+=== 60 columns
+                    7d   1d    1h   10m  now
+....................aa...aa....aa...aaa..aaa
+↺ GradleDaemon      ┊  ├─▪▪────────────────┤ 3.1G  idle 19h
+bbbbbbbbbbbbbbbbbbb.c...cbbcccccccccccccccc..bbbb..aaaaaaaa
+↺ KotlinCompileDae… ┊  ├──▪────────────────┤ 3.4G  idle 19h
+bbbbbbbbbbbbbbbbbbb.c...ccbcccccccccccccccc..bbbb..aaaaaaaa
+▸ Google Chrome     ◂─────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 1.9G  active
+ddddddddddddddddddd..ccccc.........................aaaaaa
+  Claude Code       ┊     ┊  ├▪──▪▪▪▪▪▪▪▪▪▪┤ 377M  working
+....................c.....c....cc..................aaaaaaa
+  Codex             ┊     ├───▪▪───────────┤ 803M  idle 1h
+....................c......ccc..ccccccccccc........aaaaaaa
+  sd-server · qwen… ┊     ┊ ├─╳ ┊    ┊     ┊   0B  ended 2h
+aaaaaaaaaaaaaaaaaaa.c.....c..ca.c....c.....c.......aaaaaaaa
+  Claude Code       ┊     ┊     ┊ ├▪▪▪▪▪▪▪▪┤ 283M  working
+....................c.....c.....c..................aaaaaaa
+
+
+--- legend
+a = dim
+b = bold
+c = fg:DarkGray
+d = reverse
+=== 80 columns
+                        7d       1d        1h       10m      now
+........................aa.......aa........aa.......aaa......aaa
+↺ GradleDaemon          ┊   ├────▪▪────────────────────────────┤ 3.1G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c....ccccbbcccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+↺ KotlinCompileDaemon   ┊   ├─────▪────────────────────────────┤ 3.4G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c....cccccbcccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+▸ Google Chrome         ◂─────────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 1.9G  active
+ddddddddddddddddddddddd..ccccccccc.....................................aaaaaa
+  Claude Code           ┊         ┊    ├▪─────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 377M  working
+........................c.........c......ccccc.........................aaaaaaa
+  Codex                 ┊        ├▪──────▪▪────────────────────┤ 803M  idle 1h
+........................c..........cccccc..cccccccccccccccccccc........aaaaaaa
+  sd-server · qwen-ima… ┊         ┊  ├▪─▪╳  ┊        ┊         ┊   0B  ended 2h
+aaaaaaaaaaaaaaaaaaaaaaa.c.........c....c.a..c........c.........c.......aaaaaaaa
+  Claude Code           ┊         ┊         ┊   ├▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 283M  working
+........................c.........c.........c..........................aaaaaaa
+
+
+--- legend
+a = dim
+b = bold
+c = fg:DarkGray
+d = reverse
+=== 120 columns
+                        7d                 1d                  1h                 10m                now
+........................aa.................aa..................aa.................aaa................aaa
+↺ GradleDaemon          ┊        ├────────▪▪─▪─────────────────────────────────────────────────────────┤ 3.1G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c.........ccccccccbbcbccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+↺ KotlinCompileDaemon   ┊        ├───────────▪─────────────────────────────────────────────────────────┤ 3.4G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c.........cccccccccccbccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+▸ Google Chrome         ◂───────────────────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 1.9G  active
+ddddddddddddddddddddddd..ccccccccccccccccccc...................................................................aaaaaa
+  Claude Code           ┊                   ┊        ├─▪▪▪──────────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 377M  working
+........................c...................c.........c...cccccccccc...........................................aaaaaaa
+  Codex                 ┊                  ├▪──────────────▪▪▪─────────────────────────────────────────┤ 803M  idle 1h
+........................c....................cccccccccccccc...ccccccccccccccccccccccccccccccccccccccccc........aaaaaaa
+  sd-server · qwen-ima… ┊                   ┊     ├▪─────▪▪╳    ┊                  ┊                   ┊   0B  ended 2h
+aaaaaaaaaaaaaaaaaaaaaaa.c...................c.......ccccc..a....c..................c...................c.......aaaaaaaa
+  Claude Code           ┊                   ┊                   ┊        ├▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 283M  working
+........................c...................c...................c..............................................aaaaaaa
+
+
+--- legend
+a = dim
+b = bold
+c = fg:DarkGray
+d = reverse
+=== 200 columns
+                        7d                                     1d                                      1h                                     10m                                    now
+........................aa.....................................aa......................................aa.....................................aaa....................................aaa
+↺ GradleDaemon          ┊                ├▪─────────────────▪▪▪───▪▪───────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤ 3.1G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c.................bcccccccccccccccccbbbcccbbccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+↺ KotlinCompileDaemon   ┊                ├▪───────────────────────▪────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤ 3.4G  idle 19h
+bbbbbbbbbbbbbbbbbbbbbbb.c.................bcccccccccccccccccccccccbcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc..bbbb..aaaaaaaa
+▸ Google Chrome         ◂───────────────────────────────────────▪▪▪──▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 1.9G  active
+ddddddddddddddddddddddd..ccccccccccccccccccccccccccccccccccccccc...cc..........................................................................................................................aaaaaa
+  Claude Code           ┊                                       ┊                  ├──▪▪▪▪▪─────────────────────▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 377M  working
+........................c.......................................c...................cc.....ccccccccccccccccccccc...............................................................................aaaaaaa
+  Codex                 ┊                                     ├▪▪──────────────────────────────▪▪▪▪────────────────────────────────────────────────────────────────────────────────────┤ 803M  idle 1h
+........................c........................................cccccccccccccccccccccccccccccc....cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc........aaaaaaa
+  sd-server · qwen-ima… ┊                                       ┊           ├▪▪▪──────────▪▪▪▪▪╳        ┊                                      ┊                                       ┊   0B  ended 2h
+aaaaaaaaaaaaaaaaaaaaaaa.c.......................................c...............cccccccccc.....a........c......................................c.......................................c.......aaaaaaaa
+  Claude Code           ┊                                       ┊                                       ┊                  ├▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪▪┤ 283M  working
+........................c.......................................c.......................................c......................................................................................aaaaaaa
+
+
+--- legend
+a = dim
+b = bold
+c = fg:DarkGray
+d = reverse

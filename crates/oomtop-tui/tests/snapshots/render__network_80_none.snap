@@ -1,0 +1,73 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+  E0[|||      21.5%]  E3[          2.0%]  P6[||||||   42.4%]  P9[||       11.8%]
+.aaab.........aaaaab.aaab..........aaaab.aaab.........aaaaab.aaab.........aaaaab
+  E1[||       16.0%]  E4[          1.3%]  P7[|||||||||78.0%]
+.aaab.........aaaaab.aaab..........aaaab.aaab.........aaaaab
+  E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
+.aaab..........aaaab.aaab..........aaaab.aaabbbbbbbbbbaaaaab
+ Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
+.aaab........bbbbbbbbbbbbbb.aaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+ Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
+.aaab.........................aaaaaaaaab..aaaaaaaaaaaaaabbbb
+ GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
+.aaab.............................aaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+ Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ GiB; 3 idle groups could free 3.0 GiB.  [r]
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
+aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+ SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
+aaaaaaddddddddddd
+ oomtop  1 2 3 4 5 6 7 [8 Network]               ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb
+─ Findings ───────────────────────────────────────────────── 3 · exposed first ─
+..aaaaaaaaa.................................................aaaaaaaaaaaaaaaaaaaa
+ ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.…
+
+ · ssh -L (ssh) has been open for 3 h with no client connected now.
+
+   … 1 more
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+─ Ports ────────────────────────────────────────── 3 listening · enter: matrix ─
+..aaaaaa..........................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+     PORT PROTO OWNER            SCOPE            CLIENTS    AGE ROLE
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ ▸   7860 tcp   sd-server · qwe… ▲ all                  2     1d model server
+eeeffffffgggggghhhhhhhhhhhhhhhhhfffffffffffffffffffffffffggggggggggggggggggggggf
+     5173 tcp   Claude Code · a… loopback               0    20h MCP server
+bbb......aaaaaabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaa.........aaaaaaaaaaaaaaaaaaaaaa
+     5433 tcp   ssh              loopback               0     3h tunnel
+bbb......aaaaaa.................aaaaaaaaaaaaaaaa.........aaaaaaaaaaaaaaaaaaaaaa
+─ Tunnels ────────────────────────────────────────────────────────────────── 1 ─
+..aaaaaaaa..................................................................aaaa
+   ssh -L ssh 5433 → 5432 · open 3h · 0 clients · stale
+
+─ Who talks to whom ────────────────────────────────────────────────────────────
+..aaaaaaaaaaaaaaaaaa
+                       A   Σ
+.......................aaaaa
+  Claude Code · 3f…  █ 1   1
+
+  Claude Code · d4…  █ 1   1
+
+  total                2   2
+aaaaaaaaaaaaaaaaaaaa....bbbb
+A sd-server · qwen-image-studio
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ clients are rows, servers are columns (unix sockets and loopback tcp)
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
+..fffff..ffffff..fffffff..fffffff..fffff..fffffff..ffff..ffffffff..fffff...fffff
+--- legend
+a = dim
+b = bold
+c = dim italic
+d = italic
+e = bold reverse
+f = reverse
+g = dim reverse
+h = bold italic reverse

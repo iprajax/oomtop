@@ -27,6 +27,8 @@ const LINEAGE_FLUSH_MS: u64 = 30_000;
 /// (a `(pid, start_time)` never comes back, and the journal keeps them for the next run). Keeps a long TUI
 /// session during builds — thousands of short-lived compilers — from growing without bound (SPEC §14).
 pub const LINEAGE_EVICT_MS: u64 = 5 * 60_000;
+/// Ended-session lookups in the lineage journal are repeated at most this often per session.
+pub const ENDED_SESSION_TTL_MS: u64 = 60_000;
 /// On-demand (MCP) calls reuse the previous call's sample as the CPU baseline when it is this recent.
 pub const ON_DEMAND_BASELINE_MS: u64 = 30_000;
 /// Gap between the two samples of an on-demand call without a recent baseline.
@@ -44,6 +46,10 @@ pub struct Engine {
     lineage: BTreeMap<ProcId, LineageEntry>,
     idle: IdleTracker,
     idle_cfg: IdleConfig,
+    /// `thresholds.stale_*` (SPEC §7 "Staleness").
+    stale_cfg: oomtop_core::staleness::StalenessConfig,
+    /// Ended agent sessions as the lineage journal remembers them, with when that was looked up.
+    ended_sessions: BTreeMap<String, (u64, Option<oomtop_core::staleness::EndedSession>)>,
     headroom_cfg: HeadroomConfig,
     history: History,
     probe_opts: ProbeOptions,
@@ -70,6 +76,8 @@ pub struct Engine {
     state_read_only: bool,
     pub protect: ProtectContext,
     pub rule_errors: Vec<String>,
+    /// Per-limit histories and container CPU counters (SPEC §8.3, §11; `oomtop_core::cluster`).
+    isolation: oomtop_core::cluster::IsolationTracker,
 }
 
 impl Engine {
@@ -147,6 +155,8 @@ impl Engine {
             lineage: BTreeMap::new(),
             idle: IdleTracker::new(),
             idle_cfg: cfg.idle_config(),
+            stale_cfg: cfg.staleness_config(),
+            ended_sessions: BTreeMap::new(),
             headroom_cfg: cfg.headroom_config(),
             history: History::default(),
             probe_opts: ProbeOptions {
@@ -174,6 +184,7 @@ impl Engine {
             state_read_only: false,
             protect: ProtectContext::default(),
             rule_errors: errs.iter().map(|e| e.to_string()).collect(),
+            isolation: oomtop_core::cluster::IsolationTracker::new(),
         }
     }
 
@@ -428,6 +439,75 @@ impl Engine {
         servers || sandboxes
     }
 
+    /// What the lineage journal (in memory, then on disk) remembers about the agent sessions that left the
+    /// snapshot's cohorts: the session's label and when any of its processes that are now gone was last
+    /// seen. Looked up once per session per [`ENDED_SESSION_TTL_MS`].
+    fn ended_sessions(&mut self, s: &Snapshot) -> BTreeMap<String, oomtop_core::staleness::EndedSession> {
+        let live: std::collections::HashMap<&str, GroupKind> =
+            s.groups.iter().map(|g| (g.id.as_str(), g.kind)).collect();
+        let keys: std::collections::BTreeSet<String> = s
+            .groups
+            .iter()
+            .filter_map(|g| oomtop_core::staleness::cohort_key(g, &live).map(str::to_string))
+            .collect();
+        let alive: std::collections::HashSet<ProcId> = s.processes.iter().map(|p| p.id).collect();
+        let now = s.taken_at_ms;
+        let mut out = BTreeMap::new();
+        for key in keys {
+            let fresh = self
+                .ended_sessions
+                .get(&key)
+                .filter(|(t, _)| now.saturating_sub(*t) < ENDED_SESSION_TTL_MS);
+            let found = match fresh {
+                Some((_, e)) => e.clone(),
+                None => {
+                    let alias = key
+                        .strip_prefix("agent:")
+                        .filter(|h| h.len() == 12 && h.bytes().all(|b| b.is_ascii_hexdigit()));
+                    let mut entries: Vec<LineageEntry> = self
+                        .lineage
+                        .values()
+                        .filter(|e| {
+                            e.group_id == key
+                                || alias.is_some_and(|a| {
+                                    e.session_id.as_deref().is_some_and(|sid| sid.starts_with(a))
+                                })
+                        })
+                        .cloned()
+                        .collect();
+                    if let Some(db) = self.state.as_ref() {
+                        entries.extend(db.session_entries(&key, 2_000).unwrap_or_default());
+                    }
+                    let gone: Vec<&LineageEntry> =
+                        entries.iter().filter(|e| !alive.contains(&e.id)).collect();
+                    let last_seen = gone.iter().map(|e| e.last_seen_ms).max();
+                    let label = gone
+                        .iter()
+                        .filter(|e| e.group_kind == GroupKind::AgentSession && !e.group_label.is_empty())
+                        .max_by_key(|e| e.last_seen_ms)
+                        .map(|e| e.group_label.clone())
+                        .unwrap_or_default();
+                    let e = (last_seen.is_some() || !label.is_empty()).then_some(
+                        oomtop_core::staleness::EndedSession {
+                            label,
+                            last_seen_ms: last_seen,
+                        },
+                    );
+                    self.ended_sessions.insert(key.clone(), (now, e.clone()));
+                    e
+                }
+            };
+            if let Some(e) = found {
+                out.insert(key, e);
+            }
+        }
+        if self.ended_sessions.len() > 256 {
+            self.ended_sessions
+                .retain(|_, (t, _)| now.saturating_sub(*t) < ENDED_SESSION_TTL_MS);
+        }
+        out
+    }
+
     /// Full enrichment pipeline on one raw snapshot.
     pub fn enrich(&mut self, mut s: Snapshot) -> Snapshot {
         if let Some(uid) = self.own_uid_only {
@@ -464,14 +544,21 @@ impl Engine {
             }
             self.adapter_truth = (s.model_servers.clone(), s.sandboxes.clone());
         }
+        // Ports and links need the groups and the model servers (SPEC §5 "Network").
+        oomtop_core::net::analyze(&mut s);
         if !s.thermal.clusters.is_empty() {
             s.thermal.throttle_factor = throttle_factor(&s.thermal.clusters);
         }
+        // Time and staleness (SPEC §5, §7): ages, duty cycles, idle rent, evidence, cohorts, duplicates.
+        let ended = self.ended_sessions(&s);
+        oomtop_core::staleness::apply(&mut s, &self.stale_cfg, &ended);
         self.history.push_snapshot(&s);
         s.oom.forecast = forecast_oom_with(&self.history, &s.oom, s.memory.total.value);
         // One definition (core): never pid 1 or an unscored process on Linux; the largest non-system,
         // non-protected group on macOS.
         s.oom.likely_victim = oomtop_core::forecast::likely_victim(&s);
+        // Containers, clusters, per-limit forecasts, VM slack, namespace sets (SPEC §8.3, §11).
+        self.isolation.update(&mut s);
         self.record_lineage(&s);
         self.refresh_profile(&s);
         s

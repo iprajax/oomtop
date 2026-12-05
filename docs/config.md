@@ -161,6 +161,10 @@ Sections:
 | `thresholds.idle_cpu_pct` | `0.5` | per-core CPU % below which a process counts as inactive |
 | `thresholds.idle_after_s` | `1800` | seconds without CPU/disk activity before a process is idle |
 | `thresholds.orphan_age_s` | `600` | minimum age in seconds before a leftover counts as an orphan |
+| `thresholds.stale_idle_s` | `14400` | seconds a group must be idle before that counts as staleness evidence; 0 = off |
+| `thresholds.stale_transcript_s` | `43200` | seconds an agent session's transcript may go unmodified before that counts as staleness evidence (mtime only; content never read); 0 = off |
+| `thresholds.stale_score` | `0.5` | staleness score, 0–1, at or above which a group is flagged stale |
+| `thresholds.stale_min_age_s` | `600` | groups younger than this many seconds are never flagged stale |
 | `headroom.min_margin` | `"1.5G"` | minimum safety margin (e.g. "1.5G") |
 | `headroom.margin_pct` | `8.0` | safety margin as % of RAM, 0–100 (the larger of this and min_margin wins) |
 | `headroom.pressure_boost_pct` | `50.0` | extra margin % when under pressure or swap is growing, 0–1000 |
@@ -179,7 +183,7 @@ Sections:
 | `appearance.glyphs` | `"unicode"` | unicode \| nerd \| ascii |
 | `appearance.borders` | `"rounded"` | rounded \| plain \| thick \| double \| none |
 | `appearance.density` | `"comfortable"` | comfortable \| compact |
-| `appearance.motion` | `"marks"` | marks (one-refresh change markers) \| none |
+| `appearance.motion` | `"auto"` | auto (rows glide ~150 ms on a re-sort, plus one-refresh change markers; off over SSH and on TERM=dumb) \| marks (markers only, no glide) \| none |
 | `appearance.sparklines` | `"braille"` | braille \| blocks \| none |
 | `appearance.header` | `["meters", "headline", "memory", "swap", "accelerators", "thermal"]` | header rows in display order: meters (htop-style per-core CPU, Mem, Swp, tasks/load/uptime) · headline · memory · swap · accelerators · thermal |
 | `format.memory_units` | `"iec"` | iec (GiB) \| si (GB) |

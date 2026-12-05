@@ -1,0 +1,73 @@
+---
+source: crates/oomtop-tui/tests/render.rs
+expression: styled(&buf)
+---
+  E0[|||      21.5%]  E3[          2.0%]  P6[||||||   42.4%]  P9[||       11.8%]
+.aaab.........aaaaab.aaab..........aaaab.aaab.........aaaaab.aaab.........aaaaab
+  E1[||       16.0%]  E4[          1.3%]  P7[|||||||||78.0%]
+.aaab.........aaaaab.aaab..........aaaab.aaab.........aaaaab
+  E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
+.aaab..........aaaab.aaab..........aaaab.aaabbbbbbbbbbaaaaab
+ Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
+.aaab........bbbbbbbbbbbbbb.aaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+ Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
+.aaab.........................aaaaaaaaab..aaaaaaaaaaaaaabbbb
+ GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
+.aaab.............................aaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+ Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ GiB; 3 idle groups could free 3.0 GiB.  [r]
+.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
+aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+ SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
+aaaaaaddddddddddd
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8             ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b
+─ Sandboxes ──────────────────────────────────────────────────────── 1 sandbox ─
+..aaaaaaaaaa........................................................aaaaaaaaaaaa
+   KIND           LABEL             HOST   CONFIG    GUEST STARTED BY
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ ▸ vm             Claude desk…     ≥1.5G     4.0G      n/a Claude
+eeeffffffffffffffggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhffffffffffffffffffffff
+─ Clusters ─────────────────────────────────────────────── 1 · 3 kube contexts ─
+..aaaaaaaaa...............................................aaaaaaaaaaaaaaaaaaaaaa
+   kind dev                                            2.3G
+
+   └ node dev-control-plane                            2.3G
+
+     ├ default                                         1.4G
+
+     │ └ web-7f9c           [|||||||||||||||||·······| 69% of 2.0G]
+.....................................................b
+     │   ├ app              [|||||||||||||||||||||···| 86% of 1.5G  ~4 min]
+.....................................................b
+     │   └ nginx            [||||····················| 18% of 512M]
+.....................................................b
+     └ cache                                           256M
+
+       └ redis-0            [||||||||||||||||||||||||| 100% of 256M]
+.............................bbbbbbbbbbbbbbbbbbbbbbbbb
+         └ redis            [||||||||||||||||||||||||| 100% of 256M]
+.............................bbbbbbbbbbbbbbbbbbbbbbbbb
+   context docker-desktop: needs TLS client certificates, which oomtop does not…
+
+   context staging: not a local cluster: never contacted
+
+─ Limits ─────────────────────────────────────────────────── most urgent first ─
+..aaaaaaa...................................................aaaaaaaaaaaaaaaaaaaa
+ ■ container `redis-0/redis` is at its 256.0 MiB limit (256.0 MiB used); 2 OOM …
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+ ▲ container `web-7f9c/app` hits its 1.5 GiB limit in ~4 min (+50.0 MiB/min, R²…
+
+F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
+..hhhhh..hhhhhh..hhhhhhh..hhhhhhh..hhhhh..hhhhhhh..hhhh..hhhhhhhh..hhhhh...hhhhh
+--- legend
+a = dim
+b = bold
+c = dim italic
+d = italic
+e = bold reverse
+f = dim reverse
+g = italic reverse
+h = reverse

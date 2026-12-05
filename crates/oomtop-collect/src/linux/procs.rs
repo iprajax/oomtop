@@ -90,6 +90,11 @@ pub struct LinuxProcSource {
     resume_at: Option<u32>,
     /// Boot time pinned for fixture roots (the live system pins process-wide).
     btime: Option<u64>,
+    /// Cached staleness probes (git root, replaced executables, transcript mtime), keyed by
+    /// `(pid, starttime ticks)`.
+    probe: crate::probe::FsProbe,
+    /// Namespaces and container / limited cgroups (`super::ns`).
+    iso: super::ns::IsolationReader,
 }
 
 impl Default for LinuxProcSource {
@@ -122,6 +127,11 @@ impl LinuxProcSource {
         LinuxProcSource {
             access: default_access(&roots),
             nvml: roots.is_system(),
+            probe: if roots.is_system() {
+                crate::probe::FsProbe::new()
+            } else {
+                crate::probe::FsProbe::links_only()
+            },
             roots,
             allowlist,
             markers: HashMap::new(),
@@ -134,6 +144,7 @@ impl LinuxProcSource {
             page_size: page_size(),
             resume_at: None,
             btime: None,
+            iso: Default::default(),
         }
     }
 
@@ -314,6 +325,82 @@ fn status_uids(status: &str) -> Option<[u32; 4]> {
     (v.len() == 4).then(|| [v[0], v[1], v[2], v[3]])
 }
 
+/// Staleness probes (`crate::probe`) for the processes of one read, from the `exe` / `cwd` links already in
+/// `raw.files`: due processes are re-checked while 90 % of the budget lasts, the rest repeat their last
+/// result. A complete listing forgets processes that are gone.
+fn attach_probes(
+    probe: &mut crate::probe::FsProbe,
+    basics: &[Basic],
+    raw: &mut LinuxFilesRaw,
+    now: u64,
+    start: Instant,
+    budget: Duration,
+) {
+    use crate::decode::stale::strip_deleted;
+    let ppid_of = |pid: u32| {
+        raw.files
+            .get(&format!("{pid}/stat"))
+            .and_then(|s| parse_stat(s))
+            .map(|st| st.ppid)
+    };
+    // Claude Code puts its session id in its children's environment, not its own.
+    let mut child_sessions: HashMap<u32, Vec<String>> = HashMap::new();
+    for (pid, m) in &raw.markers {
+        if let (Some(sid), Some(ppid)) = (m.session_id.clone(), ppid_of(*pid)) {
+            child_sessions.entry(ppid).or_default().push(sid);
+        }
+    }
+    let limit = budget.mul_f64(0.9);
+    let mut out = BTreeMap::new();
+    for b in basics {
+        let (pid, ticks) = b.key;
+        if !probe.due(pid, ticks, now) || start.elapsed() >= limit {
+            if let Some(c) = probe.cached(pid, ticks) {
+                out.insert(pid, c.clone());
+            }
+            continue;
+        }
+        let link = |name: &str| raw.files.get(&format!("{pid}/{name}")).map(|l| strip_deleted(l));
+        let (exe, exe_deleted) = link("exe").unwrap_or(("", false));
+        let cwd = link("cwd");
+        let comm = raw
+            .files
+            .get(&format!("{pid}/stat"))
+            .and_then(|s| parse_stat(s))
+            .map(|st| st.comm)
+            .unwrap_or_default();
+        let argv: Vec<String> = raw
+            .files
+            .get(&format!("{pid}/cmdline"))
+            .map(|c| c.split('\0').take(2).map(str::to_string).collect())
+            .unwrap_or_default();
+        let agent = crate::probe::agent_kind(&comm, exe, &argv);
+        let mut session_hashes: Vec<String> = Vec::new();
+        if agent.is_some() {
+            session_hashes.extend(raw.markers.get(&pid).and_then(|m| m.session_id.clone()));
+            session_hashes.extend(child_sessions.get(&pid).into_iter().flatten().cloned());
+        }
+        let input = crate::probe::ProbeInput {
+            pid,
+            start_ms: ticks,
+            exe,
+            exe_deleted_link: exe_deleted,
+            cwd: cwd.map(|c| c.0),
+            cwd_deleted_link: cwd.is_some_and(|c| c.1),
+            stat_paths: false,
+            agent,
+            session_hashes,
+        };
+        let r = probe.check(&input, now);
+        out.insert(pid, r);
+    }
+    if !raw.truncated {
+        let seen: HashSet<(u32, u64)> = basics.iter().map(|b| b.key).collect();
+        probe.retain(&seen, now);
+    }
+    raw.probes = out;
+}
+
 impl Source for LinuxProcSource {
     fn name(&self) -> &'static str {
         names::LINUX_PROCS
@@ -398,6 +485,7 @@ impl Source for LinuxProcSource {
             }
         }
         self.collect_markers(marker_jobs, || start.elapsed() >= budget, &mut raw);
+        attach_probes(&mut self.probe, &basics, &mut raw, now, start, budget);
         let readable: Vec<&Basic> = basics.iter().filter(|b| b.readable).collect();
         let mut r = Reader::new(&mut raw, &roots, start, budget);
 
@@ -566,6 +654,11 @@ impl Source for LinuxProcSource {
                 );
             }
         }
+
+        // 6. Namespaces of readable processes; container and limited cgroups (`super::ns`).
+        let ns_keys: Vec<ProcKey> = readable.iter().map(|b| b.key).collect();
+        let complete = !r.raw.truncated;
+        self.iso.read(&mut r, now, &ns_keys, complete);
 
         // Users of the processes seen (uid → name only for those uids).
         let uids: BTreeSet<u32> = basics.iter().filter_map(|b| b.uid).collect();

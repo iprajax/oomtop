@@ -15,6 +15,10 @@ pub mod names {
     pub const MACOS_PROCS: &str = "macos.procs";
     pub const LINUX_HOST: &str = "linux.host";
     pub const LINUX_PROCS: &str = "linux.procs";
+    /// Sockets per process (ports, links): `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`.
+    pub const MACOS_NET: &str = "macos.net";
+    /// Sockets per process: `/proc/<pid>/fd` + `/proc/net/{tcp,tcp6,udp,udp6,unix}`.
+    pub const LINUX_NET: &str = "linux.net";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -35,6 +39,10 @@ pub enum RawPayload {
     MacHost(MacHostRaw),
     MacProcs(MacProcsRaw),
     LinuxFiles(LinuxFilesRaw),
+    /// Sockets per process (macOS), see [`MacNetRaw`].
+    MacNet(MacNetRaw),
+    /// Sockets per process (Linux), see [`LinuxNetRaw`].
+    LinuxNet(LinuxNetRaw),
     /// The source could not read anything; decoders turn this into `SourceStatus::Unavailable`.
     Unavailable {
         reason: String,
@@ -123,6 +131,37 @@ pub struct MacProcRaw {
     /// Allowlisted marker keys from the process environment (values hashed).
     pub markers: Option<Markers>,
     pub responsible_pid: Option<u32>,
+    /// Staleness inputs (cwd, executable and transcript checks); `None` until first checked and in older
+    /// fixtures.
+    pub probe: Option<ProcProbeRaw>,
+}
+
+/// Staleness inputs for one process (SPEC §5 "Time and staleness"), from cached filesystem checks that the
+/// procs source rotates through within its time budget (`crate::probe`). Every field is optional: `None`
+/// means not checked (yet), never "fine". No file content is ever read, only metadata.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ProcProbeRaw {
+    /// macOS only: the working directory (`PROC_PIDVNODEPATHINFO`, same user). Linux keeps the
+    /// `<pid>/cwd` link in `LinuxFilesRaw::files`.
+    pub cwd: Option<String>,
+    /// The working directory path still exists.
+    pub cwd_exists: Option<bool>,
+    /// The executable path still exists (Linux: checked only when the `exe` link says " (deleted)").
+    pub exe_exists: Option<bool>,
+    /// Modification time of the file now at the executable path, ms since the epoch (macOS).
+    pub exe_mtime_ms: Option<u64>,
+    /// Git root of the working directory (nearest ancestor with a `.git` entry), when there is one.
+    pub git_root: Option<String>,
+    /// Agent session roots: modification time of the session's transcript file, ms since the epoch.
+    pub transcript_mtime_ms: Option<u64>,
+    /// How the transcript was found: "session" (file named after the session id) or "newest" (the most
+    /// recently modified transcript of the session's project directory).
+    pub transcript_match: Option<String>,
+    /// Why there is no transcript time for an agent session root.
+    pub transcript_error: Option<String>,
+    /// When these checks ran, ms since the epoch (they are repeated every ~30 s, not every sample).
+    pub checked_ms: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -149,5 +188,101 @@ pub struct LinuxFilesRaw {
     pub clk_tck: u64,
     pub page_size: u64,
     /// true if the time budget cut the listing short.
+    pub truncated: bool,
+    /// Staleness inputs per pid (`ProcProbeRaw`); empty in older fixtures.
+    pub probes: BTreeMap<u32, ProcProbeRaw>,
+}
+
+/// One socket from `proc_pidfdinfo(pid, fd, PROC_PIDFDSOCKETINFO)` (`struct socket_fdinfo`,
+/// `<sys/proc_info.h>`). Ports are in host order. Foreign addresses are redacted by `tools/capture`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct MacSocketRaw {
+    pub fd: i32,
+    /// `soi_family` (AF_INET 2, AF_INET6 30, AF_UNIX 1).
+    pub family: i32,
+    /// `soi_type` (SOCK_STREAM 1, SOCK_DGRAM 2).
+    pub sock_type: i32,
+    pub protocol: i32,
+    /// `soi_kind` (SOCKINFO_IN 1, SOCKINFO_TCP 2, SOCKINFO_UN 3).
+    pub kind: i32,
+    /// `soi_options` (SO_ACCEPTCONN 0x2 = listening).
+    pub options: i32,
+    /// `soi_state` (SOI_S_ISCONNECTED 0x2).
+    pub state: i32,
+    /// `soi_pcb`: opaque handle of the protocol control block.
+    pub pcb: u64,
+    /// `tcpsi_state` (TSI_S_*), TCP only.
+    pub tcp_state: Option<i32>,
+    /// `insi_vflag` (INI_IPV4 1, INI_IPV6 2).
+    pub vflag: u8,
+    pub lport: u16,
+    pub fport: u16,
+    pub laddr: String,
+    pub faddr: String,
+    /// `unsi_addr` path (bound name), unix only.
+    pub unix_path: Option<String>,
+    /// `unsi_caddr` path (name of the socket connected to), unix only.
+    pub unix_peer_path: Option<String>,
+    /// `unsi_conn_pcb`: the peer's `soi_pcb`, unix only (0 = not connected).
+    pub unix_conn_pcb: u64,
+}
+
+/// Sockets of one process. `read_ms` is when they were read: the source rotates through processes within
+/// its budget (SPEC §6.2) and repeats the last read of the others.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct MacProcSocketsRaw {
+    pub pid: u32,
+    pub start_tvsec: u64,
+    pub start_tvusec: u64,
+    pub read_ms: u64,
+    pub sockets: Vec<MacSocketRaw>,
+    /// Why the sockets could not be read (EPERM, exited).
+    pub error: Option<String>,
+}
+
+/// macOS socket source output.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct MacNetRaw {
+    pub procs: Vec<MacProcSocketsRaw>,
+    /// Current-user processes listed this sample.
+    pub procs_total: u32,
+    /// Other users' processes (not readable without root).
+    pub other_users: u32,
+    /// The budget cut this read short; the rest carries earlier reads.
+    pub truncated: bool,
+}
+
+/// Socket inodes of one Linux process (`/proc/<pid>/fd/*` → `socket:[inode]`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LinuxProcSocketsRaw {
+    pub pid: u32,
+    /// Field 22 of `/proc/<pid>/stat` (clock ticks after boot).
+    pub start_ticks: u64,
+    pub read_ms: u64,
+    pub inodes: Vec<u64>,
+    /// Why the sockets could not be read ("permission denied", "other network namespace").
+    pub error: Option<String>,
+}
+
+/// Linux socket source output. Tables are those of oomtop's own network namespace; processes in another
+/// namespace are reported with an error instead of being joined against the wrong tables.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct LinuxNetRaw {
+    /// `tcp`, `tcp6`, `udp`, `udp6`, `unix` → contents of `/proc/net/<name>`.
+    pub tables: BTreeMap<String, String>,
+    /// Tables that could not be read (name → reason).
+    pub missing: BTreeMap<String, String>,
+    pub procs: Vec<LinuxProcSocketsRaw>,
+    /// Pinned boot time (s), for process identity.
+    pub btime_s: Option<u64>,
+    pub clk_tck: u64,
+    /// Addresses in the tables are printed in host byte order: record it (all common targets are little).
+    pub big_endian: bool,
+    pub procs_total: u32,
     pub truncated: bool,
 }

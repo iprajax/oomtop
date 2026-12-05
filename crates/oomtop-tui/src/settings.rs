@@ -137,7 +137,7 @@ pub fn choices_for(key: &str, themes: &[ThemeChoice]) -> Vec<String> {
         "appearance.glyphs" => v(&["unicode", "nerd", "ascii"]),
         "appearance.borders" => v(&["rounded", "plain", "thick", "double", "none"]),
         "appearance.density" => v(&["comfortable", "compact"]),
-        "appearance.motion" => v(&["marks", "none"]),
+        "appearance.motion" => v(&["auto", "marks", "none"]),
         "appearance.sparklines" => v(&["braille", "blocks", "none"]),
         "format.memory_units" => v(&["iec", "si"]),
         "format.cpu" => v(&["per-core", "total"]),

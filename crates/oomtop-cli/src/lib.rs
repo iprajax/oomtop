@@ -45,7 +45,7 @@ pub fn parse_interval(s: &str) -> Result<Duration, String> {
 #[command(
     name = "oomtop",
     version,
-    about = "See the OOM coming. Who's eating your machine: agents, models, sandboxes.",
+    about = "Know before you run out of memory: what's using it, what you can stop, whether the next model fits.",
     long_about = "oomtop: true memory accounting (GPU/Metal, compressed, swapped), attribution of every process \
                   to the agent session / app / sandbox / model server that owns it, headroom checks, OOM \
                   forecast and throttle explanations. Run without a subcommand for the TUI.",
@@ -137,6 +137,35 @@ pub enum Cmd {
     },
     /// Idle build daemons, orphans and idle model servers; stops only after confirmation (or --yes).
     Reclaim(ReclaimArgs),
+    /// Stale groups ranked with their evidence, leftovers of ended agent sessions, duplicates.
+    Stale {
+        #[arg(long)]
+        json: bool,
+        /// Show at most N groups.
+        #[arg(long, value_name = "N", default_value_t = 10)]
+        limit: usize,
+    },
+    /// Containers, VMs and local Kubernetes: limits with OOM ETAs, the cluster tree, VM slack, stale containers.
+    Sandboxes {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Linux namespace sets: processes grouped by the namespaces they do not share with oomtop.
+    Ns {
+        #[arg(long)]
+        json: bool,
+    },
+    /// Listening ports → process → group, exposure, tunnels, conflicts, and who talks to whom.
+    Ports {
+        #[arg(long)]
+        json: bool,
+        /// Only listeners on all interfaces (0.0.0.0 / ::) and the exposure findings.
+        #[arg(long)]
+        exposed: bool,
+        /// Also show local connections between groups (loopback TCP, unix sockets where visible).
+        #[arg(long)]
+        links: bool,
+    },
     /// Model files on disk: size, last use, duplicates, and which server has each loaded.
     Models {
         #[arg(long)]

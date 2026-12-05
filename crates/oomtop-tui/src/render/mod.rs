@@ -3,7 +3,8 @@
 //! body (view or focus mode), overlays (details, why, help, compare, palette), message line and the htop-style
 //! function-key bar. Layout is column-count
 //! driven: wide ≥ 140, standard 80–139, compact < 80. Meaning is never carried by color alone — every state
-//! has a glyph and a word. No animation: changed values and moved rows are marked for one refresh.
+//! has a glyph and a word. Changed values and moved rows are marked for one refresh; a re-sort glides rows
+//! for ~150 ms when `appearance.motion = "auto"` (UX §8).
 //!
 //! Widgets ask the [`Palette`] for semantic tokens only. Drawing goes straight to the frame buffer (no
 //! intermediate widgets for rows) to keep the UX layer within its 5 ms/frame budget (SPEC §14).
@@ -11,6 +12,7 @@
 mod header;
 mod meters;
 mod overlays;
+mod places;
 mod views;
 pub(crate) mod widgets;
 

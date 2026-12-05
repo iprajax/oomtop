@@ -505,6 +505,41 @@ pub struct Process {
     pub bundle_id: Option<String>,
     /// Model weight files mapped/open (`*.gguf`, `*.safetensors`), when known.
     pub model_files: Vec<String>,
+    // --- time and staleness (SPEC §5 "Time and staleness"; filled by the decoders and
+    // `crate::staleness::apply`; left out of JSON until computed) ---
+    /// Seconds since the process started (now − start time).
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub age_s: Measured<u64>,
+    /// Total CPU time (user + system) since the process started, seconds.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub cpu_time_s: Measured<f64>,
+    /// Duty cycle: CPU time ÷ age, in percent of one core (100 = one core busy for its whole life).
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub duty_pct: Measured<f64>,
+    /// Idle rent: GiB-hours of footprint held while idle (footprint × idle time); always an estimate.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub idle_rent_gib_h: Measured<f64>,
+    /// `Some(true)`: the working directory no longer exists; `None`: not checked / not readable.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cwd_missing: Option<bool>,
+    /// The executable was deleted or replaced since the process started; `None`: unchanged or unknown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exe_change: Option<crate::staleness::ExeChange>,
+    /// Project directory: git root of the cwd when known, else the cwd.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Agent session roots: modification time (ms since the epoch) of the session's transcript file. The
+    /// file's content is never read.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub transcript_mtime_ms: Measured<u64>,
+    /// **Reserved for network data** (not collected yet): `Some(true)` when the process listens on a port
+    /// and has no clients. Feeds the `listening_no_clients` staleness signal.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub listening_no_clients: Option<bool>,
+    /// Linux namespace identities (`/proc/<pid>/ns/*`, own processes only); `None` = not read or not Linux
+    /// (SPEC §11 "Namespaces", `crate::namespaces`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ns: Option<crate::namespaces::NsIds>,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -651,6 +686,35 @@ pub struct Group {
     pub configured_mem: Option<Bytes>,
     /// Rule/adapter that defined this group, for "why" explanations.
     pub matched_by: Option<String>,
+    // --- time and staleness (filled by `crate::staleness::apply`; left out of JSON until computed) ---
+    /// Age of the root process, else of the oldest member (the source says which), seconds.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub age_s: Measured<u64>,
+    /// Σ CPU time of the live members, seconds.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub cpu_time_s: Measured<f64>,
+    /// Duty cycle: `cpu_time_s ÷ age_s`, percent of one core.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub duty_pct: Measured<f64>,
+    /// Idle time of the longest-idle member (`idle_for_s` is the shortest: the whole group's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub longest_idle_s: Option<u64>,
+    /// The longest-idle member.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub longest_idle: Option<ProcId>,
+    /// Idle rent: Σ GiB-hours held by idle members; always an estimate.
+    #[serde(skip_serializing_if = "crate::staleness::not_collected")]
+    pub idle_rent_gib_h: Measured<f64>,
+    /// Staleness score (0..1) and the ordered evidence behind it.
+    #[serde(skip_serializing_if = "crate::staleness::no_staleness")]
+    pub staleness: crate::staleness::Staleness,
+    /// Project directory of the root, else the most common among the members.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// Id of the [`crate::staleness::Cohort`] this group belongs to: the agent session that left it has
+    /// ended.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cohort: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -776,6 +840,24 @@ pub struct Snapshot {
     pub source_status: BTreeMap<String, SourceStatus>,
     /// pid of the oomtop process that produced this snapshot.
     pub self_pid: Option<u32>,
+    /// Leftovers bucketed by the agent session that ended (`crate::staleness::cohorts`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cohorts: Vec<crate::staleness::Cohort>,
+    /// More than one live instance of one fingerprint in one project (`crate::staleness::duplicates`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub duplicates: Vec<crate::staleness::DuplicateSet>,
+    /// Ports and "who talks to whom" (`crate::net`): sockets from the socket source, listeners, links and
+    /// findings computed by `crate::net::analyze`. Left out of JSON when no socket source ran.
+    #[serde(skip_serializing_if = "crate::net::Net::is_empty")]
+    pub net: crate::net::Net,
+    /// Linux cgroup v2 memory accounting of container / pod cgroups and of every cgroup with a memory limit
+    /// (SPEC §8.3 per-limit forecast, §11).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cgroups: Vec<crate::limits::CgroupMem>,
+    /// Containers, local Kubernetes clusters, per-limit forecasts, VM slack, namespace sets and stale
+    /// containers (SPEC §8.3, §11; `crate::cluster`).
+    #[serde(skip_serializing_if = "crate::cluster::Isolation::is_empty")]
+    pub isolation: crate::cluster::Isolation,
 }
 
 impl Default for Snapshot {
@@ -795,6 +877,11 @@ impl Default for Snapshot {
             sandboxes: Vec::new(),
             source_status: BTreeMap::new(),
             self_pid: None,
+            cohorts: Vec::new(),
+            duplicates: Vec::new(),
+            net: crate::net::Net::default(),
+            cgroups: Vec::new(),
+            isolation: Default::default(),
         }
     }
 }

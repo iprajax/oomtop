@@ -116,6 +116,25 @@ fn redact_sample(raw: &mut RawSample) {
                 }
             }
         }
+        RawPayload::MacNet(_) | RawPayload::LinuxNet(_) => {
+            // Foreign addresses → documentation addresses of the same class; unix paths: home scrubbed.
+            oomtop_collect::decode::net::redact_raw(raw);
+            match &mut raw.payload {
+                RawPayload::MacNet(m) => {
+                    for s in m.procs.iter_mut().flat_map(|p| p.sockets.iter_mut()) {
+                        for p in [&mut s.unix_path, &mut s.unix_peer_path].into_iter().flatten() {
+                            *p = scrub_home(p);
+                        }
+                    }
+                }
+                RawPayload::LinuxNet(l) => {
+                    if let Some(u) = l.tables.get_mut("unix") {
+                        *u = scrub_home(u);
+                    }
+                }
+                _ => {}
+            }
+        }
         RawPayload::Unavailable { .. } => {}
     }
 }

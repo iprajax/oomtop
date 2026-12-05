@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiiffffffffffff........fffffffffffff
- oomtop  1 Home [2 Processes] 3 Models 4 Sandboxes 5 Reclaim 6 Timeline   mode pressure  ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.bbbbbb.bbbbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb...aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+ oomtop  1 [2 Processes] 3 4 5 6 7 8                             mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.bbbbbbbbbbbbb.b.b.b.b.b.b.............................aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Processes ────────────────────────────────────────────────────────────────── 38 processes · sorted by footprint (F6) ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
        PID NAME                                                 GROUP                     MEM      RES    CPU STATE
@@ -34,30 +34,30 @@ jjjkkkkkkkkllllllllllllllllllllllllllllllllllllllllllllllllllllkkkkkkkkkkkkkkkkk
 bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       5100 java                                                 GradleDaemon 9.8         2.9G     500M     0% sleeping
 bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
-      1350 com.apple.Virtualization.VirtualMachine              Claude desktop VM        1.5G     900M     2% running
-bbbaaaaaaaaiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
-       800 Goog╭ Command ───────────────────────────────────────────────────────────────────────────────╮  3% running
-bbbaaaaaaaa....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
-      6100 chro│:sort ▏                                                                                 │  0% sleeping
+      1350 com.╭ Command ───────────────────────────────────────────────────────────────────────────────╮  2% running
+bbbaaaaaaaaiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
+       800 Goog│:sort ▏                                                                                 │  3% running
 bbbaaaaaaaa....bbbbbbbb.................................................................................b....aaaaaaaaaa
-      1300 Clau│▸ :sort footprint                                     true memory (current)             │  1% sleeping
+      6100 chro│▸ :sort footprint                                     true memory (current)             │  0% sleeping
 bbbaaaaaaaa....bjjmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkb....aaaaaaaaaa
-       300 Wind│  :sort cpu                                           CPU %                             │  6% running
-bbbaaaaaaaaaaaabbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
-      1500 Chat│  :sort resident                                      resident (RSS)                    │  1% sleeping
+      1300 Clau│  :sort cpu                                           CPU %                             │  1% sleeping
 bbbaaaaaaaa....bbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
-      2030 clau│  :sort pid                                           process id                        │  0% sleeping
+       300 Wind│  :sort resident                                      resident (RSS)                    │  6% running
+bbbaaaaaaaaaaaabbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+      1500 Chat│  :sort pid                                           process id                        │  1% sleeping
+bbbaaaaaaaa....bbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+      2030 clau│  :sort name                                          name                              │  0% sleeping
 bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
-      2020 clau│  :sort name                                          name                              │  0% sleeping
+      2020 clau│  :sort age                                           age (oldest first)                │  0% sleeping
 bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
-      2010 clau│                                                                                        │  0% sleeping
-bbbaaaaaaaabbbbb........................................................................................b....aaaaaaaaaa
-      2000 clau╰────────────────────────────────────────────────────────────────────────────────────────╯  4% running
-bbbaaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
-       813 Google Chrome Helper (Renderer)                      Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
-       817 Google Chrome Helper (Renderer)                      Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+      2010 clau│  :sort duty                                          duty cycle (least used first)     │  0% sleeping
+bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+      2000 clau│  :sort rent                                          idle rent, GiB-hours              │  4% running
+bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+       813 Goog│                                                                                        │  0% sleeping
+bbbaaaaaaaa....b........................................................................................b....aaaaaaaaaa
+       817 Goog╰────────────────────────────────────────────────────────────────────────────────────────╯  0% sleeping
+bbbaaaaaaaa....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
        821 Google Chrome Helper (Renderer)                      Google Chrome            191M     120M     0% sleeping
 bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        812 Google Chrome Helper (Renderer)                      Google Chrome            184M     120M     0% sleeping

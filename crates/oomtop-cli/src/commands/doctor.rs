@@ -21,6 +21,14 @@ const PROVIDES: &[(&str, &str)] = &[
         "per-process phys_footprint, CPU, lineage (proc_pid_rusage)",
     ),
     ("macos.thermal", "thermal pressure level, Low Power Mode"),
+    (
+        "macos.net",
+        "sockets per process: listening ports, clients, links (proc_pidfdinfo)",
+    ),
+    (
+        "linux.net",
+        "sockets per process: listening ports, clients, links (/proc/<pid>/fd + /proc/net)",
+    ),
     ("macos.power", "battery, AC adapter"),
     (
         "macos.ioreport",
@@ -39,6 +47,15 @@ const PROVIDES: &[(&str, &str)] = &[
         "linux.procs",
         "per-process PSS/SwapPss (smaps_rollup), CPU, oom_score",
     ),
+    // (before "linux.cgroup": descriptions match by prefix, first match wins)
+    (
+        "linux.cgroups",
+        "container / pod / limited cgroups: usage, limit, peak, OOM kills (per-limit forecast)",
+    ),
+    (
+        "linux.ns",
+        "namespace identities of your processes (/proc/<pid>/ns)",
+    ),
     ("linux.cgroup", "cgroup v2 memory limits and events"),
     (
         "linux.oom",
@@ -53,6 +70,10 @@ const PROVIDES: &[(&str, &str)] = &[
     ("linux.thermal", "thermal zones, trip points, CPU frequency"),
     ("linux.powercap", "RAPL package power"),
     ("linux.power_supply", "battery, AC adapter"),
+    (
+        "adapter.k8s",
+        "local Kubernetes: kubeconfig safety verdicts; API only for loopback plain-HTTP contexts",
+    ),
     ("adapter.", "model-server API (loaded models, busy, queue)"),
     ("sandbox.", "containers / VMs"),
 ];
@@ -62,6 +83,7 @@ const PROVIDES: &[(&str, &str)] = &[
 pub const EXPECTED_MACOS: &[&str] = &[
     "macos.host",
     "macos.procs",
+    "macos.net",
     "macos.thermal",
     "macos.power",
     "macos.ioreport",
@@ -71,6 +93,7 @@ pub const EXPECTED_MACOS: &[&str] = &[
 pub const EXPECTED_LINUX: &[&str] = &[
     "linux.host",
     "linux.procs",
+    "linux.net",
     "linux.psi",
     "linux.cgroup",
     "linux.oom",

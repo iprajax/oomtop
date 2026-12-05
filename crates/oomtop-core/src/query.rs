@@ -12,6 +12,10 @@
 //! - comparisons `> >= < <= =` take units: bytes for `mem`/`gpu` (`2G`, `500M`, `1.5GiB`, `2GB`), percent of one
 //!   core for `cpu` (`50`, `50%`), durations for `idle` (`30m`, `5h`, `1h30m`). Spaces around the operator are
 //!   allowed (`mem > 2G`), as is `mem:>2G`.
+//! - time and staleness ([`TimeMetric`], SPEC §7): `age` (duration, `age>1d`), `duty` (CPU time ÷ age, percent
+//!   of one core, `duty<1%`), `rent` (idle rent in GiB-hours, `rent>10`), `stale` (score 0–1, `stale>0.5`);
+//!   the bare word `stale` (or `state:stale`) matches groups flagged stale. `:sort age|duty|rent|stale` sets
+//!   [`Understanding::sort_time`].
 //! - a bare word matches name, alias, owner, state flag or kind; a fully quoted word (`"a:b"`, `"Claude Code"`)
 //!   is always a literal word (never `key:value` or a keyword), and commas inside quotes never split values
 //!   (`owner:"Smith, John",bob` is two values).
@@ -47,7 +51,7 @@ pub const MIN_TYPO_LEN: usize = 4;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
 pub enum QueryError {
-    #[error("unknown key {0:?} (expected kind, owner, name, mem, gpu, cpu, idle, state, sandbox)")]
+    #[error("unknown key {0:?} (expected kind, owner, name, mem, gpu, cpu, idle, age, duty, rent, stale, state, sandbox)")]
     UnknownKey(String),
     #[error("bad value {value:?} for {key}: {msg}")]
     BadValue { key: String, value: String, msg: String },
@@ -162,6 +166,98 @@ impl FieldKey {
     }
 }
 
+/// Time and staleness keys (SPEC §7 "Staleness"): comparisons `age>1d`, `duty<1%`, `rent>10`, `stale>0.5`
+/// and the sort keys of the same names. Kept apart from [`Metric`] so that exhaustive matches on `Metric`
+/// in frontends keep compiling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TimeMetric {
+    /// Seconds since the group's root (else oldest member) started.
+    Age,
+    /// CPU time ÷ age, percent of one core.
+    Duty,
+    /// Idle rent, GiB-hours.
+    Rent,
+    /// Staleness score, 0..1.
+    Stale,
+}
+
+impl TimeMetric {
+    pub const ALL: [TimeMetric; 4] = [
+        TimeMetric::Age,
+        TimeMetric::Duty,
+        TimeMetric::Rent,
+        TimeMetric::Stale,
+    ];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimeMetric::Age => "age",
+            TimeMetric::Duty => "duty",
+            TimeMetric::Rent => "rent",
+            TimeMetric::Stale => "stale",
+        }
+    }
+
+    /// Accepts the key and its aliases (`uptime`, `duty_cycle`, `idle_rent`, `staleness`).
+    pub fn parse(s: &str) -> Option<TimeMetric> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "age" | "uptime" => Some(TimeMetric::Age),
+            "duty" | "duty_cycle" => Some(TimeMetric::Duty),
+            "rent" | "idle_rent" => Some(TimeMetric::Rent),
+            "stale" | "staleness" => Some(TimeMetric::Stale),
+            _ => None,
+        }
+    }
+
+    /// Human label for sort descriptions.
+    pub fn label(self) -> &'static str {
+        match self {
+            TimeMetric::Age => "age",
+            TimeMetric::Duty => "duty cycle",
+            TimeMetric::Rent => "idle rent",
+            TimeMetric::Stale => "staleness",
+        }
+    }
+
+    /// Larger first when sorting (oldest, busiest, most rent, most stale)? `duty` sorts ascending: the
+    /// least-used first.
+    pub fn descending(self) -> bool {
+        !matches!(self, TimeMetric::Duty)
+    }
+
+    /// The group's value: `age_s`, `duty_pct`, `idle_rent_gib_h`, `staleness.score` (only once computed).
+    pub fn of_group(self, g: &Group) -> Option<f64> {
+        match self {
+            TimeMetric::Age => g.age_s.value.map(|a| a as f64),
+            TimeMetric::Duty => g.duty_pct.value,
+            TimeMetric::Rent => g.idle_rent_gib_h.value,
+            TimeMetric::Stale => (!crate::staleness::not_collected(&g.age_s)).then_some(g.staleness.score),
+        }
+    }
+}
+
+/// Sorts groups by a time metric (see [`TimeMetric::descending`]); unknown values last, then by id.
+pub fn sort_groups_by_time(groups: &mut [&Group], m: TimeMetric) {
+    groups.sort_by(|a, b| {
+        let (x, y) = (m.of_group(a), m.of_group(b));
+        let ord = match (x, y) {
+            (Some(x), Some(y)) => {
+                let o = x.partial_cmp(&y).unwrap_or(std::cmp::Ordering::Equal);
+                if m.descending() {
+                    o.reverse()
+                } else {
+                    o
+                }
+            }
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        };
+        ord.then(a.id.cmp(&b.id))
+    });
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Term {
@@ -176,6 +272,12 @@ pub enum Term {
         value: f64,
     },
     Word(String),
+    /// `value` in base units: seconds (age), percent of one core (duty), GiB-hours (rent), 0..1 (stale).
+    TimeCmp {
+        metric: TimeMetric,
+        op: CmpOp,
+        value: f64,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -286,6 +388,13 @@ impl fmt::Display for Term {
                 fmt_metric_value(*metric, *value)
             ),
             Term::Word(w) => write!(f, "{}", quote_if_needed(w, true)),
+            Term::TimeCmp { metric, op, value } => {
+                let v = match metric {
+                    TimeMetric::Age => fmt_metric_value(Metric::Idle, *value),
+                    _ => format!("{value}"),
+                };
+                write!(f, "{}{}{v}", metric.as_str(), op.as_str())
+            }
         }
     }
 }
@@ -492,7 +601,7 @@ fn tokenize(input: &str) -> Result<Vec<Tok>, QueryError> {
 }
 
 fn is_known_key(s: &str) -> bool {
-    Metric::parse(s).is_some() || FieldKey::parse(s).is_some()
+    Metric::parse(s).is_some() || FieldKey::parse(s).is_some() || TimeMetric::parse(s).is_some()
 }
 
 fn is_op_char(c: char) -> bool {
@@ -650,10 +759,12 @@ fn cmp_op(op: &str) -> Option<CmpOp> {
 enum Key {
     Metric(Metric),
     Field(FieldKey),
+    Time(TimeMetric),
 }
 
 const CANONICAL_KEYS: &[&str] = &[
-    "kind", "owner", "name", "state", "sandbox", "mem", "memory", "gpu", "cpu", "idle",
+    "kind", "owner", "name", "state", "sandbox", "mem", "memory", "gpu", "cpu", "idle", "age", "duty",
+    "rent", "stale",
 ];
 
 fn resolve_key(raw: &str, corrections: &mut Vec<Correction>) -> Result<Key, QueryError> {
@@ -663,6 +774,9 @@ fn resolve_key(raw: &str, corrections: &mut Vec<Correction>) -> Result<Key, Quer
     }
     if let Some(f) = FieldKey::parse(&k) {
         return Ok(Key::Field(f));
+    }
+    if let Some(t) = TimeMetric::parse(&k) {
+        return Ok(Key::Time(t));
     }
     if k.chars().count() >= 3 {
         if let Some(fixed) = closest(&k, CANONICAL_KEYS.iter().copied(), 3) {
@@ -784,6 +898,45 @@ fn parse_metric_value(metric: Metric, key: &str, v: &str) -> Result<f64, QueryEr
     }
 }
 
+fn parse_time_value(metric: TimeMetric, key: &str, v: &str) -> Result<f64, QueryError> {
+    let bad = |msg: &str| QueryError::BadValue {
+        key: key.into(),
+        value: v.into(),
+        msg: msg.into(),
+    };
+    let v = v.trim();
+    if v.is_empty() {
+        return Err(bad("missing value"));
+    }
+    let x = match metric {
+        TimeMetric::Age => return parse_duration_s(v).map_err(|e| bad(&e.to_string())),
+        TimeMetric::Duty => v.trim_end_matches('%').trim().parse::<f64>().ok(),
+        TimeMetric::Rent => {
+            let lower = v.to_ascii_lowercase();
+            let num = ["gib·h", "gib-h", "gibh", "gb·h", "gbh", "gh"]
+                .iter()
+                .find_map(|s| lower.strip_suffix(s))
+                .unwrap_or(&lower);
+            num.trim().parse::<f64>().ok()
+        }
+        TimeMetric::Stale => match v.strip_suffix('%') {
+            Some(p) => p.trim().parse::<f64>().ok().map(|x| x / 100.0),
+            None => v.parse::<f64>().ok(),
+        },
+    };
+    let x = x.filter(|x| x.is_finite() && *x >= 0.0).ok_or_else(|| {
+        bad(match metric {
+            TimeMetric::Duty => "expected a percentage of one core, e.g. 1%",
+            TimeMetric::Rent => "expected GiB-hours, e.g. 10",
+            _ => "expected a score from 0 to 1, e.g. 0.5",
+        })
+    })?;
+    if metric == TimeMetric::Stale && x > 1.0 {
+        return Err(bad("expected a score from 0 to 1, e.g. 0.5"));
+    }
+    Ok(x)
+}
+
 fn parse_term_with(atom: &str, corrections: &mut Vec<Correction>) -> Result<Term, QueryError> {
     let Some((raw_key, op, value)) = split_key_op(atom) else {
         return Ok(Term::Word(unprotect(atom)));
@@ -792,6 +945,29 @@ fn parse_term_with(atom: &str, corrections: &mut Vec<Correction>) -> Result<Term
     let key_name = raw_key.to_ascii_lowercase();
     let is_colon = op == ":";
     match key {
+        Key::Time(metric) => {
+            let op = (!is_colon)
+                .then(|| cmp_op(op))
+                .flatten()
+                .ok_or_else(|| QueryError::BadValue {
+                    key: key_name.clone(),
+                    value: value.into(),
+                    msg: format!(
+                        "use a comparison, e.g. {}",
+                        match metric {
+                            TimeMetric::Age => "age>1d",
+                            TimeMetric::Duty => "duty<1%",
+                            TimeMetric::Rent => "rent>10",
+                            TimeMetric::Stale => "stale>0.5 (or the word `stale`)",
+                        }
+                    ),
+                })?;
+            Ok(Term::TimeCmp {
+                metric,
+                op,
+                value: parse_time_value(metric, &key_name, value)?,
+            })
+        }
         Key::Metric(metric) => {
             if is_colon {
                 return Err(QueryError::BadValue {
@@ -816,7 +992,7 @@ fn parse_term_with(atom: &str, corrections: &mut Vec<Correction>) -> Result<Term
                 return Err(QueryError::BadValue {
                     key: key_name,
                     value: value.into(),
-                    msg: "comparisons need mem, gpu, cpu or idle".into(),
+                    msg: "comparisons need mem, gpu, cpu, idle, age, duty, rent or stale".into(),
                 });
             }
             let raw_values: Vec<&str> = value
@@ -895,6 +1071,9 @@ pub fn parse_filter_corrected(input: &str) -> Result<(Expr, Vec<Correction>), Qu
 
 /// Prefix of the state flag that carries a sandbox runtime (`runtime:docker`), matched by `sandbox:`.
 pub const RUNTIME_FLAG_PREFIX: &str = "runtime:";
+/// Prefix of the state entries that carry time metric values (`time:age=3600`), see
+/// [`EntityView::time_value`]. Never matched by `state:` or bare words.
+pub const TIME_FLAG_PREFIX: &str = "time:";
 
 /// Flattened view of an entity for filter evaluation.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -955,6 +1134,15 @@ impl EntityView {
                 .map(|sb| sb.label.clone())
                 .unwrap_or_else(|| g.label.clone())
         });
+        // Time and staleness (SPEC §7): the `stale` flag and the values `age`/`duty`/`rent`/`stale` compare.
+        if g.staleness.stale {
+            state.push("stale".into());
+        }
+        for m in TimeMetric::ALL {
+            if let Some(x) = m.of_group(g) {
+                state.push(format!("{TIME_FLAG_PREFIX}{}={x}", m.as_str()));
+            }
+        }
         EntityView {
             id: g.id.clone(),
             kind: g.kind,
@@ -967,6 +1155,29 @@ impl EntityView {
             idle_s: g.idle_for_s,
             state,
             sandbox,
+        }
+    }
+
+    /// Value of a time metric, carried as a `time:<key>=<value>` entry in `state` (like the sandbox
+    /// runtime; this keeps `EntityView`'s fields unchanged for frontends that build views by hand). `None`
+    /// when unknown: comparisons then never match.
+    pub fn time_value(&self, m: TimeMetric) -> Option<f64> {
+        let key = m.as_str();
+        self.state.iter().find_map(|s| {
+            s.strip_prefix(TIME_FLAG_PREFIX)?
+                .strip_prefix(key)?
+                .strip_prefix('=')?
+                .parse::<f64>()
+                .ok()
+        })
+    }
+
+    /// Sets (or clears, with `None`) a time metric value (process views built by hand).
+    pub fn set_time_value(&mut self, m: TimeMetric, v: Option<f64>) {
+        let prefix = format!("{TIME_FLAG_PREFIX}{}=", m.as_str());
+        self.state.retain(|s| !s.starts_with(&prefix));
+        if let Some(v) = v.filter(|v| v.is_finite()) {
+            self.state.push(format!("{prefix}{v}"));
         }
     }
 
@@ -1054,8 +1265,16 @@ pub fn eval(e: &Expr, v: &EntityView) -> bool {
                     None => false,
                 },
                 FieldKey::Name => val == "*" || name_match(v, val),
-                FieldKey::State if val.contains('*') => v.state.iter().any(|s| text_match(s, val)),
-                FieldKey::State => v.state.iter().any(|s| s.eq_ignore_ascii_case(val)),
+                FieldKey::State if val.contains('*') => v
+                    .state
+                    .iter()
+                    .filter(|s| !s.starts_with(TIME_FLAG_PREFIX))
+                    .any(|s| text_match(s, val)),
+                FieldKey::State => v
+                    .state
+                    .iter()
+                    .filter(|s| !s.starts_with(TIME_FLAG_PREFIX))
+                    .any(|s| s.eq_ignore_ascii_case(val)),
                 FieldKey::Sandbox => match v.sandbox.as_deref() {
                     Some(sb) => {
                         val == "*"
@@ -1074,6 +1293,10 @@ pub fn eval(e: &Expr, v: &EntityView) -> bool {
                 };
                 x.map(|x| cmp(*op, x, *value)).unwrap_or(false)
             }
+            Term::TimeCmp { metric, op, value } => v
+                .time_value(*metric)
+                .map(|x| cmp(*op, x, *value))
+                .unwrap_or(false),
             Term::Word(w) => {
                 v.state.iter().any(|s| s.eq_ignore_ascii_case(w))
                     || name_match(v, w)
@@ -1348,6 +1571,9 @@ pub struct Understanding {
     /// Filter syntax error, if the input looked structured but did not parse.
     #[serde(default)]
     pub error: Option<String>,
+    /// `:sort age|duty|rent|stale`: a time sort key (then `sort` is `None`); see [`sort_groups_by_time`].
+    #[serde(default)]
+    pub sort_time: Option<TimeMetric>,
 }
 
 impl Understanding {
@@ -1365,6 +1591,7 @@ impl Understanding {
             corrections: Vec::new(),
             normalized: String::new(),
             error: None,
+            sort_time: None,
         }
     }
 
@@ -2396,11 +2623,17 @@ fn understand_command(cmd: &str, vocab: &Vocabulary) -> Understanding {
             Intent::Headroom
         }
         "why" => Intent::Explain,
-        "sort" => {
-            let m = args.first().and_then(|a| Metric::parse(a)).unwrap_or(Metric::Mem);
-            u.sort = Some(m);
-            Intent::RankBy(m)
-        }
+        "sort" => match args.first().and_then(|a| TimeMetric::parse(a)) {
+            Some(t) => {
+                u.sort_time = Some(t);
+                Intent::Find
+            }
+            None => {
+                let m = args.first().and_then(|a| Metric::parse(a)).unwrap_or(Metric::Mem);
+                u.sort = Some(m);
+                Intent::RankBy(m)
+            }
+        },
         "view" => args
             .first()
             .and_then(|a| View::parse(a))

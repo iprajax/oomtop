@@ -44,6 +44,14 @@ pub struct Thresholds {
     pub idle_cpu_pct: f64,
     pub idle_after_s: u64,
     pub orphan_age_s: u64,
+    /// Staleness (SPEC §7 "Staleness"): a group idle this long shows `idle_long` evidence; 0 = off.
+    pub stale_idle_s: u64,
+    /// An agent session whose transcript was not modified this long shows `transcript_quiet`; 0 = off.
+    pub stale_transcript_s: u64,
+    /// Score (0–1) at or above which a group is flagged stale.
+    pub stale_score: f64,
+    /// Groups younger than this are never flagged stale.
+    pub stale_min_age_s: u64,
 }
 
 impl Default for Thresholds {
@@ -52,6 +60,10 @@ impl Default for Thresholds {
             idle_cpu_pct: 0.5,
             idle_after_s: 1800,
             orphan_age_s: 600,
+            stale_idle_s: 4 * 3600,
+            stale_transcript_s: 12 * 3600,
+            stale_score: 0.5,
+            stale_min_age_s: 600,
         }
     }
 }
@@ -161,7 +173,7 @@ str_enum!(Background { #[default] Transparent = "transparent", Theme = "theme" }
 str_enum!(Glyphs { #[default] Unicode = "unicode", Nerd = "nerd", Ascii = "ascii" });
 str_enum!(Borders { #[default] Rounded = "rounded", Plain = "plain", Thick = "thick", Double = "double", None = "none" });
 str_enum!(Density { #[default] Comfortable = "comfortable", Compact = "compact" });
-str_enum!(Motion { #[default] Marks = "marks", None = "none" });
+str_enum!(Motion { #[default] Auto = "auto", Marks = "marks", None = "none" });
 str_enum!(Sparklines { #[default] Braille = "braille", Blocks = "blocks", None = "none" });
 str_enum!(MemoryUnits { #[default] Iec = "iec", Si = "si" });
 str_enum!(CpuFormat { #[default] PerCore = "per-core", Total = "total" });
@@ -193,7 +205,7 @@ impl Default for Appearance {
             glyphs: Glyphs::Unicode,
             borders: Borders::Rounded,
             density: Density::Comfortable,
-            motion: Motion::Marks,
+            motion: Motion::Auto,
             sparklines: Sparklines::Braille,
             header: ["meters", "headline", "memory", "swap", "accelerators", "thermal"]
                 .iter()
@@ -380,6 +392,17 @@ impl Config {
             cpu_pct_threshold: self.thresholds.idle_cpu_pct,
             idle_after_s: self.thresholds.idle_after_s,
             orphan_age_s: self.thresholds.orphan_age_s,
+        }
+    }
+
+    /// Staleness thresholds (`thresholds.stale_*`; idle rent accrues after `thresholds.idle_after_s`).
+    pub fn staleness_config(&self) -> oomtop_core::staleness::StalenessConfig {
+        oomtop_core::staleness::StalenessConfig {
+            idle_s: self.thresholds.stale_idle_s,
+            transcript_s: self.thresholds.stale_transcript_s,
+            stale_score: self.thresholds.stale_score,
+            min_age_s: self.thresholds.stale_min_age_s,
+            rent_after_s: self.thresholds.idle_after_s,
         }
     }
 }

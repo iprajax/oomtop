@@ -1,5 +1,6 @@
 //! Body views (UX §2, SPEC §12.1): 1 Home (Your things + ranked groups with nested members, "because" hints,
-//! details pane in wide layouts) · 2 Processes · 3 Models · 4 Sandboxes · 5 Reclaim · 6 Timeline, focus mode,
+//! details pane in wide layouts) · 2 Processes · 3 Models · 4 Sandboxes · 5 Reclaim · 6 Timeline (7 Map, 8 Network
+//! and the timeline modes live in `places`), focus mode,
 //! the message line (input, confirmation hint, toast, status) and the footer tabs.
 
 use super::widgets::{column_chart, sparkline, sparkline_u64};
@@ -17,11 +18,11 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
 type L = Line<'static>;
 
-fn sp(text: impl Into<String>, style: Style) -> Span<'static> {
+pub(super) fn sp(text: impl Into<String>, style: Style) -> Span<'static> {
     Span::styled(text.into(), style)
 }
 
-fn kind_token(k: GroupKind) -> &'static str {
+pub(super) fn kind_token(k: GroupKind) -> &'static str {
     match k {
         GroupKind::AgentSession => "kind.agent",
         GroupKind::ModelServer => "kind.model",
@@ -34,7 +35,7 @@ fn kind_token(k: GroupKind) -> &'static str {
 }
 
 /// Pads the spans to `w` cells and applies the selection style to the whole row.
-fn finish(c: &Ctx, mut spans: Vec<Span<'static>>, w: usize, selected: bool) -> L {
+pub(super) fn finish(c: &Ctx, mut spans: Vec<Span<'static>>, w: usize, selected: bool) -> L {
     let used: usize = spans.iter().map(|s| s.content.width()).sum();
     if used < w {
         spans.push(Span::raw(" ".repeat(w - used)));
@@ -47,7 +48,7 @@ fn finish(c: &Ctx, mut spans: Vec<Span<'static>>, w: usize, selected: bool) -> L
     }
 }
 
-fn marker(c: &Ctx, row: &Row, selected: bool) -> Span<'static> {
+pub(super) fn marker(c: &Ctx, row: &Row, selected: bool) -> Span<'static> {
     let g = c.g;
     let m = if selected {
         g.select
@@ -59,7 +60,7 @@ fn marker(c: &Ctx, row: &Row, selected: bool) -> Span<'static> {
     sp(format!(" {m} "), c.t("ui.accent"))
 }
 
-fn mem_text(c: &Ctx, g: &Group) -> String {
+pub(super) fn mem_text(c: &Ctx, g: &Group) -> String {
     let v = c.app.fmt.opt_bytes(g.totals.footprint.value);
     if g.lower_bound {
         format!("{}{v}", c.g.lower)
@@ -128,7 +129,7 @@ fn group_tag(c: &Ctx, g: &Group) -> (String, &'static str) {
     }
 }
 
-fn group_name(c: &Ctx, g: &Group) -> String {
+pub(super) fn group_name(c: &Ctx, g: &Group) -> String {
     let mut name = String::new();
     if c.app.pinned.contains(&g.fingerprint) {
         name.push_str(c.g.pin);
@@ -153,32 +154,79 @@ pub(crate) struct GroupCols {
     pub tag: usize,
     pub because: usize,
     pub name: usize,
+    /// Time columns (SPEC §5), only when ages were collected: AGE, DUTY, RENT, STALE and a HISTORY horizon
+    /// chart (which replaces the braille trend).
+    pub age: usize,
+    pub duty: usize,
+    pub rent: usize,
+    pub stale: usize,
+    pub history: usize,
 }
 
-pub(crate) fn group_cols(class: LayoutClass, w: usize) -> GroupCols {
+impl GroupCols {
+    pub fn has_time(&self) -> bool {
+        self.age + self.duty + self.rent + self.stale + self.history > 0
+    }
+}
+
+pub(crate) fn group_cols(class: LayoutClass, w: usize, time: bool) -> GroupCols {
     let wide = class == LayoutClass::Wide;
+    // Standard gets AGE and STALE from 120 columns; 80 stays as it was.
+    let std_time = time && class == LayoutClass::Standard && w >= 120;
+    let wide_time = time && wide;
     let mut c = GroupCols {
         kind: 8,
         state: 15,
         mem: 9,
-        spark: if wide { 14 } else { 8 },
+        spark: if wide_time {
+            0
+        } else if wide {
+            14
+        } else {
+            8
+        },
         cpu: 7,
         tag: 15,
         because: if wide { 40 } else { 0 },
         name: 0,
+        age: if wide_time || std_time { 6 } else { 0 },
+        duty: if wide_time { 7 } else { 0 },
+        rent: if wide_time { 8 } else { 0 },
+        stale: if wide_time || std_time { 8 } else { 0 },
+        history: if wide_time { 14 } else { 0 },
     };
     let min_name = if wide { 30 } else { 22 };
-    let fixed = |c: &GroupCols| 3 + c.kind + c.state + c.mem + c.spark + c.cpu + c.tag + c.because;
-    for step in 0..6 {
+    let fixed = |c: &GroupCols| {
+        3 + c.kind
+            + c.state
+            + c.mem
+            + c.spark
+            + c.cpu
+            + c.tag
+            + c.because
+            + c.age
+            + c.duty
+            + c.rent
+            + c.stale
+            + c.history
+    };
+    for step in 0..10 {
         if w.saturating_sub(fixed(&c)) >= min_name {
             break;
         }
         match step {
-            0 => c.because = 0,
-            1 => c.kind = 0,
-            2 => c.spark = 0,
-            3 => c.cpu = 0,
-            4 => c.tag = 0,
+            0 => {
+                c.duty = 0;
+                c.rent = 0;
+            }
+            1 => c.history = 0,
+            2 => c.because = 0,
+            3 => c.kind = 0,
+            4 => c.spark = 0,
+            5 => c.age = 0,
+            6 => c.stale = 0,
+            7 => c.cpu = 0,
+            8 => c.tag = 0,
             _ => c.state = 0,
         }
     }
@@ -265,6 +313,18 @@ fn group_cell(c: &Ctx, g: &Group, id: &str) -> Cell {
                 false,
             )
         }
+        "age" => (age_text(g.age_s.value), c.t("ui.muted"), true),
+        "duty" => (
+            g.duty_pct.value.map(crate::app::duty_text).unwrap_or_default(),
+            c.t("text.number"),
+            true,
+        ),
+        "rent" => (rent_text(g.idle_rent_gib_h.value), c.t("text.number"), true),
+        "stale" => {
+            let (text, tok) = stale_text(c, g);
+            (text, c.t(tok), false)
+        }
+        "history" => (String::new(), c.t("chart.spark"), false),
         other => custom_cell(c, other, &oomtop_config::layout::group_fields(g, &app.snapshot))
             .unwrap_or_else(|| ("?".into(), c.t("state.stale"), false)),
     }
@@ -300,7 +360,7 @@ fn custom_group_row(
     set: &oomtop_config::layout::ColumnSet,
 ) -> L {
     let cols = crate::columns::solve(set, w, 3, 12);
-    let spans = cells_line(c, marker(c, row, selected), &cols, |id, width| {
+    let mut spans = cells_line(c, marker(c, row, selected), &cols, |id, width| {
         if id == "trend" {
             let spark = c
                 .app
@@ -312,7 +372,104 @@ fn custom_group_row(
         }
         group_cell(c, g, id)
     });
+    // HISTORY: a horizon chart has two styles per cell run, so it replaces its placeholder span here.
+    if let Some(i) = cols.iter().position(|(id, _)| id == "history") {
+        let width = cols[i].1;
+        let inner = if i == 0 { width } else { width.saturating_sub(1) };
+        let mut cell = if i == 0 { Vec::new() } else { vec![Span::raw(" ")] };
+        cell.extend(history_spans(c, g, inner));
+        spans.splice(i + 1..i + 2, cell);
+    }
     finish(c, spans, w, selected)
+}
+
+/// "2h", "3d"; empty when unknown.
+pub(super) fn age_text(a: Option<u64>) -> String {
+    a.map(format_duration).unwrap_or_default()
+}
+
+/// Idle rent (GiB-hours held while idle): "12.3", "140"; empty below 0.05.
+pub(super) fn rent_text(r: Option<f64>) -> String {
+    match r {
+        Some(r) if r.is_finite() && r >= 100.0 => format!("{r:.0}"),
+        Some(r) if r.is_finite() && r >= 0.05 => format!("{r:.1}"),
+        _ => String::new(),
+    }
+}
+
+/// STALE cell: a density glyph (the treemap's hatching scale) plus the score, e.g. "▒ 0.52"; blank below
+/// 0.15 or when ages were not collected.
+pub(super) fn stale_text(c: &Ctx, g: &Group) -> (String, &'static str) {
+    if oomtop_core::staleness::not_collected(&g.age_s) || g.staleness.score < 0.15 {
+        return (String::new(), "ui.muted");
+    }
+    let v = crate::viz::Viz::new(c.p, c.g);
+    let level = crate::viz::treemap::hatch_level(g.staleness.score).max(1);
+    let tok = if g.staleness.stale {
+        "state.stale"
+    } else {
+        "ui.muted"
+    };
+    (format!("{} {:.2}", v.shade(level), g.staleness.score), tok)
+}
+
+/// Memory history of a group as a one-row horizon chart, `w` cells (scaled to the group's own peak).
+pub(super) fn history_spans(c: &Ctx, g: &Group, w: usize) -> Vec<Span<'static>> {
+    let app = c.app;
+    let series = app
+        .history_series
+        .get(&g.id)
+        .filter(|s| s.len() >= 2)
+        .or_else(|| app.sparks.get(&g.id));
+    let Some(series) = series.filter(|s| !s.is_empty()) else {
+        return vec![Span::raw(" ".repeat(w))];
+    };
+    let vals: Vec<f64> = series.iter().map(|v| *v as f64).collect();
+    let v = crate::viz::Viz::new(c.p, c.g);
+    crate::viz::horizon::spans(&vals, w, &crate::viz::horizon::HorizonOpts::default(), &v)
+}
+
+/// Built-in group rows carry time columns when ages were collected for some group.
+pub(super) fn time_collected(c: &Ctx) -> bool {
+    c.app.snapshot.groups.iter().any(|g| g.age_s.value.is_some())
+}
+
+/// Column titles for the built-in group columns, when time columns are shown (else no header row).
+pub(super) fn group_header(c: &Ctx, w: usize) -> Option<L> {
+    if c.class == LayoutClass::Compact || c.app.pivot.is_some() {
+        return None;
+    }
+    let cols = group_cols(c.class, w.saturating_sub(0), time_collected(c));
+    if !cols.has_time() {
+        return None;
+    }
+    let mut s = String::from("   ");
+    s.push_str(&c.fit("NAME", cols.name));
+    let mut col = |text: &str, width: usize, right: bool, lead: usize| {
+        if width == 0 {
+            return;
+        }
+        s.push_str(&" ".repeat(lead));
+        let inner = width - lead;
+        s.push_str(&if right {
+            rjust(text, inner)
+        } else {
+            c.fit(text, inner)
+        });
+    };
+    col("KIND", cols.kind, false, 1);
+    col("STATE", cols.state, false, 1);
+    col("MEM", cols.mem, true, 1);
+    col("TREND", cols.spark, false, 2);
+    col("HISTORY", cols.history, false, 2);
+    col("CPU", cols.cpu, true, 1);
+    col("AGE", cols.age, true, 1);
+    col("DUTY", cols.duty, true, 1);
+    col("RENT", cols.rent, true, 1);
+    col("STALE", cols.stale, false, 2);
+    col("TAG", cols.tag, false, 2);
+    col("BECAUSE", cols.because, false, 2);
+    Some(Line::from(sp(c.fit(&s, w), c.t("text.label"))))
 }
 
 /// Column titles for a custom column set (the line under the list rule).
@@ -389,7 +546,14 @@ fn process_cell(c: &Ctx, p: &Process, id: &str) -> Cell {
             true,
         ),
         // No per-process history is kept; the column stays empty rather than inventing a trend.
-        "trend" => (String::new(), c.t("chart.spark"), false),
+        "trend" | "history" => (String::new(), c.t("chart.spark"), false),
+        "age" => (age_text(p.age_s.value), c.t("ui.muted"), true),
+        "duty" => (
+            p.duty_pct.value.map(crate::app::duty_text).unwrap_or_default(),
+            c.t("text.number"),
+            true,
+        ),
+        "rent" => (rent_text(p.idle_rent_gib_h.value), c.t("text.number"), true),
         // Redacted on screen too (screen sharing, SPEC §13).
         "cmdline" => (
             oomtop_core::redact::redact_cmdline(&p.cmdline).join(" "),
@@ -449,8 +613,20 @@ fn group_row(c: &Ctx, g: &Group, row: &Row, selected: bool, w: usize) -> L {
         spans.push(sp(rjust(&metric, 9), mem_style));
         return finish(c, spans, w, selected);
     }
-    let cols = group_cols(c.class, w);
-    spans.push(sp(c.fit(&group_name(c, g), cols.name), name_style));
+    let cols = group_cols(c.class, w, time_collected(c));
+    let indent = if row.depth > 0 && app.pivot.is_some() {
+        2
+    } else {
+        0
+    };
+    spans.push(sp(
+        format!(
+            "{}{}",
+            " ".repeat(indent),
+            c.fit(&group_name(c, g), cols.name.saturating_sub(indent))
+        ),
+        name_style,
+    ));
     if cols.kind > 0 {
         spans.push(sp(
             format!(" {}", c.fit(g.kind.alias(), cols.kind - 1)),
@@ -473,11 +649,35 @@ fn group_row(c: &Ctx, g: &Group, row: &Row, selected: bool, w: usize) -> L {
             c.t("chart.spark"),
         ));
     }
+    if cols.history > 0 {
+        spans.push(Span::raw("  "));
+        spans.extend(history_spans(c, g, cols.history - 2));
+    }
     if cols.cpu > 0 {
         spans.push(sp(
             format!(" {}", rjust(&f.opt_cpu(g.totals.cpu_pct.value), cols.cpu - 1)),
             c.t("text.number"),
         ));
+    }
+    if cols.age > 0 {
+        spans.push(sp(
+            format!(" {}", rjust(&age_text(g.age_s.value), cols.age - 1)),
+            c.t("ui.muted"),
+        ));
+    }
+    if cols.duty > 0 {
+        let d = g.duty_pct.value.map(crate::app::duty_text).unwrap_or_default();
+        spans.push(sp(format!(" {}", rjust(&d, cols.duty - 1)), c.t("text.number")));
+    }
+    if cols.rent > 0 {
+        spans.push(sp(
+            format!(" {}", rjust(&rent_text(g.idle_rent_gib_h.value), cols.rent - 1)),
+            c.t("text.number"),
+        ));
+    }
+    if cols.stale > 0 {
+        let (t, tok) = stale_text(c, g);
+        spans.push(sp(format!("  {}", c.fit(&t, cols.stale - 2)), c.t(tok)));
     }
     if cols.tag > 0 {
         let (tag, ttok) = group_tag(c, g);
@@ -485,7 +685,16 @@ fn group_row(c: &Ctx, g: &Group, row: &Row, selected: bool, w: usize) -> L {
     }
     if cols.because > 0 {
         let because = app.because(g);
-        let text = if because.is_empty() {
+        // The selected row names its top staleness evidence instead (SPEC §5): the reason, not the score.
+        let evidence = g
+            .staleness
+            .evidence
+            .first()
+            .filter(|_| selected && g.staleness.stale)
+            .map(|e| e.sentence.clone());
+        let text = if let Some(e) = evidence {
+            e
+        } else if because.is_empty() {
             String::new()
         } else {
             format!("because: {because}")
@@ -530,7 +739,7 @@ fn member_row(c: &Ctx, p: &Process, last: bool, selected: bool, w: usize) -> L {
         }
         class => {
             // Same columns as the group rows, so members line up under their group.
-            let cols = group_cols(class, w);
+            let cols = group_cols(class, w, time_collected(c));
             spans.push(sp(c.fit(&format!("  {name}"), cols.name), c.t("ui.text")));
             if cols.kind > 0 {
                 spans.push(Span::raw(" ".repeat(cols.kind)));
@@ -545,8 +754,8 @@ fn member_row(c: &Ctx, p: &Process, last: bool, selected: bool, w: usize) -> L {
                 ),
                 c.t("text.number"),
             ));
-            if cols.spark > 0 {
-                spans.push(Span::raw(" ".repeat(cols.spark)));
+            if cols.spark + cols.history > 0 {
+                spans.push(Span::raw(" ".repeat(cols.spark + cols.history)));
             }
             if cols.cpu > 0 {
                 spans.push(sp(
@@ -554,9 +763,31 @@ fn member_row(c: &Ctx, p: &Process, last: bool, selected: bool, w: usize) -> L {
                     c.t("text.number"),
                 ));
             }
+            if cols.age > 0 {
+                spans.push(sp(
+                    format!(" {}", rjust(&age_text(p.age_s.value), cols.age - 1)),
+                    c.t("ui.muted"),
+                ));
+            }
+            if cols.duty > 0 {
+                let d = p.duty_pct.value.map(crate::app::duty_text).unwrap_or_default();
+                spans.push(sp(format!(" {}", rjust(&d, cols.duty - 1)), c.t("text.number")));
+            }
         }
     }
     finish(c, spans, w, selected)
+}
+
+/// Time columns of the built-in Processes table: `(age, duty)` cells (each with its leading space).
+/// Wide gets AGE and DUTY, Standard from 120 columns AGE; only when ages were collected.
+fn proc_time_cols(c: &Ctx, w: usize) -> (usize, usize) {
+    let any = c.app.snapshot.processes.iter().any(|p| p.age_s.value.is_some());
+    match c.class {
+        _ if !any => (0, 0),
+        LayoutClass::Wide => (7, 7),
+        LayoutClass::Standard if w >= 120 => (7, 0),
+        _ => (0, 0),
+    }
 }
 
 fn proc_header(c: &Ctx, w: usize) -> L {
@@ -564,6 +795,22 @@ fn proc_header(c: &Ctx, w: usize) -> L {
         return custom_header(c, set, w);
     }
     let label = c.t("text.label");
+    let (age_w, duty_w) = proc_time_cols(c, w);
+    let tail = format!(
+        "{}{}",
+        if age_w > 0 {
+            format!(" {:>6}", "AGE")
+        } else {
+            String::new()
+        },
+        if duty_w > 0 {
+            format!(" {:>6}", "DUTY")
+        } else {
+            String::new()
+        }
+    );
+    let w_all = w;
+    let w = w.saturating_sub(age_w + duty_w);
     let s = match c.class {
         LayoutClass::Compact => format!(
             "   {:>7} {}{:>9}{:>6}",
@@ -595,7 +842,12 @@ fn proc_header(c: &Ctx, w: usize) -> L {
             "IDLE"
         ),
     };
-    Line::from(sp(c.fit(&s, w), label))
+    let s = if tail.is_empty() {
+        s
+    } else {
+        format!("{}{tail}", c.fit(&s, w))
+    };
+    Line::from(sp(c.fit(&s, w_all), label))
 }
 
 fn proc_state_word(p: &Process) -> &'static str {
@@ -621,6 +873,9 @@ fn proc_row(c: &Ctx, p: &Process, row: &Row, selected: bool, w: usize, tree: &st
     let group = g.map(|g| app.label(g)).unwrap_or_default();
     let mut spans = vec![marker(c, row, selected)];
     let name = format!("{tree}{}", p.name);
+    let (age_w, duty_w) = proc_time_cols(c, w);
+    let w_all = w;
+    let w = w.saturating_sub(age_w + duty_w);
     let fp = f.opt_bytes(p.mem.footprint_or_pss.value);
     let fp = if p.mem.footprint_or_pss.quality == Quality::Estimate {
         format!("{}{fp}", c.g.approx)
@@ -680,7 +935,24 @@ fn proc_row(c: &Ctx, p: &Process, row: &Row, selected: bool, w: usize, tree: &st
             spans.push(sp(format!(" {}", rjust(&idle, 7)), c.t("ui.muted")));
         }
     }
-    finish(c, spans, w, selected)
+    if age_w + duty_w > 0 {
+        // pad to the end of the fixed columns so the time columns line up
+        let used: usize = spans.iter().map(|s| s.content.width()).sum();
+        if used < w {
+            spans.push(Span::raw(" ".repeat(w - used)));
+        }
+        if age_w > 0 {
+            spans.push(sp(
+                format!(" {}", rjust(&age_text(p.age_s.value), age_w - 1)),
+                c.t("ui.muted"),
+            ));
+        }
+        if duty_w > 0 {
+            let d = p.duty_pct.value.map(crate::app::duty_text).unwrap_or_default();
+            spans.push(sp(format!(" {}", rjust(&d, duty_w - 1)), c.t("text.number")));
+        }
+    }
+    finish(c, spans, w_all, selected)
 }
 
 /// A table column for priority-based dropping (UX §2, §8): whole low-priority columns go first when the
@@ -1134,6 +1406,8 @@ fn row_line(c: &Ctx, rows: &[Row], i: usize, selected: bool, w: usize) -> L {
         RowKey::Sandbox(id) => sandbox_row(c, id, row, selected, w),
         RowKey::ReclaimAll => reclaim_all_row(c, row, selected, w),
         RowKey::Past(id) => past_row(c, id, row, selected, w),
+        RowKey::Bucket(k) => super::places::bucket_row(c, k, row, selected, w),
+        RowKey::Listener(k) => super::places::listener_row(c, k, row, selected, w),
     }
 }
 
@@ -1164,7 +1438,14 @@ fn tree_prefix(c: &Ctx, rows: &[Row], i: usize) -> String {
 }
 
 /// Draws the scrolling list into `r`; `max_rows` caps visible rows (compact "top 5"), adding "… N more".
-fn list(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions, max_rows: Option<usize>, empty: &str) {
+pub(super) fn list(
+    c: &Ctx,
+    buf: &mut Buffer,
+    r: Rect,
+    regions: &mut Regions,
+    max_rows: Option<usize>,
+    empty: &str,
+) {
     let app = c.app;
     let w = r.width as usize;
     if r.height == 0 {
@@ -1197,7 +1478,20 @@ fn list(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions, max_rows: Opt
     let off = scroll_offset(app.list_offset.get(), app.selected, height, app.rows.len());
     app.list_offset.set(off);
     let end = (off + height).min(app.rows.len());
-    for (k, i) in (off..end).enumerate() {
+    // A re-sort in flight (UX §8 motion): each screen slot shows the row passing through it right now, the
+    // moving rows first; slots nobody passes show their final row.
+    let glide = app.frame_ms.get().and_then(|now| app.glide_rows(now));
+    for (k, slot) in (off..end).enumerate() {
+        let i = match &glide {
+            Some(pos) => {
+                let here = |j: &usize| pos[*j] == slot as i32;
+                (0..app.rows.len())
+                    .filter(here)
+                    .max_by_key(|j| (pos[*j] - *j as i32).abs())
+                    .unwrap_or(slot)
+            }
+            None => slot,
+        };
         let line = row_line(c, &app.rows, i, i == app.selected, w);
         put(buf, r, r.y + k as u16, &line);
     }
@@ -1311,10 +1605,16 @@ pub(crate) fn body(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions)
         }
         View::Sandboxes => {
             let hdr = sandbox_header(c, area.width as usize);
-            simple(c, buf, area, regions, "Sandboxes", hdr)
+            super::places::sandboxes(c, buf, area, regions, hdr)
         }
         View::Reclaim => reclaim(c, buf, area, regions),
-        View::Timeline => timeline(c, buf, area, regions),
+        View::Timeline => match c.app.timeline_mode {
+            crate::app::TimelineMode::List => timeline(c, buf, area, regions),
+            crate::app::TimelineMode::Lifelines => super::places::lifelines(c, buf, area, regions),
+            crate::app::TimelineMode::Strata => super::places::strata(c, buf, area, regions),
+        },
+        View::Map => super::places::map(c, buf, area, regions),
+        View::Network => super::places::network(c, buf, area, regions),
     }
 }
 
@@ -1338,15 +1638,25 @@ fn sandbox_header(c: &Ctx, w: usize) -> L {
     Line::from(sp(c.fit(&s, w), c.t("text.label")))
 }
 
-fn details_height(c: &Ctx, area: Rect) -> u16 {
+pub(super) fn details_height(c: &Ctx, area: Rect) -> u16 {
     if c.class == LayoutClass::Wide && area.height >= 18 {
-        7
+        // Room for the time-and-place lines of the selected group when there is height to spare.
+        let extra = c
+            .app
+            .selected_group()
+            .map(|g| c.app.time_place(g, 1).len().min(3) as u16)
+            .unwrap_or(0);
+        if extra > 0 && area.height >= 30 + extra {
+            7 + extra
+        } else {
+            7
+        }
     } else {
         0
     }
 }
 
-fn details_pane(c: &Ctx, buf: &mut Buffer, r: Rect) {
+pub(super) fn details_pane(c: &Ctx, buf: &mut Buffer, r: Rect) {
     if r.height == 0 {
         return;
     }
@@ -1409,6 +1719,15 @@ fn leftovers_card(c: &Ctx, w: usize) -> Option<L> {
 /// Right side of the "Ranked" rule: active filter, sort, and the find/why keys.
 fn ranked_rule_right(c: &Ctx) -> String {
     let app = c.app;
+    if let Some(p) = app.pivot {
+        let key = app.key_for("pivot").unwrap_or_else(|| ":pivot".into());
+        return format!(
+            "grouped by {} {} {} buckets ({key} next)",
+            p.as_str(),
+            c.g.sep,
+            app.buckets.len()
+        );
+    }
     let sort = match app.home_sort {
         crate::app::HomeSort::Rank => String::new(),
         other => format!("sorted by {} · ", other.as_str()),
@@ -1592,6 +1911,10 @@ fn home(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
         put(buf, area, y, &rule(c, "Ranked", &right, w));
         y += 1;
     }
+    if let Some(h) = group_header(c, w) {
+        put(buf, area, y, &h);
+        y += 1;
+    }
     let dh = details_height(c, area);
     let list_h = (area.y + area.height).saturating_sub(y + dh);
     list(
@@ -1611,7 +1934,7 @@ fn home(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
     }
 }
 
-fn simple(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions, title: &str, header: L) {
+pub(super) fn simple(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions, title: &str, header: L) {
     let app = c.app;
     let w = area.width as usize;
     let mut y = area.y;
@@ -1910,7 +2233,7 @@ fn chart_lines(c: &Ctx, w: usize) -> Vec<L> {
         .collect()
 }
 
-fn timeline(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
+pub(super) fn timeline(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
     let app = c.app;
     let f = &app.fmt;
     let tl = &app.timeline;
@@ -2047,7 +2370,7 @@ fn timeline(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
 // Details text (pane in wide layouts, overlay otherwise)
 // -------------------------------------------------------------------------------------------------------
 
-fn quality_word(q: &Quality) -> String {
+pub(super) fn quality_word(q: &Quality) -> String {
     match q {
         Quality::Exact => "exact".into(),
         Quality::Estimate => "estimate".into(),
@@ -2055,7 +2378,7 @@ fn quality_word(q: &Quality) -> String {
     }
 }
 
-fn action_hints(c: &Ctx, g: Option<&Group>) -> L {
+pub(super) fn action_hints(c: &Ctx, g: Option<&Group>) -> L {
     let app = c.app;
     let refused = g.and_then(|g| {
         if g.is_self {
@@ -2150,6 +2473,8 @@ pub(crate) fn detail_lines(c: &Ctx, w: usize) -> Vec<L> {
             Some(g) => group_details(c, g, w),
             None => vec![Line::from(sp(" this group no longer exists", c.t("ui.muted")))],
         },
+        RowKey::Bucket(k) => super::places::bucket_details(c, k, w),
+        RowKey::Listener(k) => super::places::listener_details(c, k, w),
     }
 }
 
@@ -2256,14 +2581,19 @@ fn group_details(c: &Ctx, g: &Group, w: usize) -> Vec<L> {
             String::new()
         }
     );
-    vec![
+    let mut out = vec![
         Line::from(sp(c.fit(&l1, w), c.t("ui.text"))),
         Line::from(sp(c.fit(&l2, w), c.t("ui.muted"))),
         Line::from(sp(c.fit(&l3, w), c.t("text.number"))),
         Line::from(sp(c.fit(&l4, w), c.t("chart.spark"))),
         Line::from(sp(format!(" because: {}", app.because(g)), c.t("ui.muted"))),
-        action_hints(c, Some(g)),
-    ]
+    ];
+    // Time and place (SPEC §5): age/duty/rent, the top staleness reason, cohort, duplicates, ports.
+    for l in app.time_place(g, 1).into_iter().take(3) {
+        out.push(Line::from(sp(c.fit(&format!(" {l}"), w), c.t("ui.muted"))));
+    }
+    out.push(action_hints(c, Some(g)));
+    out
 }
 
 fn process_details(c: &Ctx, p: &Process, w: usize) -> Vec<L> {

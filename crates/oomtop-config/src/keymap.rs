@@ -36,6 +36,8 @@ pub const ACTIONS: &[&str] = &[
     "view:sandboxes",
     "view:reclaim",
     "view:timeline",
+    "view:map",
+    "view:network",
     "view:next",
     "view:prev",
     "filter",
@@ -63,6 +65,9 @@ pub const ACTIONS: &[&str] = &[
     "open:cwd",
     "open:log",
     "open:model",
+    "pivot",
+    "timeline-mode",
+    "stream",
 ];
 
 /// Accepted synonyms → canonical action.
@@ -83,6 +88,8 @@ pub const CONTEXTS: &[&str] = &[
     "sandboxes",
     "reclaim",
     "timeline",
+    "map",
+    "network",
     "details",
     "palette",
     "settings",
@@ -147,9 +154,14 @@ const DEFAULT_GLOBAL: &[(&str, &str)] = &[
     ("4", "view:sandboxes"),
     ("5", "view:reclaim"),
     ("6", "view:timeline"),
+    ("7", "view:map"),
+    ("8", "view:network"),
     ("t", "view:timeline"),
     ("tab", "view:next"),
     ("backtab", "view:prev"),
+    ("b", "pivot"),
+    ("v", "timeline-mode"),
+    ("s", "stream"),
     ("/", "filter"),
     (":", "command"),
     ("ctrl-k", "palette"),
@@ -693,8 +705,13 @@ mod tests {
             ("4", "view:sandboxes"),
             ("5", "view:reclaim"),
             ("6", "view:timeline"),
+            ("7", "view:map"),
+            ("8", "view:network"),
             ("t", "view:timeline"),
             ("tab", "view:next"),
+            ("b", "pivot"),
+            ("v", "timeline-mode"),
+            ("s", "stream"),
             ("/", "filter"),
             (":", "command"),
             ("ctrl-k", "palette"),
@@ -761,7 +778,7 @@ mod tests {
         assert_eq!(c[0].key, "x");
         assert!(c[0].to_string().contains("stop (global)"), "{}", c[0]);
         // a chord that does not start with a bound global key is fine
-        std::fs::write(&f, "[details]\n\"b y\" = \"open:log\"\n").unwrap();
+        std::fs::write(&f, "[details]\n\"e y\" = \"open:log\"\n").unwrap();
         let (km, _) = load_keymap("default", Some(&f));
         assert!(km.conflicts().is_empty(), "{:?}", km.conflicts());
     }

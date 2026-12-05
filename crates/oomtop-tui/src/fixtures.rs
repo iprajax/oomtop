@@ -784,6 +784,377 @@ pub fn history_for(s: &Snapshot, points: usize) -> History {
     h
 }
 
+/// The motivating machine with time and place collected (SPEC §5): real ages and CPU time per process
+/// (so age / duty / idle rent / staleness are computed by `oomtop_core::staleness::apply`), one Claude Code
+/// session that has ended (its headless Chrome becomes a cohort), two sessions of the same project
+/// (duplicates), sockets analysed by `oomtop_core::net::analyze` (an exposed model server, an idle dev
+/// server, a stale ssh tunnel, two clients) and an isolation report (a kind cluster with limits, VM slack,
+/// a stale container, a namespace set, refused kube contexts).
+pub fn time_and_place() -> Snapshot {
+    use oomtop_core::cluster::{
+        Cluster, Isolation, KubeContainer, KubeContextSummary, KubeDistro, KubeNamespace, KubeNode, KubePod,
+        StaleContainer, VmSlack,
+    };
+    use oomtop_core::limits::{LimitForecast, LimitKind, LimitState, LimitStatus};
+    use oomtop_core::namespaces::{NamespaceReport, NamespaceSet, NsKind};
+    use oomtop_core::net::{AddrClass, Endpoint, Family, Net, Peer, Proto, SockState, Socket};
+    use std::collections::{BTreeMap, HashMap};
+
+    let mut s = motivating();
+    // The session agent:7c11d0e4b5a6 has ended; its headless Chrome is still running.
+    let ended_pids = [2010u32, 2011];
+    s.groups.retain(|g| g.id != "agent:7c11d0e4b5a6");
+    s.processes.retain(|p| !ended_pids.contains(&p.id.pid));
+    // An ssh port forward nobody uses.
+    let mut ssh = process(P {
+        pid: 4400,
+        ppid: 1,
+        name: "ssh",
+        exe: "/usr/bin/ssh",
+        argv: &["ssh", "-N", "-L", "5433:localhost:5432", "db.internal"],
+        footprint: 9 * MIB,
+        resident: 8 * MIB,
+        cpu: 0.0,
+        idle_s: Some(10_800),
+    });
+    ssh.state = ProcState::Sleeping;
+    s.processes.push(ssh);
+    s.groups.push(group(
+        &s,
+        G {
+            id: "other:ssh",
+            kind: GroupKind::Other,
+            label: "ssh",
+            fp: "fp-ssh",
+            members: vec![4400],
+            idle_s: Some(10_800),
+        },
+    ));
+    // (age seconds, duty %) per pid; the rest are an hour old and lightly used.
+    let times = |pid: u32| -> (u64, f64) {
+        match pid {
+            4200 | 4242 => (26 * 3600, 38.0),
+            5100 => (3 * 86_400 + 4 * 3600, 0.02),
+            5200 => (5 * 86_400 + 2 * 3600, 0.01),
+            800..=830 => (4 * 86_400, 3.5),
+            1300 | 1350 => (2 * 86_400, 1.2),
+            1500..=1520 => (6 * 3600, 0.8),
+            300 => (58 * 86_400, 6.0),
+            6100 => (9 * 3600, 0.0),
+            7100 => (240, 85.0),
+            2000 | 2001 => (2 * 3600, 2.5),
+            2020 | 2021 => (20 * 3600, 0.3),
+            2030 | 2031 => (40 * 60, 4.0),
+            4400 => (3 * 3600, 0.0),
+            SELF_PID => (90, 0.9),
+            _ => (3600, 0.5),
+        }
+    };
+    let mut remap: HashMap<ProcId, ProcId> = HashMap::new();
+    for p in s.processes.iter_mut() {
+        let (age, duty) = times(p.id.pid);
+        let new = ProcId::new(p.id.pid, T0 - age * 1000);
+        remap.insert(p.id, new);
+        p.id = new;
+        p.cpu_time_s = Measured::exact(age as f64 * duty / 100.0, "proc_pid_rusage user+system");
+        if matches!(p.id.pid, 2000 | 2001 | 2020 | 2021) {
+            p.project = Some("~/src/oomtop".into());
+        }
+    }
+    let fix = |id: &mut ProcId| {
+        if let Some(n) = remap.get(id) {
+            *id = *n;
+        }
+    };
+    for g in s.groups.iter_mut() {
+        if let Some(r) = g.root.as_mut() {
+            fix(r);
+        }
+        for m in g.members.iter_mut() {
+            fix(&mut m.id);
+        }
+    }
+    for sb in s.sandboxes.iter_mut() {
+        sb.host_pids.iter_mut().for_each(fix);
+    }
+    for m in s.model_servers.iter_mut() {
+        m.pids.iter_mut().for_each(fix);
+    }
+    let ended = BTreeMap::from([(
+        "agent:7c11d0e4b5a6".to_string(),
+        oomtop_core::staleness::EndedSession {
+            label: "Claude Code".into(),
+            last_seen_ms: Some(T0 - 5 * 3600 * 1000),
+        },
+    )]);
+    oomtop_core::staleness::apply(&mut s, &Default::default(), &ended);
+
+    // Sockets.
+    let id = |pid: u32| {
+        s.processes
+            .iter()
+            .find(|p| p.id.pid == pid)
+            .map(|p| p.id)
+            .unwrap_or_default()
+    };
+    let ep = |addr: &str, port: u16, class: AddrClass| {
+        Some(Endpoint {
+            addr: addr.into(),
+            port,
+            class,
+        })
+    };
+    let tcp = |owner: ProcId, state: SockState, local, remote: Option<Peer>| Socket {
+        owner,
+        proto: Proto::Tcp,
+        family: Family::Ipv4,
+        state,
+        local,
+        remote,
+        ..Default::default()
+    };
+    let peer = |port: u16| {
+        Some(Peer {
+            port,
+            class: AddrClass::Loopback,
+        })
+    };
+    let sockets = vec![
+        tcp(
+            id(4242),
+            SockState::Listen,
+            ep("0.0.0.0", 7860, AddrClass::Any),
+            None,
+        ),
+        tcp(
+            id(4242),
+            SockState::Established,
+            ep("127.0.0.1", 7860, AddrClass::Loopback),
+            peer(50001),
+        ),
+        tcp(
+            id(2000),
+            SockState::Established,
+            ep("127.0.0.1", 50001, AddrClass::Loopback),
+            peer(7860),
+        ),
+        tcp(
+            id(4242),
+            SockState::Established,
+            ep("127.0.0.1", 7860, AddrClass::Loopback),
+            peer(50002),
+        ),
+        tcp(
+            id(2030),
+            SockState::Established,
+            ep("127.0.0.1", 50002, AddrClass::Loopback),
+            peer(7860),
+        ),
+        tcp(
+            id(2021),
+            SockState::Listen,
+            ep("127.0.0.1", 5173, AddrClass::Loopback),
+            None,
+        ),
+        tcp(
+            id(4400),
+            SockState::Listen,
+            ep("127.0.0.1", 5433, AddrClass::Loopback),
+            None,
+        ),
+        tcp(
+            id(4400),
+            SockState::Established,
+            ep("192.168.1.20", 50100, AddrClass::Private),
+            Some(Peer {
+                port: 22,
+                class: AddrClass::Private,
+            }),
+        ),
+    ];
+    s.net = Net {
+        collected: true,
+        source: "proc_pidfdinfo(PROC_PIDFDSOCKETINFO)".into(),
+        quality: oomtop_core::Quality::Exact,
+        unix_peers: true,
+        sockets,
+        ..Default::default()
+    };
+    oomtop_core::net::analyze(&mut s);
+
+    // Isolation.
+    let m = |b: u64| Measured::exact(b, "cgroup memory.current");
+    let app_ctr = KubeContainer {
+        name: Some("app".into()),
+        mem: m(GIB + 300 * MIB),
+        limit: Measured::exact(GIB + 512 * MIB, "pod spec"),
+        restarts: Some(1),
+        limit_id: Some("ctr:web/app".into()),
+        ..Default::default()
+    };
+    let nginx = KubeContainer {
+        name: Some("nginx".into()),
+        mem: m(90 * MIB),
+        limit: Measured::exact(512 * MIB, "pod spec"),
+        limit_id: Some("ctr:web/nginx".into()),
+        ..Default::default()
+    };
+    let redis = KubeContainer {
+        name: Some("redis".into()),
+        mem: m(256 * MIB),
+        limit: Measured::exact(256 * MIB, "pod spec"),
+        restarts: Some(4),
+        last_termination: Some("OOMKilled".into()),
+        limit_id: Some("ctr:cache/redis".into()),
+        ..Default::default()
+    };
+    s.isolation = Isolation {
+        kube_contexts: vec![
+            KubeContextSummary {
+                name: "kind-dev".into(),
+                current: true,
+                distro: Some(KubeDistro::Kind),
+                local: true,
+                live: true,
+                verdict: "local kind cluster, read live".into(),
+            },
+            KubeContextSummary {
+                name: "docker-desktop".into(),
+                current: false,
+                distro: Some(KubeDistro::DockerDesktop),
+                local: true,
+                live: false,
+                verdict: "needs TLS client certificates, which oomtop does not read".into(),
+            },
+            KubeContextSummary {
+                name: "staging".into(),
+                current: false,
+                distro: None,
+                local: false,
+                live: false,
+                verdict: "not a local cluster: never contacted".into(),
+            },
+        ],
+        clusters: vec![Cluster {
+            id: "kind:dev".into(),
+            name: "dev".into(),
+            distro: KubeDistro::Kind,
+            context: Some("kind-dev".into()),
+            nodes: vec![KubeNode {
+                name: "dev-control-plane".into(),
+                mem: m(2 * GIB + 300 * MIB),
+                namespaces: vec![
+                    KubeNamespace {
+                        name: "default".into(),
+                        mem: m(GIB + 390 * MIB),
+                        pods: vec![KubePod {
+                            name: Some("web-7f9c".into()),
+                            mem: m(GIB + 390 * MIB),
+                            limit: Some(2 * GIB),
+                            limit_id: Some("pod:web".into()),
+                            containers: vec![app_ctr, nginx],
+                            ..Default::default()
+                        }],
+                    },
+                    KubeNamespace {
+                        name: "cache".into(),
+                        mem: m(256 * MIB),
+                        pods: vec![KubePod {
+                            name: Some("redis-0".into()),
+                            mem: m(256 * MIB),
+                            limit: Some(256 * MIB),
+                            limit_id: Some("pod:redis".into()),
+                            containers: vec![redis],
+                            ..Default::default()
+                        }],
+                    },
+                ],
+                ..Default::default()
+            }],
+            ..Default::default()
+        }],
+        limits: vec![
+            LimitStatus {
+                id: "ctr:web/app".into(),
+                kind: LimitKind::Container,
+                label: "web-7f9c/app".into(),
+                usage: m(GIB + 300 * MIB),
+                limit: Measured::exact(GIB + 512 * MIB, "memory.max"),
+                pct: Some(86.7),
+                forecast: Some(LimitForecast {
+                    eta_s: 240,
+                    confidence: 0.91,
+                    rate_per_min: 50.0 * MIB as f64,
+                    window_s: 300,
+                    ..Default::default()
+                }),
+                state: LimitState::Near,
+                ..Default::default()
+            },
+            LimitStatus {
+                id: "ctr:cache/redis".into(),
+                kind: LimitKind::Container,
+                label: "redis-0/redis".into(),
+                usage: m(256 * MIB),
+                limit: Measured::exact(256 * MIB, "memory.max"),
+                pct: Some(100.0),
+                state: LimitState::AtLimit,
+                oom_kills: Measured::exact(2, "memory.events oom_kill"),
+                ..Default::default()
+            },
+            LimitStatus {
+                id: "pod:web".into(),
+                kind: LimitKind::Pod,
+                label: "default/web-7f9c".into(),
+                usage: m(GIB + 390 * MIB),
+                limit: Measured::exact(2 * GIB, "memory.max"),
+                pct: Some(67.9),
+                state: LimitState::Ok,
+                ..Default::default()
+            },
+        ],
+        vm_slack: vec![VmSlack {
+            sandbox_id: "vz:claudevm".into(),
+            label: "Claude desktop VM".into(),
+            runtime: "virtualization.framework".into(),
+            vm_footprint: Measured::exact(GIB + 500 * MIB, "ri_phys_footprint (lower bound)"),
+            containers: Measured::exact(600 * MIB, "Σ container memory"),
+            configured: Some(4 * GIB),
+            slack: Measured::estimate(900 * MIB, "VM footprint − containers"),
+            summary: "Claude desktop VM holds 1.5 GiB for 600 MiB of containers: ~900 MiB of slack (configured 4 GiB)"
+                .into(),
+            ..Default::default()
+        }],
+        stale_containers: vec![StaleContainer {
+            sandbox_id: "docker:pg-test".into(),
+            name: "pg-test".into(),
+            engine: "docker".into(),
+            image: "postgres:16".into(),
+            state: "exited".into(),
+            age_s: Some(3 * 86_400),
+            disk: Measured::exact(420 * MIB, "docker system df"),
+            exit_code: Some(0),
+            reason: "exited 3 days ago; its writable layer still uses disk".into(),
+            ..Default::default()
+        }],
+        namespaces: NamespaceReport {
+            reference_source: "oomtop's own namespaces".into(),
+            sets: vec![NamespaceSet {
+                id: "ns:1".into(),
+                differs: vec![NsKind::Pid, NsKind::Net, NsKind::Mnt],
+                member_count: 12,
+                mem_total: Measured::exact(2 * GIB + 300 * MIB, "Σ PSS"),
+                label: "kind node dev-control-plane".into(),
+                ..Default::default()
+            }],
+            in_reference: 140,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    s
+}
+
 /// Protect context matching the fixture (oomtop's pid/uid, its shell as ancestor).
 pub fn protect() -> oomtop_core::actions::ProtectContext {
     oomtop_core::actions::ProtectContext {

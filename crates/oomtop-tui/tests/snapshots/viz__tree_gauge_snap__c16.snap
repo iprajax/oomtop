@@ -1,0 +1,104 @@
+---
+source: crates/oomtop-tui/tests/viz.rs
+expression: "sweep(Mode :: C16, 9, draw_gauges)"
+---
+=== 60 columns
+  node lima-oomtop  [|||||||||||·····| 70% of 3.0G]
+....................abbbbbbbbbbbaaaaac............a
+  ├ kube-system                        410M
+..aa
+  │ └ coredns-5d78c [||||············| 22% of 170M]
+..aaaa..............a....aaaaaaaaaaaac............a
+  └ studio          [||||||||||······| 60% of 2.5G]
+..aa................a..........aaaaaac............a
+    ├ web-7f9c      [||||||||||···◇··| 62% of 2.0G  ~4 min]
+..aaaa..............a..........aaa.aac............bbbbbbbba
+    │ ├ nginx       [|||·············| 18% of 512M]
+..aaaaaa............a...aaaaaaaaaaaaac............a
+▸   │ └ app         [|||||||||||···┃◇  77% of 1.5G  ~9 min]
+ddaaaaaaddddddddddd.abbbbbbbbbbbaaac.c............bbbbbbbba
+↺   └ worker-0      [|||||||||||||┃||  117% of 256M  over]
+ccaaaaccccccccccccc.aeeeeeeeeeeeeeceeccccccccccccccbbbbbba
+
+
+--- legend
+a = fg:DarkGray
+b = fg:Yellow
+c = bold
+d = reverse
+e = fg:Red bold
+=== 80 columns
+  node lima-oomtop  [|||||||||||||||||·······| 70% of 3.0G]
+....................abbbbbbbbbbbbbbbbbaaaaaaac............a
+  ├ kube-system                                410M
+..aa
+  │ └ coredns-5d78c [|||||···················| 22% of 170M]
+..aaaa..............a.....aaaaaaaaaaaaaaaaaaac............a
+  └ studio          [||||||||||||||··········| 60% of 2.5G]
+..aa................a..............aaaaaaaaaac............a
+    ├ web-7f9c      [|||||||||||||||······◇··| 62% of 2.0G  ~4 min]
+..aaaa..............a...............aaaaaa.aac............bbbbbbbba
+    │ ├ nginx       [||||····················| 18% of 512M]
+..aaaaaa............a....aaaaaaaaaaaaaaaaaaaac............a
+▸   │ └ app         [|||||||||||||||||·····┃◇  77% of 1.5G  ~9 min]
+ddaaaaaaddddddddddd.abbbbbbbbbbbbbbbbbaaaaac.c............bbbbbbbba
+↺   └ worker-0      [||||||||||||||||||||┃|||  117% of 256M  over]
+ccaaaaccccccccccccc.aeeeeeeeeeeeeeeeeeeeeceeeccccccccccccccbbbbbba
+
+
+--- legend
+a = fg:DarkGray
+b = fg:Yellow
+c = bold
+d = reverse
+e = fg:Red bold
+=== 120 columns
+  node lima-oomtop  [|||||||||||||||||·······| 70% of 3.0G]
+....................abbbbbbbbbbbbbbbbbaaaaaaac............a
+  ├ kube-system                                410M
+..aa
+  │ └ coredns-5d78c [|||||···················| 22% of 170M]
+..aaaa..............a.....aaaaaaaaaaaaaaaaaaac............a
+  └ studio          [||||||||||||||··········| 60% of 2.5G]
+..aa................a..............aaaaaaaaaac............a
+    ├ web-7f9c      [|||||||||||||||······◇··| 62% of 2.0G  ~4 min]
+..aaaa..............a...............aaaaaa.aac............bbbbbbbba
+    │ ├ nginx       [||||····················| 18% of 512M]
+..aaaaaa............a....aaaaaaaaaaaaaaaaaaaac............a
+▸   │ └ app         [|||||||||||||||||·····┃◇  77% of 1.5G  ~9 min]
+ddaaaaaaddddddddddd.abbbbbbbbbbbbbbbbbaaaaac.c............bbbbbbbba
+↺   └ worker-0      [||||||||||||||||||||┃|||  117% of 256M  over]
+ccaaaaccccccccccccc.aeeeeeeeeeeeeeeeeeeeeceeeccccccccccccccbbbbbba
+
+
+--- legend
+a = fg:DarkGray
+b = fg:Yellow
+c = bold
+d = reverse
+e = fg:Red bold
+=== 200 columns
+  node lima-oomtop  [|||||||||||||||||·······| 70% of 3.0G]
+....................abbbbbbbbbbbbbbbbbaaaaaaac............a
+  ├ kube-system                                410M
+..aa
+  │ └ coredns-5d78c [|||||···················| 22% of 170M]
+..aaaa..............a.....aaaaaaaaaaaaaaaaaaac............a
+  └ studio          [||||||||||||||··········| 60% of 2.5G]
+..aa................a..............aaaaaaaaaac............a
+    ├ web-7f9c      [|||||||||||||||······◇··| 62% of 2.0G  ~4 min]
+..aaaa..............a...............aaaaaa.aac............bbbbbbbba
+    │ ├ nginx       [||||····················| 18% of 512M]
+..aaaaaa............a....aaaaaaaaaaaaaaaaaaaac............a
+▸   │ └ app         [|||||||||||||||||·····┃◇  77% of 1.5G  ~9 min]
+ddaaaaaaddddddddddd.abbbbbbbbbbbbbbbbbaaaaac.c............bbbbbbbba
+↺   └ worker-0      [||||||||||||||||||||┃|||  117% of 256M  over]
+ccaaaaccccccccccccc.aeeeeeeeeeeeeeeeeeeeeceeeccccccccccccccbbbbbba
+
+
+--- legend
+a = fg:DarkGray
+b = fg:Yellow
+c = bold
+d = reverse
+e = fg:Red bold

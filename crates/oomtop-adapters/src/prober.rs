@@ -4,7 +4,9 @@
 //!   and bounded per probe in count and time;
 //! - GGUF-header KV estimates are cached per (file, ctx, KV type);
 //! - vLLM token counters are kept to derive tok/s;
-//! - container engines refresh every 10 s within a time budget, rotating which containers get stats.
+//! - container engines refresh every 10 s within a time budget, rotating which containers get stats;
+//! - the Kubernetes adapter ([`crate::k8s`]) re-reads kubeconfig and calls callable (loopback plain-HTTP)
+//!   contexts every 10 s, within two adapter timeouts, only when something Kubernetes-shaped runs.
 //!
 //! [`crate::probe`] uses one process-wide `Prober`, so callers get caching without holding state.
 
@@ -133,6 +135,20 @@ pub struct Prober {
     seatbelt: HashMap<ProcId, bool>,
     /// Sandbox API sockets (Firecracker) that did not answer.
     sandbox_backoff: HashMap<ProcId, Backoff>,
+    kube: KubeCache,
+    /// `$KUBECONFIG` at construction (the kubeconfig search path).
+    kubeconfig_var: Option<String>,
+}
+
+#[derive(Debug, Default)]
+struct KubeCache {
+    at: Option<Instant>,
+    contexts: Vec<oomtop_core::cluster::KubeContextSummary>,
+    data: Vec<oomtop_core::cluster::KubeApiData>,
+    status: Option<SourceStatus>,
+    /// Consecutive failed refreshes of live contexts (backs off like a model server).
+    failures: u32,
+    until: Option<Instant>,
 }
 
 impl Default for Prober {
@@ -151,6 +167,8 @@ impl Prober {
             engines: EngineCache::default(),
             seatbelt: HashMap::new(),
             sandbox_backoff: HashMap::new(),
+            kube: KubeCache::default(),
+            kubeconfig_var: std::env::var("KUBECONFIG").ok(),
         }
     }
 
@@ -179,6 +197,7 @@ impl Prober {
                 &mut status,
             );
             self.engines(s, opts, &mut sandboxes, &mut status);
+            self.kube(s, opts, &mut status);
             let cache = &mut self.seatbelt;
             let seatbelt = detect_seatbelt(s, &sandboxes, self.env.uid, |id| {
                 if let Some(&v) = cache.get(&id) {
@@ -193,11 +212,139 @@ impl Prober {
             sandboxes.extend(seatbelt);
         }
         self.gc(s);
+        let (containers, kube_contexts, kube) = if opts.http {
+            (
+                self.engines
+                    .engines
+                    .iter()
+                    .flat_map(|e| e.infos.iter().cloned())
+                    .collect(),
+                self.kube.contexts.clone(),
+                self.kube.data.clone(),
+            )
+        } else {
+            Default::default()
+        };
         Probe {
             model_servers,
             sandboxes,
             status,
             process_model_files: files,
+            containers,
+            kube_contexts,
+            kube,
+        }
+    }
+
+    /// The Kubernetes adapter (SPEC §11, §13): kubeconfig verdicts and API data of callable contexts.
+    fn kube(&mut self, s: &Snapshot, opts: &ProbeOptions, status: &mut BTreeMap<String, SourceStatus>) {
+        use crate::k8s;
+        let containers: Vec<oomtop_core::cluster::ContainerInfo> = self
+            .engines
+            .engines
+            .iter()
+            .flat_map(|e| e.infos.iter().cloned())
+            .collect();
+        if !k8s::wanted(s, &containers) {
+            self.kube = KubeCache::default();
+            return;
+        }
+        let due = self
+            .kube
+            .at
+            .is_none_or(|t| t.elapsed() >= self.cfg.engine_refresh);
+        if due {
+            let paths = k8s::kubeconfig_paths(self.kubeconfig_var.as_deref(), self.env.home.as_deref());
+            let (cfg, notes) = k8s::load_kubeconfig(&paths);
+            let verdicts = k8s::judge(&cfg, &k8s::read_token_file);
+            self.kube.contexts = verdicts.iter().map(|v| v.summary()).collect();
+            let live: Vec<&k8s::ContextVerdict> = verdicts
+                .iter()
+                .filter(|v| matches!(v.verdict, k8s::Verdict::Live { .. }))
+                .take(k8s::MAX_LIVE_CONTEXTS)
+                .collect();
+            let backing_off = self.kube.until.is_some_and(|u| Instant::now() < u);
+            let mut data = Vec::new();
+            if !backing_off {
+                let start = Instant::now();
+                let budget = opts.effective_timeout() * 2;
+                let now_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0);
+                for v in &live {
+                    let left = budget.saturating_sub(start.elapsed());
+                    if left.is_zero() {
+                        break;
+                    }
+                    data.push(k8s::fetch(v, opts.effective_timeout(), left, now_ms));
+                }
+                let failed = !data.is_empty()
+                    && data
+                        .iter()
+                        .all(|d| matches!(d.status, SourceStatus::Unavailable(_)));
+                if failed {
+                    self.kube.failures = self.kube.failures.saturating_add(1);
+                    let delay = BACKOFF_BASE
+                        .saturating_mul(1u32 << (self.kube.failures - 1).min(8))
+                        .min(BACKOFF_MAX);
+                    self.kube.until = Some(Instant::now() + delay);
+                } else {
+                    self.kube.failures = 0;
+                    self.kube.until = None;
+                }
+                self.kube.data = data;
+            }
+            let n = self.kube.contexts.len();
+            let local = self.kube.contexts.iter().filter(|c| c.local).count();
+            let note = if notes.is_empty() {
+                String::new()
+            } else {
+                format!("; {}", notes.join("; "))
+            };
+            self.kube.status = Some(if n == 0 {
+                SourceStatus::Unavailable(format!(
+                    "no kubeconfig contexts ({}){note}",
+                    if paths.is_empty() {
+                        "no kubeconfig path".to_string()
+                    } else {
+                        paths
+                            .iter()
+                            .map(|p| p.display().to_string())
+                            .collect::<Vec<_>>()
+                            .join(":")
+                    }
+                ))
+            } else if live.is_empty() {
+                SourceStatus::Unavailable(format!(
+                    "{n} contexts, {local} local, none callable (local API servers use HTTPS; oomtop has no TLS                      stack){note}"
+                ))
+            } else if backing_off {
+                SourceStatus::Partial("API failed recently; retrying later".into())
+            } else {
+                let bad: Vec<String> = self
+                    .kube
+                    .data
+                    .iter()
+                    .filter_map(|d| match &d.status {
+                        SourceStatus::Available => None,
+                        SourceStatus::Partial(r) | SourceStatus::Unavailable(r) => {
+                            Some(format!("{}: {r}", d.context))
+                        }
+                    })
+                    .collect();
+                if bad.is_empty() {
+                    SourceStatus::Available
+                } else if bad.len() == self.kube.data.len() {
+                    SourceStatus::Unavailable(bad.join("; "))
+                } else {
+                    SourceStatus::Partial(bad.join("; "))
+                }
+            });
+            self.kube.at = Some(Instant::now());
+        }
+        if let Some(st) = &self.kube.status {
+            status.insert("adapter.k8s".into(), st.clone());
         }
     }
 

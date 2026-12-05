@@ -24,8 +24,10 @@ use oomtop_core::headline::{input_from, render as render_headline, Headline};
 use oomtop_core::headroom::{compute, is_reclaim_candidate, Headroom, HeadroomConfig};
 use oomtop_core::history::History;
 use oomtop_core::modes::{signals, Mode, ModeMachine};
+use oomtop_core::pivot::{pivot, PivotBucket, PivotKey};
 use oomtop_core::query::{
-    eval, link_entities, parse_filter, understand, EntityView, Expr, Intent, Metric, VocabEntity, Vocabulary,
+    eval, link_entities, parse_filter, understand, EntityView, Expr, Intent, Metric, TimeMetric, VocabEntity,
+    Vocabulary,
 };
 use oomtop_core::ranking::{
     explain_rank, group_anomaly_score, group_candidates_with, query_scores, rank, ColdStartPriors,
@@ -50,16 +52,22 @@ pub enum View {
     Sandboxes,
     Reclaim,
     Timeline,
+    /// Treemap of groups (area = footprint, hatching = staleness, accent = reclaimable).
+    Map,
+    /// Ports, tunnels, findings and the client × server matrix (SPEC §5 "Network").
+    Network,
 }
 
 impl View {
-    pub const ALL: [View; 6] = [
+    pub const ALL: [View; 8] = [
         View::Home,
         View::Processes,
         View::Models,
         View::Sandboxes,
         View::Reclaim,
         View::Timeline,
+        View::Map,
+        View::Network,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -69,6 +77,8 @@ impl View {
             View::Sandboxes => "Sandboxes",
             View::Reclaim => "Reclaim",
             View::Timeline => "Timeline",
+            View::Map => "Map",
+            View::Network => "Network",
         }
     }
     pub fn from_action(a: &str) -> Option<View> {
@@ -79,6 +89,8 @@ impl View {
             "view:sandboxes" => View::Sandboxes,
             "view:reclaim" => View::Reclaim,
             "view:timeline" => View::Timeline,
+            "view:map" => View::Map,
+            "view:network" | "view:ports" => View::Network,
             _ => return None,
         })
     }
@@ -173,6 +185,10 @@ pub enum RowKey {
     ReclaimAll,
     /// A row of the scrubbed timeline frame (informational).
     Past(String),
+    /// A pivot bucket on Home (`b`): owner / project / kind / sandbox / cohort key.
+    Bucket(String),
+    /// A listening socket in the Network view: `proto/port/pid/path`.
+    Listener(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -334,10 +350,16 @@ pub enum HomeSort {
     Gpu,
     Idle,
     Reclaim,
+    /// Time and staleness (SPEC §5): oldest, least-used (duty ascending), most idle rent, most stale first.
+    Age,
+    Duty,
+    Rent,
+    Stale,
 }
 
 impl HomeSort {
-    /// Parses a sort key (`:sort`, layout `sort`): rank | footprint | gpu | cpu | name | idle | reclaim.
+    /// Parses a sort key (`:sort`, layout `sort`): rank | footprint | gpu | cpu | name | idle | reclaim |
+    /// age | duty | rent | stale.
     pub fn parse(s: &str) -> Option<HomeSort> {
         Some(match s.to_lowercase().as_str() {
             "rank" => HomeSort::Rank,
@@ -347,6 +369,22 @@ impl HomeSort {
             "gpu" => HomeSort::Gpu,
             "idle" => HomeSort::Idle,
             "reclaim" => HomeSort::Reclaim,
+            other => match oomtop_core::query::TimeMetric::parse(other)? {
+                TimeMetric::Age => HomeSort::Age,
+                TimeMetric::Duty => HomeSort::Duty,
+                TimeMetric::Rent => HomeSort::Rent,
+                TimeMetric::Stale => HomeSort::Stale,
+            },
+        })
+    }
+
+    /// The time metric of a time sort.
+    pub fn time_metric(self) -> Option<TimeMetric> {
+        Some(match self {
+            HomeSort::Age => TimeMetric::Age,
+            HomeSort::Duty => TimeMetric::Duty,
+            HomeSort::Rent => TimeMetric::Rent,
+            HomeSort::Stale => TimeMetric::Stale,
             _ => return None,
         })
     }
@@ -360,6 +398,10 @@ impl HomeSort {
             HomeSort::Gpu => "gpu",
             HomeSort::Idle => "idle",
             HomeSort::Reclaim => "reclaim",
+            HomeSort::Age => "age",
+            HomeSort::Duty => "duty",
+            HomeSort::Rent => "rent",
+            HomeSort::Stale => "stale",
         }
     }
 }
@@ -371,6 +413,54 @@ pub enum ProcSort {
     Cpu,
     Pid,
     Name,
+    /// Oldest first.
+    Age,
+    /// Least CPU time per hour of life first.
+    Duty,
+    /// Most idle rent (GiB-hours) first.
+    Rent,
+}
+
+/// What the Timeline view draws (`v` cycles): the scrubbable ranked list, lifelines, or memory strata.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TimelineMode {
+    #[default]
+    List,
+    Lifelines,
+    Strata,
+}
+
+impl TimelineMode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TimelineMode::List => "list",
+            TimelineMode::Lifelines => "lifelines",
+            TimelineMode::Strata => "strata",
+        }
+    }
+}
+
+/// Where the arrow keys go in the Network view: the ports table or the client × server matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NetFocus {
+    #[default]
+    Ports,
+    Matrix,
+}
+
+/// A row-order transition in flight (UX §8 motion): rows glide from their old place for ~150 ms.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Glide {
+    pub motion: crate::viz::motion::RowMotion,
+    /// Input clock when the re-sort happened.
+    pub started_ms: u64,
+}
+
+/// The treemap as last drawn: tile layout and the row each input item stands for (arrow-key navigation).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MapNav {
+    pub layout: crate::viz::treemap::TreemapLayout,
+    pub keys: Vec<RowKey>,
 }
 
 /// A "Your things" chip (UX §5.5): pinned + top-affinity running entities, aggregated by fingerprint.
@@ -431,9 +521,12 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("mode", "pin a mode: :mode pressure | auto"),
     (
         "sort",
-        "sort: rank | footprint | gpu | cpu | name | idle | reclaim | pid | resident",
+        "sort: rank | footprint | gpu | cpu | name | idle | reclaim | age | duty | rent | stale | pid | resident",
     ),
     ("layout", "switch layout: :layout llm-dev | adaptive"),
+    ("pivot", "group Home by: :pivot owner | project | kind | sandbox | cohort | off"),
+    ("map", "treemap of groups (area = memory)"),
+    ("network", "ports, tunnels and who talks to whom"),
     ("filter", "apply a filter: :filter kind:daemon"),
     ("clear", "clear the filter"),
     ("save", "save the current filter as an alias: :save gpu-work"),
@@ -509,6 +602,10 @@ pub fn fkey_label(action: &str) -> &'static str {
         "view:models" => "Models",
         "view:sandboxes" => "Sandbox",
         "view:timeline" => "Timeline",
+        "view:map" => "Map",
+        "view:network" => "Net",
+        "pivot" => "GroupBy",
+        "timeline-mode" => "Mode",
         "headline-action" => "Action",
         _ => "",
     }
@@ -540,6 +637,9 @@ pub fn sort_choices(view: View) -> &'static [(&'static str, &'static str)] {
             ("resident", "resident (RSS)"),
             ("pid", "process id"),
             ("name", "name"),
+            ("age", "age (oldest first)"),
+            ("duty", "duty cycle (least used first)"),
+            ("rent", "idle rent, GiB-hours"),
         ],
         _ => &[
             ("rank", "personalized rank (default)"),
@@ -549,6 +649,10 @@ pub fn sort_choices(view: View) -> &'static [(&'static str, &'static str)] {
             ("idle", "idle time"),
             ("reclaim", "reclaimable memory"),
             ("name", "name"),
+            ("age", "age (oldest first)"),
+            ("duty", "duty cycle (least used first)"),
+            ("rent", "idle rent, GiB-hours"),
+            ("stale", "staleness (most stale first)"),
         ],
     }
 }
@@ -581,6 +685,11 @@ const DEFAULT_HINTS: &[(&str, &str)] = &[
     ("undo", "u"),
     ("pin-mode", "M"),
     ("view:reclaim", "5"),
+    ("view:map", "7"),
+    ("view:network", "8"),
+    ("pivot", "b"),
+    ("timeline-mode", "v"),
+    ("stream", "s"),
 ];
 
 /// Double-click window.
@@ -640,6 +749,89 @@ impl DiskModel {
             .iter()
             .find(|p| p.model_files.iter().any(|f| hit(f)))
             .map(|p| p.name.clone())
+    }
+}
+
+fn plural(n: u32) -> &'static str {
+    if n == 1 {
+        ""
+    } else {
+        "s"
+    }
+}
+
+/// "tcp 11434 (all interfaces)" / "unix /tmp/ollama.sock".
+pub fn listener_where(l: &oomtop_core::net::Listener) -> String {
+    match l.path.as_deref() {
+        Some(p) if l.proto == oomtop_core::net::Proto::Unix => format!("unix {p}"),
+        _ => format!("{} {} ({})", l.proto.as_str(), l.port, l.scope.as_str()),
+    }
+}
+
+/// Duty cycle as text: "<0.1%", "0.4%", "12%".
+pub fn duty_text(d: f64) -> String {
+    if !d.is_finite() {
+        "n/a".into()
+    } else if d < 0.1 {
+        "<0.1%".into()
+    } else if d < 10.0 {
+        format!("{d:.1}%")
+    } else {
+        format!("{d:.0}%")
+    }
+}
+
+/// Stable identity of a listener row: `proto/port/pid/path`.
+pub fn listener_key(l: &oomtop_core::net::Listener) -> String {
+    format!(
+        "{}/{}/{}/{}",
+        l.proto.as_str(),
+        l.port,
+        l.owner.pid,
+        l.path.as_deref().unwrap_or("")
+    )
+}
+
+/// Order of two time-metric values (SPEC §5): larger first except `duty` (least used first); unknown last.
+pub fn cmp_time(m: TimeMetric, x: Option<f64>, y: Option<f64>) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (x, y) {
+        (Some(x), Some(y)) => {
+            let o = x.partial_cmp(&y).unwrap_or(Ordering::Equal);
+            if m.descending() {
+                o.reverse()
+            } else {
+                o
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// A process's time metric (age, duty, rent; processes have no staleness score of their own).
+pub fn process_time(p: &Process, m: TimeMetric) -> Option<f64> {
+    match m {
+        TimeMetric::Age => p.age_s.value.map(|a| a as f64),
+        TimeMetric::Duty => p.duty_pct.value,
+        TimeMetric::Rent => p.idle_rent_gib_h.value,
+        TimeMetric::Stale => None,
+    }
+}
+
+/// Adds the time metrics of a process to a hand-built [`EntityView`] so `age>1d duty<1% rent>10` filter the
+/// Processes view too.
+trait WithProcessTimes {
+    fn with_process_times(self, p: &Process) -> Self;
+}
+
+impl WithProcessTimes for EntityView {
+    fn with_process_times(mut self, p: &Process) -> Self {
+        for m in [TimeMetric::Age, TimeMetric::Duty, TimeMetric::Rent] {
+            self.set_time_value(m, process_time(p, m));
+        }
+        self
     }
 }
 
@@ -802,6 +994,45 @@ pub struct App {
     pub fkeys: Vec<Option<String>>,
     /// Processes view as a parent → child tree (F5), like htop's tree mode.
     pub proc_tree: bool,
+    /// Home grouped by a pivot key (`b` cycles owner → project → kind → sandbox → cohort → off).
+    pub pivot: Option<PivotKey>,
+    /// Pivot buckets of the last rebuild (Home, Map) holding only the groups that pass the filter.
+    pub buckets: Vec<PivotBucket>,
+    /// Buckets opened on Home (closed buckets show their totals only).
+    pub open_buckets: HashSet<String>,
+    /// What the Timeline view draws (`v`).
+    pub timeline_mode: TimelineMode,
+    /// Strata drawn as a streamgraph (`s`); off = stacked from zero (the default).
+    pub stream: bool,
+    /// The Map is zoomed into this group's processes (enter), `esc` zooms out.
+    pub map_zoom: Option<String>,
+    /// The treemap as last drawn, for arrow-key navigation between rectangles.
+    pub map_nav: RefCell<Option<MapNav>>,
+    /// Network view: arrows move in the ports table or in the matrix.
+    pub net_focus: NetFocus,
+    /// The client × server matrix as last drawn (slot order for the arrow keys, mouse hit-testing).
+    pub net_matrix: RefCell<Option<crate::viz::matrix::MatrixLayout>>,
+    /// Selected matrix cell, (client, server) indexes into `snapshot.net.links`.
+    pub matrix_sel: Option<(usize, usize)>,
+    /// Per group: active (CPU ≥ 1 % of a core) in each history point, oldest first (Lifelines).
+    pub activity: HashMap<String, Vec<bool>>,
+    /// Seconds the activity bitmaps span.
+    pub activity_span_s: f64,
+    /// Footprint of each group over the whole history window (Strata), oldest first; 0 where absent.
+    pub history_series: HashMap<String, Vec<u64>>,
+    /// Timestamps of the history points behind [`App::history_series`].
+    pub history_t: Vec<u64>,
+    /// Memory in use (total − available) at each history point; NaN where unknown.
+    pub history_used: Vec<f64>,
+    /// Strata brush: `(start, end)` history-point indexes; `None` = the last quarter of the window.
+    pub brush: Option<(usize, usize)>,
+    /// Rows may glide on a re-sort (set by the event loop: `appearance.motion = auto`, not over SSH, not on
+    /// `TERM=dumb`). Off in tests and headless renders.
+    pub glide_allowed: bool,
+    /// The re-sort transition in flight, if any.
+    pub glide: Option<Glide>,
+    /// Clock of the frame being drawn (input clock ms), set by the loop before each draw.
+    pub frame_ms: Cell<Option<u64>>,
 }
 
 impl App {
@@ -819,7 +1050,7 @@ impl App {
             weights: RankWeights::default(),
             protect: ProtectContext::default(),
             headroom_cfg: HeadroomConfig::default(),
-            motion: Motion::Marks,
+            motion: Motion::Auto,
             sparklines: Sparklines::Braille,
             compact_density: false,
             header_rows: Vec::new(),
@@ -893,6 +1124,25 @@ impl App {
             layout: None,
             fkeys: fkey_actions(&oomtop_config::keymap::preset("default").unwrap_or_default()),
             proc_tree: false,
+            pivot: None,
+            buckets: Vec::new(),
+            open_buckets: HashSet::new(),
+            timeline_mode: TimelineMode::List,
+            stream: false,
+            map_zoom: None,
+            map_nav: RefCell::new(None),
+            net_focus: NetFocus::Ports,
+            net_matrix: RefCell::new(None),
+            matrix_sel: None,
+            activity: HashMap::new(),
+            activity_span_s: 0.0,
+            history_series: HashMap::new(),
+            history_t: Vec::new(),
+            history_used: Vec::new(),
+            brush: None,
+            glide_allowed: false,
+            glide: None,
+            frame_ms: Cell::new(None),
         };
         app.apply_config(cfg);
         app
@@ -1077,7 +1327,12 @@ impl App {
                 let sb = self.snapshot.sandboxes.iter().find(|s| s.id == *id)?;
                 sb.host_pids.first().and_then(|p| self.snapshot.group_of(*p))
             }
-            RowKey::ReclaimAll => None,
+            RowKey::ReclaimAll | RowKey::Bucket(_) => None,
+            RowKey::Listener(k) => self
+                .listener(k)
+                .and_then(|l| l.group_id.as_deref())
+                .and_then(|g| self.group(g))
+                .or_else(|| self.listener(k).and_then(|l| self.snapshot.group_of(l.owner))),
         }
     }
 
@@ -1135,7 +1390,7 @@ impl App {
 
         // One-refresh change markers: compared against the previous snapshot (old index still in place).
         self.changed.clear();
-        if self.motion == Motion::Marks && had_snapshot && self.snapshot.taken_at_ms != now {
+        if self.motion != Motion::None && had_snapshot && self.snapshot.taken_at_ms != now {
             for g in &snapshot.groups {
                 let (Some(cur), Some(p)) = (
                     g.totals.footprint.value,
@@ -1177,6 +1432,7 @@ impl App {
 
         self.compute_dup_labels();
         self.series_from(history);
+        self.activity_from(history);
         self.anomaly_from(history);
         self.causes = explain(&self.snapshot, history);
         self.rank_home();
@@ -1256,6 +1512,102 @@ impl App {
             sparks.insert(g.id.clone(), series);
         }
         self.sparks = sparks;
+        // Strata: the whole window for the groups that can be stacked (the largest by footprint now).
+        self.history_t = pts.iter().map(|p| p.t_ms).collect();
+        let total = self.snapshot.memory.total.value;
+        self.history_used = pts
+            .iter()
+            .map(|p| match (total, p.available) {
+                (Some(t), Some(a)) => t.saturating_sub(a) as f64,
+                _ => f64::NAN,
+            })
+            .collect();
+        let mut big: Vec<&Group> = self.snapshot.groups.iter().collect();
+        big.sort_by_key(|g| std::cmp::Reverse(g.totals.footprint.value.unwrap_or(0)));
+        self.history_series.clear();
+        for g in big.into_iter().take(24) {
+            let key = oomtop_core::history::group_key(&g.id);
+            let series: Vec<u64> = pts
+                .iter()
+                .map(|p| {
+                    p.group_keys
+                        .binary_search_by_key(&key, |(k, _)| *k)
+                        .map(|i| p.group_keys[i].1)
+                        .unwrap_or(0)
+                })
+                .collect();
+            self.history_series.insert(g.id.clone(), series);
+        }
+        if let Some((a, b)) = self.brush {
+            let n = self.history_t.len();
+            if b >= n || a >= b {
+                self.brush = None;
+            }
+        }
+    }
+
+    /// The Strata brush as `(start, end)` history indexes (defaults to the last quarter of the window).
+    pub fn brush_range(&self) -> Option<(usize, usize)> {
+        let n = self.history_t.len();
+        if n < 2 {
+            return None;
+        }
+        Some(self.brush.unwrap_or_else(|| {
+            let w = (n / 4).max(1);
+            (n - 1 - w, n - 1)
+        }))
+    }
+
+    /// Moves the Strata brush by `delta` history points, keeping its width.
+    fn move_brush(&mut self, delta: isize) {
+        let n = self.history_t.len();
+        let Some((a, b)) = self.brush_range() else { return };
+        let w = b - a;
+        let na = (a as isize + delta).clamp(0, (n - 1 - w) as isize) as usize;
+        self.brush = Some((na, na + w));
+    }
+
+    /// Widens (`+`) or narrows (`-`) the Strata brush around its end.
+    fn resize_brush(&mut self, delta: isize) {
+        let n = self.history_t.len();
+        let Some((a, b)) = self.brush_range() else { return };
+        let w = ((b - a) as isize + delta).clamp(1, n as isize - 1) as usize;
+        let a = b.saturating_sub(w);
+        self.brush = Some((a, a + w.min(n - 1)));
+    }
+
+    /// Per-group activity over the history window (Lifelines): a history point counts as active for a group
+    /// when one of its processes among the recorded top processes used ≥ 1 % of a core. Once per sample.
+    fn activity_from(&mut self, history: &History) {
+        self.activity.clear();
+        self.activity_span_s = 0.0;
+        let n = history.len();
+        let (Some(first), Some(last)) = (history.iter().next(), history.last()) else {
+            return;
+        };
+        if n < 2 {
+            return;
+        }
+        self.activity_span_s = last.t_ms.saturating_sub(first.t_ms) as f64 / 1000.0;
+        let mut owner: HashMap<ProcId, usize> = HashMap::new();
+        for (gi, g) in self.snapshot.groups.iter().enumerate() {
+            for m in &g.members {
+                owner.insert(m.id, gi);
+            }
+        }
+        let mut bits: HashMap<usize, Vec<bool>> = HashMap::new();
+        for (i, p) in history.iter().enumerate() {
+            for pp in p.procs.iter().filter(|pp| pp.cpu_permille >= 10) {
+                if let Some(gi) = owner.get(&ProcId::new(pp.pid, pp.start_time)) {
+                    bits.entry(*gi).or_insert_with(|| vec![false; n])[i] = true;
+                }
+            }
+        }
+        for (gi, b) in bits {
+            if let Some(g) = self.snapshot.groups.get(gi) {
+                self.activity.insert(g.id.clone(), b);
+            }
+        }
     }
 
     fn entity_view(&self, g: &Group) -> EntityView {
@@ -1300,6 +1652,7 @@ impl App {
             state,
             sandbox: None,
         }
+        .with_process_times(p)
     }
 
     fn matches_filter_group(&self, g: &Group) -> bool {
@@ -1409,6 +1762,19 @@ impl App {
                         r.moved = false;
                     }
                 }
+            }
+            other if other.time_metric().is_some() => {
+                let m = other.time_metric().unwrap_or(TimeMetric::Age);
+                let val = |id: &str| self.group(id).and_then(|g| m.of_group(g));
+                scored.sort_by(|(a, _), (b, _)| cmp_time(m, val(a), val(b)).then(a.cmp(b)));
+                self.ranked = scored
+                    .into_iter()
+                    .map(|(id, score)| RankedRow {
+                        id,
+                        score,
+                        moved: false,
+                    })
+                    .collect();
             }
             other => {
                 let key = |id: &str| -> (i64, String) {
@@ -1692,7 +2058,47 @@ impl App {
             .clone()
             .or_else(|| self.rows.get(self.selected).map(|r| r.key.clone()));
         let mut rows: Vec<Row> = Vec::new();
+        if self.view == View::Home || self.view == View::Map {
+            self.rebuild_buckets();
+        }
+        if self.map_zoom.as_ref().is_some_and(|z| self.group(z).is_none()) {
+            self.map_zoom = None;
+        }
+        let member_rows = |app: &App, gid: &str, depth: u8, rows: &mut Vec<Row>| {
+            let Some(g) = app.group(gid) else { return };
+            let mut members: Vec<&Process> = g.members.iter().filter_map(|m| app.process(m.id)).collect();
+            members.sort_by_key(|p| std::cmp::Reverse(p.mem.footprint_or_pss.value.unwrap_or(0)));
+            for p in members {
+                rows.push(Row {
+                    key: RowKey::Member(gid.to_string(), p.id),
+                    depth,
+                    moved: false,
+                });
+            }
+        };
         match self.view {
+            View::Home if self.pivot.is_some() => {
+                for b in &self.buckets {
+                    rows.push(Row {
+                        key: RowKey::Bucket(b.key.clone()),
+                        depth: 0,
+                        moved: false,
+                    });
+                    if !self.open_buckets.contains(&b.key) {
+                        continue;
+                    }
+                    for gid in &b.group_ids {
+                        rows.push(Row {
+                            key: RowKey::Group(gid.clone()),
+                            depth: 1,
+                            moved: false,
+                        });
+                        if self.expanded.contains(gid) {
+                            member_rows(self, gid, 2, &mut rows);
+                        }
+                    }
+                }
+            }
             View::Home => {
                 for r in &self.ranked {
                     let Some(g) = self.group(&r.id) else { continue };
@@ -1743,6 +2149,16 @@ impl App {
                             .then(a.id.pid.cmp(&b.id.pid))
                     }),
                     ProcSort::Pid => procs.sort_by_key(|p| p.id.pid),
+                    ProcSort::Age | ProcSort::Duty | ProcSort::Rent => {
+                        let m = match self.proc_sort {
+                            ProcSort::Age => TimeMetric::Age,
+                            ProcSort::Duty => TimeMetric::Duty,
+                            _ => TimeMetric::Rent,
+                        };
+                        procs.sort_by(|a, b| {
+                            cmp_time(m, process_time(a, m), process_time(b, m)).then(a.id.pid.cmp(&b.id.pid))
+                        })
+                    }
                     ProcSort::Name => procs.sort_by(|a, b| {
                         a.name
                             .to_lowercase()
@@ -1802,16 +2218,61 @@ impl App {
                     moved: false,
                 }));
             }
-            View::Timeline => {
-                if let Some(f) = self.timeline.current() {
-                    rows.extend(f.rows.iter().map(|r| Row {
-                        key: RowKey::Past(r.id.to_string()),
+            View::Timeline => match self.timeline_mode {
+                TimelineMode::List => {
+                    if let Some(f) = self.timeline.current() {
+                        rows.extend(f.rows.iter().map(|r| Row {
+                            key: RowKey::Past(r.id.to_string()),
+                            depth: 0,
+                            moved: false,
+                        }));
+                    }
+                }
+                TimelineMode::Lifelines => {
+                    // Your things first, the OS's own daemons after them (they all started at boot and would
+                    // otherwise fill the screen); within each, oldest first. Unknown ages last.
+                    let mut ids: Vec<&str> = self.ranked.iter().map(|r| r.id.as_str()).collect();
+                    let age = |id: &str| self.group(id).and_then(|g| TimeMetric::Age.of_group(g));
+                    let system = |id: &str| {
+                        self.group(id)
+                            .is_some_and(|g| g.kind == oomtop_core::model::GroupKind::System)
+                    };
+                    ids.sort_by(|a, b| {
+                        system(a)
+                            .cmp(&system(b))
+                            .then_with(|| cmp_time(TimeMetric::Age, age(a), age(b)))
+                    });
+                    rows.extend(ids.into_iter().map(|id| Row {
+                        key: RowKey::Group(id.to_string()),
                         depth: 0,
                         moved: false,
                     }));
                 }
+                TimelineMode::Strata => {
+                    rows.extend(self.strata_groups().into_iter().map(|id| Row {
+                        key: RowKey::Group(id),
+                        depth: 0,
+                        moved: false,
+                    }));
+                }
+            },
+            View::Map => match self.map_zoom.clone() {
+                Some(gid) => member_rows(self, &gid, 1, &mut rows),
+                None => rows.extend(self.map_groups().into_iter().map(|id| Row {
+                    key: RowKey::Group(id),
+                    depth: 0,
+                    moved: false,
+                })),
+            },
+            View::Network => {
+                rows.extend(self.listener_order().into_iter().map(|k| Row {
+                    key: RowKey::Listener(k),
+                    depth: 0,
+                    moved: false,
+                }));
             }
         }
+        self.start_glide(&rows);
         self.rows = rows;
         let restored = key.as_ref().and_then(|k| {
             self.rows.iter().position(|r| &r.key == k).or_else(|| match k {
@@ -1827,6 +2288,197 @@ impl App {
         self.selected_key = self.rows.get(self.selected).map(|r| r.key.clone());
     }
 
+    /// `b`: off → owner → project → kind → sandbox → cohort → off.
+    fn cycle_pivot(&mut self) {
+        let next = match self.pivot {
+            None => Some(PivotKey::ALL[0]),
+            Some(k) => {
+                let i = PivotKey::ALL.iter().position(|x| *x == k).unwrap_or(0);
+                PivotKey::ALL.get(i + 1).copied()
+            }
+        };
+        self.set_pivot(next);
+    }
+
+    pub fn set_pivot(&mut self, key: Option<PivotKey>) {
+        self.pivot = key;
+        self.open_buckets.clear();
+        self.map_zoom = None;
+        if !matches!(self.view, View::Home | View::Map) {
+            self.set_view(View::Home);
+        }
+        self.rows.clear();
+        self.selected = 0;
+        self.selected_key = None;
+        self.rebuild_rows();
+        let k = self.key_or("pivot", ":pivot");
+        self.status = Some(match key {
+            Some(p) => format!(
+                "grouped by {} — {} buckets, enter opens one ({k} for the next grouping)",
+                p.as_str(),
+                self.buckets.len()
+            ),
+            None => format!("grouping off ({k} groups by owner, project, kind, sandbox, cohort)"),
+        });
+    }
+
+    /// Pivot buckets for the current key (`b`), holding only groups that pass the filter, largest first.
+    fn rebuild_buckets(&mut self) {
+        let Some(key) = self.pivot else {
+            self.buckets.clear();
+            return;
+        };
+        let visible: HashSet<&str> = self.ranked.iter().map(|r| r.id.as_str()).collect();
+        let mut out = pivot(&self.snapshot, key);
+        for b in out.iter_mut() {
+            b.group_ids.retain(|id| visible.contains(id.as_str()));
+        }
+        out.retain(|b| !b.group_ids.is_empty());
+        let size = |b: &PivotBucket| -> u64 {
+            b.group_ids
+                .iter()
+                .filter_map(|id| self.group(id))
+                .filter_map(|g| g.totals.footprint.value)
+                .sum()
+        };
+        out.sort_by_cached_key(|b| (std::cmp::Reverse(size(b)), b.label.clone()));
+        self.buckets = out;
+    }
+
+    /// Bucket of a group under the active pivot.
+    pub fn bucket_of(&self, gid: &str) -> Option<&PivotBucket> {
+        self.buckets.iter().find(|b| b.group_ids.iter().any(|g| g == gid))
+    }
+
+    /// Groups on the Map, largest first (by bucket when a pivot is active); groups without a measured
+    /// footprint have no area and are left out.
+    pub fn map_groups(&self) -> Vec<String> {
+        let has_mem = |id: &str| {
+            self.group(id)
+                .and_then(|g| g.totals.footprint.value)
+                .is_some_and(|v| v > 0)
+        };
+        if self.pivot.is_some() {
+            return self
+                .buckets
+                .iter()
+                .flat_map(|b| b.group_ids.iter())
+                .filter(|id| has_mem(id))
+                .cloned()
+                .collect();
+        }
+        let mut ids: Vec<&str> = self
+            .ranked
+            .iter()
+            .map(|r| r.id.as_str())
+            .filter(|id| has_mem(id))
+            .collect();
+        ids.sort_by_key(|id| {
+            (
+                std::cmp::Reverse(self.group(id).and_then(|g| g.totals.footprint.value).unwrap_or(0)),
+                id.to_string(),
+            )
+        });
+        ids.into_iter().map(str::to_string).collect()
+    }
+
+    /// The groups the Strata chart stacks: the largest by footprint now (filter applied), at most 6.
+    pub fn strata_groups(&self) -> Vec<String> {
+        let mut ids = self.map_groups();
+        if self.pivot.is_some() {
+            ids.sort_by_key(|id| {
+                std::cmp::Reverse(self.group(id).and_then(|g| g.totals.footprint.value).unwrap_or(0))
+            });
+        }
+        ids.truncate(6);
+        ids
+    }
+
+    /// Listeners in display order: reachable from other machines first (all interfaces, then a specific
+    /// address), then loopback; by port within each. Keys as in [`listener_key`].
+    pub fn listener_order(&self) -> Vec<String> {
+        use oomtop_core::net::BindScope;
+        let mut ls: Vec<&oomtop_core::net::Listener> = self.snapshot.net.listeners.iter().collect();
+        let rank = |l: &oomtop_core::net::Listener| match l.scope {
+            BindScope::AllInterfaces => 0,
+            BindScope::Specific => 1,
+            BindScope::Loopback => 2,
+        };
+        ls.sort_by_key(|l| {
+            (
+                rank(l),
+                l.proto != oomtop_core::net::Proto::Tcp,
+                l.port,
+                l.owner.pid,
+            )
+        });
+        ls.into_iter().map(listener_key).collect()
+    }
+
+    /// The listener a [`RowKey::Listener`] names.
+    pub fn listener(&self, key: &str) -> Option<&oomtop_core::net::Listener> {
+        self.snapshot
+            .net
+            .listeners
+            .iter()
+            .find(|l| listener_key(l) == key)
+    }
+
+    /// Starts a glide when the rows are a re-ordering of the ones on screen (a re-sort), never on a view
+    /// change, an expand or a filter edit (rows appear or vanish there). Only with `appearance.motion = auto`
+    /// and when the loop allows it (not over SSH, not on `TERM=dumb`, see [`App::glide_allowed`]).
+    fn start_glide(&mut self, next: &[Row]) {
+        let Some(now) = self.input_clock_ms else {
+            return;
+        };
+        if self.motion != Motion::Auto
+            || !self.glide_allowed
+            || next.len() != self.rows.len()
+            || next.len() < 2
+        {
+            return;
+        }
+        let old: Vec<&RowKey> = self.rows.iter().map(|r| &r.key).collect();
+        let new: Vec<&RowKey> = next.iter().map(|r| &r.key).collect();
+        if old == new {
+            return;
+        }
+        let set: HashSet<&RowKey> = old.iter().copied().collect();
+        if !new.iter().all(|k| set.contains(k)) {
+            return;
+        }
+        let motion = crate::viz::motion::RowMotion::new(&old, &new);
+        self.glide = Some(Glide {
+            motion,
+            started_ms: now,
+        });
+    }
+
+    /// Offsets (in rows, positive = still below the final place) of every row at `now`, while a glide runs.
+    pub fn glide_offsets(&self, now: u64) -> Option<Vec<f64>> {
+        let g = self.glide.as_ref()?;
+        let elapsed = std::time::Duration::from_millis(now.saturating_sub(g.started_ms));
+        if g.motion.done(elapsed) || g.motion.len() != self.rows.len() {
+            return None;
+        }
+        Some(g.motion.offsets(elapsed))
+    }
+
+    /// The screen row each row is drawn on at `now` while a glide runs (see [`RowMotion::rows`]).
+    pub fn glide_rows(&self, now: u64) -> Option<Vec<i32>> {
+        let g = self.glide.as_ref()?;
+        let elapsed = std::time::Duration::from_millis(now.saturating_sub(g.started_ms));
+        if g.motion.done(elapsed) || g.motion.len() != self.rows.len() {
+            return None;
+        }
+        Some(g.motion.rows(elapsed))
+    }
+
+    /// A glide still needs frames at `now` (the loop redraws at ~60 Hz only while this is true).
+    pub fn animating(&self, now: u64) -> bool {
+        self.glide_offsets(now).is_some()
+    }
+
     fn select(&mut self, i: usize) {
         if self.rows.is_empty() {
             self.selected = 0;
@@ -1837,7 +2489,7 @@ impl App {
         self.selected_key = self.rows.get(self.selected).map(|r| r.key.clone());
     }
 
-    fn select_key(&mut self, key: RowKey) {
+    pub fn select_key(&mut self, key: RowKey) {
         if let Some(i) = self.rows.iter().position(|r| r.key == key) {
             self.select(i);
         }
@@ -1980,6 +2632,120 @@ impl App {
         if let Some(m) = &g.matched_by {
             out.push(format!("  grouped by {m} ({:?} confidence)", g.confidence).to_lowercase());
         }
+        let extra = self.time_place(g, usize::MAX);
+        if !extra.is_empty() {
+            out.push("Time and place".into());
+            out.extend(extra.into_iter().map(|l| format!("  {l}")));
+        }
+        out
+    }
+
+    /// Time and place of a group in sentences (SPEC §5): age / duty / idle rent, the staleness evidence
+    /// (`max_evidence` sentences), the cohort it was left in, duplicates, its listening ports with the
+    /// clients connected now, and the servers it talks to. Only what was collected; empty otherwise.
+    pub fn time_place(&self, g: &Group, max_evidence: usize) -> Vec<String> {
+        let f = &self.fmt;
+        let s = &self.snapshot;
+        let mut out = Vec::new();
+        let mut time: Vec<String> = Vec::new();
+        if let Some(a) = g.age_s.value {
+            time.push(format!("age {}", f.duration(a)));
+        }
+        if let Some(d) = g.duty_pct.value {
+            time.push(format!("duty {}", duty_text(d)));
+        }
+        if let Some(r) = g.idle_rent_gib_h.value.filter(|r| *r >= 0.05) {
+            time.push(format!("idle rent {r:.1} GiB·h"));
+        }
+        if !oomtop_core::staleness::not_collected(&g.age_s) && g.staleness.score >= 0.15 {
+            time.push(format!(
+                "stale {:.2}{}",
+                g.staleness.score,
+                if g.staleness.stale { " (stale)" } else { "" }
+            ));
+        }
+        if !time.is_empty() {
+            out.push(time.join(" · "));
+        }
+        for e in g.staleness.evidence.iter().take(max_evidence) {
+            out.push(format!("{} (weight {:.2})", e.sentence, e.weight));
+        }
+        // The cohort, unless the evidence already says it ("orphaned: left by …").
+        if let Some(c) = s.cohorts.iter().find(|c| c.group_ids.contains(&g.id)) {
+            if !g
+                .staleness
+                .evidence
+                .iter()
+                .any(|e| e.sentence.contains(&c.sentence))
+            {
+                out.push(c.sentence.clone());
+            }
+        }
+        if let Some(d) = s.duplicates.iter().find(|d| d.group_ids.contains(&g.id)) {
+            out.push(format!(
+                "one of {} copies of {}{} — the extra copies hold {}",
+                d.group_ids.len(),
+                d.label,
+                if d.project.is_empty() {
+                    String::new()
+                } else {
+                    format!(" in {}", d.project)
+                },
+                f.opt_bytes(d.extra_footprint.value)
+            ));
+        }
+        if s.net.collected {
+            let ls: Vec<&oomtop_core::net::Listener> = s
+                .net
+                .listeners
+                .iter()
+                .filter(|l| l.group_id.as_deref() == Some(g.id.as_str()))
+                .collect();
+            if !ls.is_empty() {
+                let ports: Vec<String> = ls.iter().map(|l| listener_where(l)).collect();
+                let mut clients: Vec<String> = ls
+                    .iter()
+                    .flat_map(|l| l.client_groups.iter())
+                    .filter_map(|id| self.group(id).map(|c| self.label(c)))
+                    .collect();
+                clients.sort();
+                clients.dedup();
+                let n = oomtop_core::net::clients_connected(s, &g.id).unwrap_or(0);
+                out.push(format!(
+                    "listens on {} · {}",
+                    ports.join(", "),
+                    match n {
+                        0 => "no client connected now".to_string(),
+                        _ if clients.is_empty() => format!("{n} connection{} now", plural(n)),
+                        _ => format!("{n} connection{} now from {}", plural(n), clients.join(", ")),
+                    }
+                ));
+            }
+            let lm = &s.net.links;
+            if let Some(ci) = lm
+                .clients
+                .iter()
+                .position(|c| c.group_id.as_deref() == Some(g.id.as_str()))
+            {
+                let mut to: Vec<String> = lm
+                    .links
+                    .iter()
+                    .filter(|l| l.client == ci)
+                    .filter_map(|l| {
+                        let srv = lm.servers.get(l.server)?;
+                        Some(match (l.port, l.path.as_deref()) {
+                            (Some(p), _) => format!("{} ({} {p})", srv.label, l.via.as_str()),
+                            (None, Some(path)) => format!("{} ({path})", srv.label),
+                            _ => srv.label.clone(),
+                        })
+                    })
+                    .collect();
+                to.dedup();
+                if !to.is_empty() {
+                    out.push(format!("talks to {}", to.join(", ")));
+                }
+            }
+        }
         out
     }
 
@@ -2078,6 +2844,35 @@ impl App {
             }
             None => {}
         }
+        if self.overlay.is_none() && self.focus.is_none() {
+            let handled = match self.view {
+                View::Timeline if self.timeline_mode == TimelineMode::Strata => match key {
+                    "left" | "h" => {
+                        self.move_brush(-1);
+                        Some(None)
+                    }
+                    "right" | "l" => {
+                        self.move_brush(1);
+                        Some(None)
+                    }
+                    "<" => {
+                        self.resize_brush(-1);
+                        Some(None)
+                    }
+                    ">" => {
+                        self.resize_brush(1);
+                        Some(None)
+                    }
+                    _ => None,
+                },
+                View::Map => self.map_key(key),
+                View::Network => self.net_key(key),
+                _ => None,
+            };
+            if let Some(eff) = handled {
+                return (true, eff);
+            }
+        }
         if key == "esc" {
             if self.compare.is_some() {
                 self.compare = None;
@@ -2095,6 +2890,190 @@ impl App {
             return (true, None);
         }
         (false, None)
+    }
+
+    /// Map view keys: arrows move between rectangles, enter zooms into a group, esc zooms out. `None` = not
+    /// handled here (falls through to the keymap).
+    fn map_key(&mut self, key: &str) -> Option<Option<Effect>> {
+        use crate::viz::treemap::Dir;
+        let dir = match key {
+            "left" => Some(Dir::Left),
+            "right" => Some(Dir::Right),
+            "up" => Some(Dir::Up),
+            "down" => Some(Dir::Down),
+            _ => None,
+        };
+        if let Some(d) = dir {
+            self.map_move(d);
+            return Some(None);
+        }
+        match key {
+            "enter" => Some(self.map_zoom_in()),
+            "esc" if self.map_zoom.is_some() => {
+                self.map_zoom_out();
+                Some(None)
+            }
+            _ => None,
+        }
+    }
+
+    /// Moves the Map selection to the rectangle next to the selected one (as last drawn).
+    fn map_move(&mut self, d: crate::viz::treemap::Dir) {
+        use crate::viz::treemap::Dir;
+        let target = {
+            let nav = self.map_nav.borrow();
+            let cur = self.selected_row().map(|r| r.key.clone());
+            nav.as_ref().and_then(|n| {
+                let item = cur.and_then(|k| n.keys.iter().position(|x| *x == k))?;
+                let tile = n.layout.tile_of(item)?;
+                let next = n.layout.neighbor(tile, d)?;
+                let first = *n.layout.tiles.get(next)?.items.first()?;
+                n.keys.get(first).cloned()
+            })
+        };
+        match target {
+            Some(k) => self.select_key(k),
+            // Not drawn yet, or at the edge: up/down still step through the list order.
+            None => match d {
+                Dir::Up if self.map_nav.borrow().is_none() => self.move_sel(-1),
+                Dir::Down if self.map_nav.borrow().is_none() => self.move_sel(1),
+                _ => {}
+            },
+        }
+    }
+
+    fn map_zoom_in(&mut self) -> Option<Effect> {
+        let key = self.selected_row()?.key.clone();
+        match key {
+            RowKey::Group(id) if self.map_zoom.is_none() => {
+                let label = self.group(&id).map(|g| self.label(g))?;
+                let n = self.group(&id).map(|g| g.members.len()).unwrap_or(0);
+                self.map_zoom = Some(id.clone());
+                self.rows.clear();
+                self.selected = 0;
+                self.selected_key = None;
+                self.rebuild_rows();
+                self.status = Some(format!(
+                    "{label}: {n} process{} by memory — esc zooms out",
+                    if n == 1 { "" } else { "es" }
+                ));
+                let fp = self.group(&id)?.fingerprint.clone();
+                Some(Effect::Selected {
+                    fingerprint: fp,
+                    searched: self.filter.is_some(),
+                })
+            }
+            _ => {
+                self.overlay = Some(Overlay::Details);
+                None
+            }
+        }
+    }
+
+    fn map_zoom_out(&mut self) {
+        if let Some(id) = self.map_zoom.take() {
+            self.rows.clear();
+            self.rebuild_rows();
+            self.select_key(RowKey::Group(id));
+            self.status = None;
+        }
+    }
+
+    /// Network view keys: enter moves the arrows into the client × server matrix (and back), arrows move
+    /// between its cells there, esc leaves it.
+    fn net_key(&mut self, key: &str) -> Option<Option<Effect>> {
+        let has_links = !self.snapshot.net.links.links.is_empty();
+        match (self.net_focus, key) {
+            (NetFocus::Ports, "enter") if has_links => {
+                self.net_focus = NetFocus::Matrix;
+                if self.matrix_sel.is_none() {
+                    self.matrix_sel = self
+                        .snapshot
+                        .net
+                        .links
+                        .links
+                        .first()
+                        .map(|l| (l.client, l.server));
+                }
+                self.status =
+                    Some("matrix: arrows move between cells — enter or esc returns to ports".into());
+                Some(None)
+            }
+            (NetFocus::Matrix, "enter" | "esc") => {
+                self.net_focus = NetFocus::Ports;
+                self.status = None;
+                Some(None)
+            }
+            (NetFocus::Matrix, "left" | "right" | "up" | "down" | "h" | "j" | "k" | "l") => {
+                let (dr, dc) = match key {
+                    "left" | "h" => (0, -1),
+                    "right" | "l" => (0, 1),
+                    "up" | "k" => (-1, 0),
+                    _ => (1, 0),
+                };
+                self.matrix_step(dr, dc);
+                Some(None)
+            }
+            _ => None,
+        }
+    }
+
+    /// Moves the matrix selection one slot, in the order the matrix was drawn (sorted by total).
+    fn matrix_step(&mut self, dr: isize, dc: isize) {
+        let next = {
+            let m = self.net_matrix.borrow();
+            let Some(m) = m.as_ref() else { return };
+            if m.rows.is_empty() || m.cols.is_empty() {
+                return;
+            }
+            let (r, c) = self
+                .matrix_sel
+                .and_then(|(r, c)| Some((m.row_slot(r)?, m.col_slot(c)?)))
+                .unwrap_or((0, 0));
+            let r = (r as isize + dr).clamp(0, m.rows.len() as isize - 1) as usize;
+            let c = (c as isize + dc).clamp(0, m.cols.len() as isize - 1) as usize;
+            m.rows[r]
+                .members
+                .first()
+                .copied()
+                .zip(m.cols[c].members.first().copied())
+        };
+        if next.is_some() {
+            self.matrix_sel = next;
+        }
+    }
+
+    /// The selected matrix cell in words: "Claude Code → Ollama: 2 connections (tcp 11434, unix
+    /// /tmp/ollama.sock)", or that the two do not talk.
+    pub fn matrix_sentence(&self) -> Option<String> {
+        let (r, c) = self.matrix_sel?;
+        let lm = &self.snapshot.net.links;
+        let client = lm.clients.get(r)?;
+        let server = lm.servers.get(c)?;
+        let links: Vec<&oomtop_core::net::Link> = lm
+            .links
+            .iter()
+            .filter(|l| l.client == r && l.server == c)
+            .collect();
+        if links.is_empty() {
+            return Some(format!("{} → {}: no connection now", client.label, server.label));
+        }
+        let n: u32 = links.iter().map(|l| l.connections).sum();
+        let via: Vec<String> = links
+            .iter()
+            .map(|l| match (l.port, l.path.as_deref()) {
+                (Some(p), _) => format!("{} port {p}", l.via.as_str()),
+                (None, Some(path)) => format!("{} {path}", l.via.as_str()),
+                _ => l.via.as_str().to_string(),
+            })
+            .collect();
+        Some(format!(
+            "{} → {}: {n} connection{} ({})",
+            client.label,
+            server.label,
+            if n == 1 { "" } else { "s" },
+            via.join(", ")
+        ))
     }
 
     /// Moves the help text, never past its last row (the renderer reports the wrapped height).
@@ -2861,10 +3840,36 @@ impl App {
             "settings" => self.on_action("settings"),
             "help" => self.on_action("help"),
             "quit" | "q" => Some(Effect::Quit),
-            "home" | "processes" | "models" | "sandboxes" | "timeline" => {
+            "home" | "processes" | "models" | "sandboxes" | "timeline" | "map" | "network" | "ports" => {
                 if let Some(v) = View::from_action(&format!("view:{name}")) {
                     self.set_view(v);
                 }
+                None
+            }
+            "pivot" | "group-by" => {
+                match rest.trim() {
+                    "" => self.cycle_pivot(),
+                    "off" | "none" => self.set_pivot(None),
+                    k => match PivotKey::parse(k) {
+                        Some(p) => self.set_pivot(Some(p)),
+                        None => {
+                            self.status = Some(format!(
+                                "unknown grouping {k:?}: owner | project | kind | sandbox | cohort | off"
+                            ))
+                        }
+                    },
+                }
+                None
+            }
+            "lifelines" | "strata" => {
+                self.timeline_mode = if name == "lifelines" {
+                    TimelineMode::Lifelines
+                } else {
+                    TimelineMode::Strata
+                };
+                self.set_view(View::Timeline);
+                self.rows.clear();
+                self.rebuild_rows();
                 None
             }
             other => {
@@ -2902,6 +3907,13 @@ impl App {
             "reclaim" => self.home_sort = HomeSort::Reclaim,
             "pid" => self.proc_sort = ProcSort::Pid,
             "resident" | "rss" => self.proc_sort = ProcSort::Resident,
+            "age" if procs => self.proc_sort = ProcSort::Age,
+            "duty" if procs => self.proc_sort = ProcSort::Duty,
+            "rent" if procs => self.proc_sort = ProcSort::Rent,
+            "age" | "uptime" | "oldest" => self.home_sort = HomeSort::Age,
+            "duty" | "duty-cycle" => self.home_sort = HomeSort::Duty,
+            "rent" | "idle-rent" => self.home_sort = HomeSort::Rent,
+            "stale" | "staleness" => self.home_sort = HomeSort::Stale,
             _ => {
                 self.status = Some(format!("unknown sort {what:?}"));
                 return;
@@ -2999,6 +4011,9 @@ impl App {
     fn set_view(&mut self, v: View) {
         if self.view != v {
             self.view = v;
+            self.map_zoom = None;
+            self.net_focus = NetFocus::Ports;
+            self.glide = None;
             self.selected = 0;
             self.selected_key = None;
             // The old view's rows must not restore a selection into the new view.
@@ -3037,8 +4052,47 @@ impl App {
             self.set_view(v);
             return None;
         }
-        let timeline = self.view == View::Timeline && self.focus.is_none();
+        let timeline =
+            self.view == View::Timeline && self.focus.is_none() && self.timeline_mode == TimelineMode::List;
+        let map = self.view == View::Map && self.focus.is_none();
         match action {
+            "move:up" if map => self.map_move(crate::viz::treemap::Dir::Up),
+            "move:down" if map => self.map_move(crate::viz::treemap::Dir::Down),
+            "expand" if map => return self.map_zoom_in(),
+            "collapse" if map && self.overlay.is_none() && self.map_zoom.is_some() => self.map_zoom_out(),
+            "pivot" => self.cycle_pivot(),
+            "timeline-mode" => {
+                self.timeline_mode = match self.timeline_mode {
+                    TimelineMode::List => TimelineMode::Lifelines,
+                    TimelineMode::Lifelines => TimelineMode::Strata,
+                    TimelineMode::Strata => TimelineMode::List,
+                };
+                if self.view != View::Timeline {
+                    self.view = View::Timeline;
+                    self.focus = None;
+                    self.overlay = None;
+                }
+                self.timeline.live();
+                self.rows.clear();
+                self.selected = 0;
+                self.selected_key = None;
+                self.brush = None;
+                self.status = Some(format!(
+                    "timeline: {} ({} cycles list → lifelines → strata)",
+                    self.timeline_mode.as_str(),
+                    self.key_or("timeline-mode", ":timeline-mode")
+                ));
+                self.rebuild_rows();
+            }
+            "stream" => {
+                self.stream = !self.stream;
+                self.status = Some(if self.stream {
+                    "strata: streamgraph baseline (wiggle) — layers centred, read the shapes not the floor"
+                        .into()
+                } else {
+                    "strata: stacked from zero".into()
+                });
+            }
             "quit" => {
                 if self.overlay.is_some() || self.focus.is_some() || self.compare.is_some() {
                     self.overlay = None;
@@ -3248,7 +4302,9 @@ impl App {
                         ProcSort::Cpu => ProcSort::Resident,
                         ProcSort::Resident => ProcSort::Pid,
                         ProcSort::Pid => ProcSort::Name,
-                        ProcSort::Name => ProcSort::Footprint,
+                        ProcSort::Name | ProcSort::Age | ProcSort::Duty | ProcSort::Rent => {
+                            ProcSort::Footprint
+                        }
                     };
                     self.status = Some(format!("sorted by {:?}", self.proc_sort).to_lowercase());
                 } else {
@@ -3256,7 +4312,7 @@ impl App {
                         HomeSort::Rank => HomeSort::Footprint,
                         HomeSort::Footprint => HomeSort::Cpu,
                         HomeSort::Cpu => HomeSort::Name,
-                        HomeSort::Name | HomeSort::Gpu | HomeSort::Idle | HomeSort::Reclaim => HomeSort::Rank,
+                        _ => HomeSort::Rank,
                     };
                     self.status = Some(format!("sorted by {:?}", self.home_sort).to_lowercase());
                     self.rank_state = RankState::new();
@@ -3293,6 +4349,13 @@ impl App {
     fn expand(&mut self) -> Option<Effect> {
         let row = self.selected_row()?.clone();
         match &row.key {
+            RowKey::Bucket(b) => {
+                if !self.open_buckets.insert(b.clone()) {
+                    self.open_buckets.remove(b);
+                }
+                self.rebuild_rows();
+                return None;
+            }
             RowKey::Group(id) if self.view == View::Home => {
                 if self.expanded.contains(id) {
                     if self.layout() != LayoutClass::Wide {
@@ -3336,6 +4399,14 @@ impl App {
                 self.select_key(RowKey::Group(g));
             }
             RowKey::Group(g) if self.expanded.remove(&g) => self.rebuild_rows(),
+            RowKey::Group(g) if self.pivot.is_some() => {
+                if let Some(b) = self.bucket_of(&g).map(|b| b.key.clone()) {
+                    self.open_buckets.remove(&b);
+                    self.rebuild_rows();
+                    self.select_key(RowKey::Bucket(b));
+                }
+            }
+            RowKey::Bucket(b) if self.open_buckets.remove(&b) => self.rebuild_rows(),
             _ => {}
         }
     }
@@ -3965,6 +5036,35 @@ impl App {
                             })
                         }
                     };
+                }
+                if self.view == View::Map {
+                    let hit = self.map_nav.borrow().as_ref().and_then(|n| {
+                        let t = n.layout.hit(m.col, m.row)?;
+                        let first = *n.layout.tiles.get(t)?.items.first()?;
+                        n.keys.get(first).cloned()
+                    });
+                    if let Some(k) = hit {
+                        let was = self.selected_row().map(|r| r.key == k).unwrap_or(false);
+                        self.select_key(k);
+                        if was {
+                            return self.map_zoom_in();
+                        }
+                        return None;
+                    }
+                }
+                if self.view == View::Network {
+                    let cell = self.net_matrix.borrow().as_ref().and_then(|ml| {
+                        let (r, c) = ml.hit(m.col, m.row)?;
+                        let r = *ml.rows.get(r)?.members.first()?;
+                        let c = *ml.cols.get(c)?.members.first()?;
+                        Some((r, c))
+                    });
+                    if let Some(sel) = cell {
+                        self.net_focus = NetFocus::Matrix;
+                        self.matrix_sel = Some(sel);
+                        self.status = self.matrix_sentence();
+                        return None;
+                    }
                 }
                 if self.view == View::Timeline {
                     if let Some(r) = regions

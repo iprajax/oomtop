@@ -1,0 +1,291 @@
+{
+ "meta": {
+  "name": "net-ports",
+  "os": "macos",
+  "captured_at_ms": 1790000000000,
+  "description": "hand-made: macos.procs + macos.net (ports, links, findings); not a real capture",
+  "notes": [
+   "ollama on 0.0.0.0:11434 with a loopback client (claude) and a unix client; idle vite on 127.0.0.1:5173 (2 h); ssh -L 5433 (3 h, no client)"
+  ]
+ },
+ "frames": [
+  [
+   {
+    "source": "macos.procs",
+    "taken_at_ms": 1790000000000,
+    "read_us": 0,
+    "payload": {
+     "type": "mac_procs",
+     "procs": [
+      {
+       "pid": 4100,
+       "ppid": 1,
+       "uid": 501,
+       "start_tvsec": 1789982000,
+       "start_tvusec": 0,
+       "status": 3,
+       "comm": "ollama",
+       "name": "ollama",
+       "path": "/usr/local/bin/ollama",
+       "threads": 4,
+       "running_threads": 0,
+       "rusage": {
+        "phys_footprint": 209715200,
+        "resident_size": 157286400,
+        "read_ms": 1790000000000
+       },
+       "argv": [
+        "/usr/local/bin/ollama",
+        "serve"
+       ]
+      },
+      {
+       "pid": 4200,
+       "ppid": 1,
+       "uid": 501,
+       "start_tvsec": 1789996400,
+       "start_tvusec": 0,
+       "status": 3,
+       "comm": "claude",
+       "name": "claude",
+       "path": "/usr/local/bin/claude",
+       "threads": 4,
+       "running_threads": 0,
+       "rusage": {
+        "phys_footprint": 209715200,
+        "resident_size": 157286400,
+        "read_ms": 1790000000000
+       },
+       "argv": [
+        "claude"
+       ]
+      },
+      {
+       "pid": 4300,
+       "ppid": 1,
+       "uid": 501,
+       "start_tvsec": 1789992800,
+       "start_tvusec": 0,
+       "status": 3,
+       "comm": "node",
+       "name": "node",
+       "path": "/usr/local/bin/node",
+       "threads": 4,
+       "running_threads": 0,
+       "rusage": {
+        "phys_footprint": 209715200,
+        "resident_size": 157286400,
+        "read_ms": 1790000000000
+       },
+       "argv": [
+        "node",
+        "/w/app/node_modules/.bin/vite",
+        "--port",
+        "5173"
+       ]
+      },
+      {
+       "pid": 4400,
+       "ppid": 1,
+       "uid": 501,
+       "start_tvsec": 1789989200,
+       "start_tvusec": 0,
+       "status": 3,
+       "comm": "ssh",
+       "name": "ssh",
+       "path": "/usr/local/bin/ssh",
+       "threads": 4,
+       "running_threads": 0,
+       "rusage": {
+        "phys_footprint": 209715200,
+        "resident_size": 157286400,
+        "read_ms": 1790000000000
+       },
+       "argv": [
+        "ssh",
+        "-N",
+        "-L",
+        "5433:db.example:5432",
+        "bastion"
+       ]
+      }
+     ],
+     "timebase_numer": 1,
+     "timebase_denom": 1,
+     "ncpu": 10,
+     "truncated": false
+    }
+   },
+   {
+    "source": "macos.net",
+    "taken_at_ms": 1790000000000,
+    "read_us": 0,
+    "payload": {
+     "type": "mac_net",
+     "procs": [
+      {
+       "pid": 4100,
+       "start_tvsec": 1789982000,
+       "start_tvusec": 0,
+       "read_ms": 1790000000000,
+       "sockets": [
+        {
+         "fd": 3,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 1,
+         "tcp_state": 1,
+         "vflag": 1,
+         "laddr": "0.0.0.0",
+         "lport": 11434,
+         "faddr": "0.0.0.0",
+         "fport": 0
+        },
+        {
+         "fd": 4,
+         "family": 30,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 2,
+         "tcp_state": 1,
+         "vflag": 2,
+         "laddr": "::",
+         "lport": 11434,
+         "faddr": "::",
+         "fport": 0
+        },
+        {
+         "fd": 5,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 3,
+         "tcp_state": 4,
+         "vflag": 1,
+         "laddr": "127.0.0.1",
+         "lport": 11434,
+         "faddr": "127.0.0.1",
+         "fport": 50001
+        },
+        {
+         "fd": 6,
+         "family": 1,
+         "sock_type": 1,
+         "kind": 3,
+         "options": 2,
+         "pcb": 20,
+         "unix_path": "/tmp/ollama.sock"
+        },
+        {
+         "fd": 7,
+         "family": 1,
+         "sock_type": 1,
+         "kind": 3,
+         "pcb": 21,
+         "unix_path": "/tmp/ollama.sock",
+         "unix_conn_pcb": 22
+        }
+       ]
+      },
+      {
+       "pid": 4200,
+       "start_tvsec": 1789996400,
+       "start_tvusec": 0,
+       "read_ms": 1790000000000,
+       "sockets": [
+        {
+         "fd": 9,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 4,
+         "tcp_state": 4,
+         "vflag": 1,
+         "laddr": "127.0.0.1",
+         "lport": 50001,
+         "faddr": "127.0.0.1",
+         "fport": 11434
+        },
+        {
+         "fd": 10,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 5,
+         "tcp_state": 4,
+         "vflag": 1,
+         "laddr": "192.168.1.20",
+         "lport": 50100,
+         "faddr": "203.0.113.1",
+         "fport": 443
+        },
+        {
+         "fd": 11,
+         "family": 1,
+         "sock_type": 1,
+         "kind": 3,
+         "pcb": 22,
+         "unix_peer_path": "/tmp/ollama.sock",
+         "unix_conn_pcb": 21
+        }
+       ]
+      },
+      {
+       "pid": 4300,
+       "start_tvsec": 1789992800,
+       "start_tvusec": 0,
+       "read_ms": 1790000000000,
+       "sockets": [
+        {
+         "fd": 20,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 6,
+         "tcp_state": 1,
+         "vflag": 1,
+         "laddr": "127.0.0.1",
+         "lport": 5173,
+         "faddr": "0.0.0.0",
+         "fport": 0
+        }
+       ]
+      },
+      {
+       "pid": 4400,
+       "start_tvsec": 1789989200,
+       "start_tvusec": 0,
+       "read_ms": 1790000000000,
+       "sockets": [
+        {
+         "fd": 3,
+         "family": 2,
+         "sock_type": 1,
+         "protocol": 6,
+         "kind": 2,
+         "pcb": 7,
+         "tcp_state": 1,
+         "vflag": 1,
+         "laddr": "127.0.0.1",
+         "lport": 5433,
+         "faddr": "0.0.0.0",
+         "fport": 0
+        }
+       ]
+      }
+     ],
+     "procs_total": 4,
+     "other_users": 0,
+     "truncated": false
+    }
+   }
+  ]
+ ]
+}

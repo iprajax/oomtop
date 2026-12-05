@@ -91,6 +91,8 @@ pub fn enrich(
     }
     if part.processes.is_some() {
         enrich_procs(f, prev, dt_ms, part);
+        // Namespaces and container / limited cgroups (SPEC §8.3, §11).
+        super::ns::decode_into(f, part);
     }
 }
 

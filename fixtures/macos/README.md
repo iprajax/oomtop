@@ -7,6 +7,8 @@ Recorded `RawSample` frames from real Macs, replayed through the pure decoders o
 | `m5-air-agents.json` | MacBook Air M5 (Mac17,3), 24 GB, fanless, macOS 26.6 | M0 capture (no thermal/power/GPU extras): several Claude Code sessions, Codex, ChatGPT, Chrome, Claude desktop + its Virtualization.framework VM, idle Gradle + Kotlin daemons; qwen-image-studio not running; a second user logged in (their processes have no rusage) |
 | `m5-air-baseline.json` + `m5-air-baseline.groundtruth.txt` | same Mac, 2026-09-30 01:19 IST | 3 frames 1.5 s apart, **with extras** (thermal pressure, Low Power Mode, battery/adapter, IOAccelerator GPU memory, IOReport CPU/GPU residency + energy, a JetsamEvent from 2026-09-29 17:13); on AC, battery 100 %, thermal nominal, LPM off; same workload as above, studio not running. Ground truth (`vm_stat`, `vm.swapusage`, `memory_pressure -Q`, `top -o mem`) taken right after the last frame |
 
+| `net-ports.json` | hand-made (not a capture) | one frame of `macos.procs` + `macos.net`: Ollama on 0.0.0.0:11434 with a loopback and a unix client (Claude Code), an idle vite on 127.0.0.1:5173 (2 h), an `ssh -L 5433` forward (3 h, no client); exercises `oomtop ports --replay` |
+
 ## Format
 
 A fixture is one JSON document (`oomtop_collect::replay::Fixture`):
