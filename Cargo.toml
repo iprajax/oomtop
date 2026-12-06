@@ -48,7 +48,7 @@ anyhow = "1"
 clap = { version = "4", features = ["derive", "env", "wrap_help"] }
 ratatui = "0.30"
 crossterm = "0.29"
-rusqlite = { version = "0.41", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 libc = "0.2"
 # Loopback only. TLS (rustls, ring provider; no aws-lc, no webpki roots) is used solely by the Kubernetes
 # adapter, which trusts only the kubeconfig's cluster CA (SPEC §11 "Local Kubernetes").
