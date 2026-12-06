@@ -10,6 +10,11 @@ This product includes software developed by third parties:
     Copyright (C) 2002-present Jason Evans; (C) 2007-2012 Mozilla Foundation;
     (C) 2009-present Facebook, Inc. Linux builds do not contain it.
 
+  * ring 0.17 (ISC; parts derived from BoringSSL under Apache-2.0 / ISC),
+    statically linked as the cryptography of rustls, which oomtop uses only
+    for TLS to local (loopback) Kubernetes API servers.
+    Copyright 2015-2025 Brian Smith.
+
   * option-ext 0.2 (MPL-2.0), used unmodified through the dirs crate.
     Its source is available at https://crates.io/crates/option-ext.
 

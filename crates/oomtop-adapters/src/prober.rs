@@ -133,6 +133,10 @@ pub struct Prober {
     engines: EngineCache,
     /// Seatbelt state per process (fixed after exec for tools; only definite answers are cached).
     seatbelt: HashMap<ProcId, bool>,
+    /// Seatbelt sandboxes found so far, carried while their root lives. Not re-derived each probe: once
+    /// reported, attribution moves their processes out of the agent session group that detection scans,
+    /// so the next probe would miss them and the list (and the groups) would flip every other sample.
+    seatbelt_found: Vec<oomtop_core::Sandbox>,
     /// Sandbox API sockets (Firecracker) that did not answer.
     sandbox_backoff: HashMap<ProcId, Backoff>,
     kube: KubeCache,
@@ -166,6 +170,7 @@ impl Prober {
             scans: HashMap::new(),
             engines: EngineCache::default(),
             seatbelt: HashMap::new(),
+            seatbelt_found: Vec::new(),
             sandbox_backoff: HashMap::new(),
             kube: KubeCache::default(),
             kubeconfig_var: std::env::var("KUBECONFIG").ok(),
@@ -198,8 +203,10 @@ impl Prober {
             );
             self.engines(s, opts, &mut sandboxes, &mut status);
             self.kube(s, opts, &mut status);
+            let carried = carry_seatbelt(&self.seatbelt_found, s);
+            let known: Vec<oomtop_core::Sandbox> = sandboxes.iter().chain(&carried).cloned().collect();
             let cache = &mut self.seatbelt;
-            let seatbelt = detect_seatbelt(s, &sandboxes, self.env.uid, |id| {
+            let found = detect_seatbelt(s, &known, self.env.uid, |id| {
                 if let Some(&v) = cache.get(&id) {
                     return Some(v);
                 }
@@ -209,6 +216,10 @@ impl Prober {
                 }
                 v
             });
+            let mut seatbelt = carried;
+            seatbelt.extend(found);
+            seatbelt.sort_by(|a, b| a.id.cmp(&b.id));
+            self.seatbelt_found = seatbelt.clone();
             sandboxes.extend(seatbelt);
         }
         self.gc(s);
@@ -256,7 +267,7 @@ impl Prober {
         if due {
             let paths = k8s::kubeconfig_paths(self.kubeconfig_var.as_deref(), self.env.home.as_deref());
             let (cfg, notes) = k8s::load_kubeconfig(&paths);
-            let verdicts = k8s::judge(&cfg, &k8s::read_token_file);
+            let verdicts = k8s::judge(&cfg, &k8s::read_credential_file);
             self.kube.contexts = verdicts.iter().map(|v| v.summary()).collect();
             let live: Vec<&k8s::ContextVerdict> = verdicts
                 .iter()
@@ -316,9 +327,20 @@ impl Prober {
                     }
                 ))
             } else if live.is_empty() {
-                SourceStatus::Unavailable(format!(
-                    "{n} contexts, {local} local, none callable (local API servers use HTTPS; oomtop has no TLS                      stack){note}"
-                ))
+                let why: Vec<String> = self
+                    .kube
+                    .contexts
+                    .iter()
+                    .filter(|c| c.local)
+                    .take(3)
+                    .map(|c| format!("{}: {}", c.name, c.verdict))
+                    .collect();
+                let why = if why.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", why.join("; "))
+                };
+                SourceStatus::Unavailable(format!("{n} contexts, {local} local, none callable{why}{note}"))
             } else if backing_off {
                 SourceStatus::Partial("API failed recently; retrying later".into())
             } else {
@@ -506,6 +528,21 @@ impl Prober {
     }
 }
 
+/// Seatbelt sandboxes of an earlier probe that still hold: the root process is alive with the same
+/// identity (a sandbox profile cannot be lifted, so the answer stands); members that exited are dropped.
+fn carry_seatbelt(found: &[oomtop_core::Sandbox], s: &Snapshot) -> Vec<oomtop_core::Sandbox> {
+    let alive: HashSet<ProcId> = s.processes.iter().map(|p| p.id).collect();
+    found
+        .iter()
+        .filter(|sb| sb.host_pids.first().is_some_and(|root| alive.contains(root)))
+        .map(|sb| {
+            let mut sb = sb.clone();
+            sb.host_pids.retain(|id| alive.contains(id));
+            sb
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -615,5 +652,58 @@ mod tests {
         pr.probe(&Snapshot::default(), &opts);
         assert!(pr.scans.is_empty());
         unsafe { libc::munmap(ptr, 4096) };
+    }
+
+    /// Regression: seatbelt sandboxes flipped between found and empty every other sample, because once
+    /// reported, attribution moved their processes out of the agent session group that detection scans.
+    #[test]
+    fn seatbelt_sandboxes_are_carried_while_their_root_lives() {
+        use crate::sandboxes::detect_seatbelt;
+        use oomtop_core::model::{Group, GroupKind, Member};
+        let proc = |pid: u32, start: u64, ppid: u32| Process {
+            id: ProcId::new(pid, start),
+            ppid: Some(ppid),
+            name: format!("p{pid}"),
+            ..Default::default()
+        };
+        let member = |pid: u32| Member {
+            id: ProcId::new(pid, 1),
+            ..Default::default()
+        };
+        let mut s = Snapshot {
+            processes: vec![proc(10, 1, 1), proc(20, 1, 10), proc(21, 1, 20)],
+            ..Default::default()
+        };
+        // Sample 1: the sandboxed tree sits in the agent session, so detection finds it.
+        s.groups = vec![Group {
+            id: "agent:a".into(),
+            kind: GroupKind::AgentSession,
+            root: Some(ProcId::new(10, 1)),
+            members: vec![member(10), member(20), member(21)],
+            ..Default::default()
+        }];
+        let sandboxed = |id: ProcId| Some(id.pid != 10);
+        let found = detect_seatbelt(&s, &[], None, sandboxed);
+        assert_eq!(found.len(), 1);
+        // Sample 2: attribution has made it a sandbox group: detection alone now finds nothing ...
+        s.groups[0].members.truncate(1);
+        s.groups.push(Group {
+            id: "sandbox:seatbelt:20".into(),
+            kind: GroupKind::Sandbox,
+            root: Some(ProcId::new(20, 1)),
+            members: vec![member(20), member(21)],
+            ..Default::default()
+        });
+        assert!(detect_seatbelt(&s, &[], None, sandboxed).is_empty(), "the flip");
+        // ... and the carried copy keeps it.
+        let carried = carry_seatbelt(&found, &s);
+        assert_eq!(carried, found);
+        // A member that exited is dropped; the sandbox stays while its root lives.
+        s.processes.retain(|p| p.id.pid != 21);
+        let carried = carry_seatbelt(&found, &s);
+        assert_eq!(carried[0].host_pids, vec![ProcId::new(20, 1)]);
+        // A root that exited, or a new process reusing its pid, ends it.
+        s.processes[1] = proc(20, 2, 10);
+        assert!(carry_seatbelt(&found, &s).is_empty());
     }
 }

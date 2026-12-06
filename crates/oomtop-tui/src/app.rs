@@ -2397,18 +2397,12 @@ impl App {
     /// Listeners in display order: reachable from other machines first (all interfaces, then a specific
     /// address), then loopback; by port within each. Keys as in [`listener_key`].
     pub fn listener_order(&self) -> Vec<String> {
-        use oomtop_core::net::BindScope;
+        // The order `oomtop ports` prints (core): exposed servers first, unix sockets last.
         let mut ls: Vec<&oomtop_core::net::Listener> = self.snapshot.net.listeners.iter().collect();
-        let rank = |l: &oomtop_core::net::Listener| match l.scope {
-            BindScope::AllInterfaces => 0,
-            BindScope::Specific => 1,
-            BindScope::Loopback => 2,
-        };
         ls.sort_by_key(|l| {
             (
-                rank(l),
+                l.display_rank(),
                 l.proto != oomtop_core::net::Proto::Tcp,
-                l.port,
                 l.owner.pid,
             )
         });

@@ -339,7 +339,7 @@ pub fn decode_linux(source: &str, raw: &LinuxNetRaw, taken_at_ms: u64) -> Partia
             .unwrap_or_else(|| "no /proc/net tables".into());
         let mut st = BTreeMap::new();
         st.insert(source.to_string(), SourceStatus::Unavailable(reason.clone()));
-        net.quality = Quality::Unavailable(reason);
+        net.quality = Quality::Unavailable(reason.into());
         return PartialSnapshot {
             net: Some(Net {
                 collected: true,

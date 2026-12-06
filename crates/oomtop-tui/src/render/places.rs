@@ -592,16 +592,17 @@ pub(super) fn network(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regio
                             .iter()
                             .filter(|l| l.scope == oomtop_core::net::BindScope::AllInterfaces)
                             .count();
+                        // The same answer `oomtop ports` gives first.
                         if open == 0 {
                             format!(
-                                "   {} nothing listens beyond loopback; no idle listeners or stale tunnels",
+                                "   {} nothing is reachable from your network; no idle servers or stale tunnels",
                                 c.g.ok
                             )
                         } else {
                             format!(
-                                "   {} no model server, agent or dev server is exposed; {open} other listener{} on all interfaces (below)",
+                                "   {} no dev server, model server or container is reachable from your network; {open} other port{} open to it (below)",
                                 c.g.ok,
-                                if open == 1 { "" } else { "s" }
+                                if open == 1 { " is" } else { "s are" }
                             )
                         }
                     },

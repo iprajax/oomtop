@@ -74,9 +74,12 @@ highlight = "all"
 deny = [
     # SPEC: synchronous design, no async runtime anywhere.
     { crate = "tokio", reason = "oomtop is synchronous by design (no async runtime)" },
-    # Loopback HTTP only; no TLS stack in the binary (Cargo.toml: ureq without default features).
-    { crate = "openssl-sys", reason = "no TLS: adapters talk to 127.0.0.1 only" },
-    { crate = "ring", reason = "no TLS: adapters talk to 127.0.0.1 only" },
+    # TLS is rustls + ring, used only by the Kubernetes adapter for loopback API servers (owner decision
+    # 2026-12-06; SPEC §11). No system TLS library and no aws-lc (C/CMake build, OpenSSL license).
+    { crate = "openssl-sys", reason = "TLS is rustls + ring (loopback Kubernetes API only)" },
+    { crate = "native-tls", reason = "TLS is rustls + ring (loopback Kubernetes API only)" },
+    { crate = "aws-lc-sys", reason = "rustls uses the ring provider (no C/CMake build, no OpenSSL license)" },
+    { crate = "webpki-roots", reason = "the only TLS trust root is the kubeconfig's cluster CA" },
 ]
 skip = []
 skip-tree = []

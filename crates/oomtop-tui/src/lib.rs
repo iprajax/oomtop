@@ -1212,7 +1212,12 @@ fn enter_terminal(
     caps: &mut caps::TermCaps,
     known_kitty: Option<bool>,
 ) -> std::io::Result<ratatui::DefaultTerminal> {
-    let terminal = ratatui::try_init()?;
+    // A fixed viewport, resized only on `Event::Resize` (see `draw_frame`): a fullscreen one asks the backend
+    // for the size on every draw, and crossterm answers that by opening /dev/tty each time (SPEC §14 CPU).
+    let (w, h) = ratatui::crossterm::terminal::size()?;
+    let terminal = ratatui::try_init_with_options(ratatui::TerminalOptions {
+        viewport: ratatui::Viewport::Fixed(Rect::new(0, 0, w, h)),
+    })?;
     install_panic_hook();
     if let Err(e) = enable_modes(&mut std::io::stdout(), mouse, caps, known_kitty) {
         // Half-way in (raw mode, alternate screen, maybe mouse reporting): give the terminal back before
@@ -1356,6 +1361,10 @@ fn dispatch(s: &mut Session, app: &mut App, ev: Event, at_ms: u64) -> (Option<Ef
 
 fn draw_frame(term: &mut ratatui::DefaultTerminal, s: &Session, app: &App) -> std::io::Result<()> {
     use ratatui::crossterm::{queue, terminal as t};
+    // The viewport is fixed (see `enter_terminal`): follow the size the last `Event::Resize` reported.
+    if term.get_frame().area() != app.area && app.area.width > 0 && app.area.height > 0 {
+        term.resize(app.area)?;
+    }
     if s.caps.sync_output {
         queue!(term.backend_mut(), t::BeginSynchronizedUpdate)?;
     }
@@ -1413,6 +1422,9 @@ pub fn plain_fallback(
         text
     })
 }
+
+/// Longest idle wait of the event loop (config reloads and disk scan results are picked up within it).
+const IDLE_WAKE: Duration = Duration::from_millis(1000);
 
 /// Runs the TUI until the user quits (loads the config layers itself for settings and live reload).
 pub fn run(opts: TuiOptions) -> Result<(), TuiError> {
@@ -1565,7 +1577,10 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
             } else if replies.holding() {
                 replies::HOLD_MAX / 3
             } else {
-                Duration::from_millis(250)
+                // Idle: wake for the next sample, a key, or at least once a second for a config reload or a
+                // finished disk scan (their channels cannot wake the terminal poll). Was 250 ms: 4 wakeups/s
+                // on an idle dev machine for nothing (SPEC §14).
+                IDLE_WAKE
             };
             let ready = match event::poll(timeout.min(cap)) {
                 Ok(r) => r,
@@ -1604,6 +1619,9 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
                             let msg = run_editor(&path, line);
                             term = enter_terminal(mouse, &mut s.caps, known_kitty)?;
                             term.clear()?;
+                            // the terminal may have been resized while the editor had it
+                            let size = term.size()?;
+                            app.area = Rect::new(0, 0, size.width, size.height);
                             s.reload(&mut app);
                             if let Some(st) = app.settings.as_mut() {
                                 st.message = Some(msg);

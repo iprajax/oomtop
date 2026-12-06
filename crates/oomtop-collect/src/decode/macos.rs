@@ -14,7 +14,14 @@ use std::collections::HashMap;
 
 const SRC_VM: &str = "host_statistics64(HOST_VM_INFO64)";
 /// Appended to the source of per-process memory values the source repeated from its previous read.
-pub const REUSED_NOTE: &str = " (idle process: last reading repeated, ≤ 5 s old)";
+/// A source string with the note that an idle process's last reading was repeated, as a literal (no
+/// allocation per process per sample: SPEC §14).
+macro_rules! reused {
+    ($src:literal) => {
+        concat!($src, " (idle process: last reading repeated, ≤ 5 s old)")
+    };
+}
+pub const REUSED_NOTE: &str = reused!("");
 
 pub fn start_time_ms(p: &MacProcRaw) -> u64 {
     p.start_tvsec * 1000 + p.start_tvusec / 1000
@@ -376,18 +383,19 @@ pub fn decode_procs(
                 p.cpu_time_s = Measured::exact(
                     (ru.user_time.saturating_add(ru.system_time)) as f64 * numer / denom / 1e9,
                     if repeated {
-                        format!("ri_user_time+ri_system_time{REUSED_NOTE}")
+                        reused!("ri_user_time+ri_system_time")
                     } else {
-                        "ri_user_time+ri_system_time".to_string()
+                        "ri_user_time+ri_system_time"
                     },
                 );
                 match (prev_ru, dt) {
                     _ if repeated => {
                         // The source repeated its last reading of an idle process (at most a few seconds
                         // old, `IDLE_RUSAGE_MAX_AGE`): the provenance says so.
-                        p.mem.resident.source.push_str(REUSED_NOTE);
-                        p.mem.footprint_or_pss.source.push_str(REUSED_NOTE);
-                        p.mem.non_resident_est.source.push_str(REUSED_NOTE);
+                        p.mem.resident.source = reused!("proc_pid_rusage.ri_resident_size").into();
+                        p.mem.footprint_or_pss.source = reused!("proc_pid_rusage.ri_phys_footprint").into();
+                        p.mem.non_resident_est.source =
+                            reused!("max(0, footprint − resident): compressed or swapped (est.)").into();
                         p.cpu_pct = Measured::exact(0.0, "Δ ri_user_time+ri_system_time (idle: not re-read)");
                         p.disk_io.read_rate = Measured::exact(0.0, "Δ ri_diskio_bytesread");
                         p.disk_io.write_rate = Measured::exact(0.0, "Δ ri_diskio_byteswritten");

@@ -17,8 +17,8 @@ abbbbbbbbbbbbbbbbbbbbbbbba...............a.................a
 abbbbbbbbbbbbbbbbbbbbbbbba...............a.................a
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               ├ agents ─┬───────┤
 abbbbbbbbbbbbbbbbbbbbbbbba...............abbbbbbbbaaaaaaaaaa
-│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │3 more   │12 more│
-abbbbbbbbbbbbbbbbbbbbbbbba...............abbbbbb...abbbbbbbc
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│               │3 smaller│12 more│
+abbbbbbbbbbbbbbbbbbbbbbbba...............abbbbbbbbbabbbbbbbc
 ├────────────────────────┼───────────────┤877M     │837M   │
 accccccccccccccccccccccccaccccccccccccccca.........a.......c
 │↺ GradleDaemon ▒▒▒▒▒▒▒▒▒│ChatGPT        │         │       │
@@ -43,8 +43,8 @@ d = reverse
 === 80 columns
 ╭ build daemons 6.5G ──────────┬───────────────────┬──────────────┬────────────╮
 abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaacccccccccccccccccccaaaaaaaaaaaaaaaaccccccccccccc
-│↺ KotlinCompil…│↺ GradleDaemon│Claude             │▸ Google Chro…│11 more     │
-aaaaaaaaaaaaaaaacaaaaaaaaaaaaaaa...................addddddddddddddabbbbbbb.....c
+│↺ KotlinCompil…│↺ GradleDaemon│Claude             │▸ Google Chro…│11 smaller  │
+aaaaaaaaaaaaaaaacaaaaaaaaaaaaaaa...................addddddddddddddabbbbbbbbbb..c
 │3.4G ▓▓▓▓▓▓▓▓▓▓│3.1G ▒▒▒▒▒▒▒▒▒│2.1G               │1.9G          │680M        │
 aaaaaabbbbbbbbbbcaaaaabbbbbbbbba...................a..............a............c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │              │            │
@@ -61,8 +61,8 @@ abbbbbbbbbbbbbbbcbbbbbbbbbbbbbba...................a..............a............c
 abbbbbbbbbbbbbbbcbbbbbbbbbbbbbbaccccccccccccccccccca..............a............c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│ChatGPT            ├ agents 1.6G ─┴─────┬──────┤
 abbbbbbbbbbbbbbbcbbbbbbbbbbbbbba...................abbbbbbbbbbbbbaaaaaaaaccccccc
-│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│2.0G               │Codex    │2 more    │Termi…│
-abbbbbbbbbbbbbbbcbbbbbbbbbbbbbba...................a.........cbbbbbb....a......c
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│2.0G               │Codex    │2 smaller │Termi…│
+abbbbbbbbbbbbbbbcbbbbbbbbbbbbbba...................a.........cbbbbbbbbb.a......c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │803M     │500M      │453M  │
 abbbbbbbbbbbbbbbcbbbbbbbbbbbbbba...................a.........c..........a......c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                   │         ├──────────┤      │
@@ -81,8 +81,8 @@ d = reverse
 === 120 columns
 ╭ build daemons 6.5G ─────┬───────────────────────┬───────────────┬──────────────┬──────────────┬ agents 1.6G ─────────╮
 abbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaccccccccccccccccccccccccccccccaaaaaaaaaaaaaaaabbbbbbbbbbbbbaaaaaaaaaa
-│↺ KotlinCompileDaemon ▓▓▓│↺ GradleDaemon ▒▒▒▒▒▒▒▒│Claude         │ChatGPT       │▸ Google Chro…│Codex     │2 more     │
-aaaaaaaaaaaaaaaaaaaaaaabbbcaaaaaaaaaaaaaaabbbbbbbba...............c..............adddddddddddddda..........cbbbbbb.....a
+│↺ KotlinCompileDaemon ▓▓▓│↺ GradleDaemon ▒▒▒▒▒▒▒▒│Claude         │ChatGPT       │▸ Google Chro…│Codex     │2 smaller  │
+aaaaaaaaaaaaaaaaaaaaaaabbbcaaaaaaaaaaaaaaabbbbbbbba...............c..............adddddddddddddda..........cbbbbbbbbb..a
 │3.4G reclaimable ▓▓▓▓▓▓▓▓│3.1G reclaimable ▒▒▒▒▒▒│2.1G           │2.0G          │1.9G          │803M      │500M       │
 aaaaaaaaaaaaaaaaaabbbbbbbbcaaaaaaaaaaaaaaaaabbbbbba...............c..............a..............a..........c...........a
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│               │              │              │          │           │
@@ -129,8 +129,8 @@ abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba..........................c.........................a........................a....................a...............c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    ├───────────────┤
 abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba..........................c.........................a........................a....................acccccccccccccccc
-│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    │8 more         │
-abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba..........................c.........................a........................a....................abbbbbb.........c
+│▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │                    │8 smaller      │
+abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba..........................c.........................a........................a....................abbbbbbbbb......c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        ├────────┬───────────┤336M           │
 abbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbba..........................c.........................a........................acccccccccccccccccccca...............c
 │▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│                          │                         │                        │Claude …│Claude Code│               │

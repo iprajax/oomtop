@@ -627,7 +627,21 @@ pub fn render(items: &[TreemapItem], layout: &TreemapLayout, opts: &TreemapOpts,
                 it.label.clone(),
                 it.text.clone().unwrap_or_else(|| opts.unit.fmt(it.value)),
             ),
-            None => (format!("{} more", t.items.len()), opts.unit.fmt(t.value)),
+            // The tail of small items can outweigh any single tile; say that none of them matters on its
+            // own: how many, their total, and the largest one (inputs are sorted largest first).
+            None => {
+                let biggest = t.items.iter().map(|&i| items[i].value).fold(0.0, f64::max);
+                let n = t.items.len();
+                // the longest label that fits whole: a clipped "2 sma…" says less than "+2"
+                let label = [format!("{n} smaller"), format!("{n} more"), format!("+{n}")]
+                    .into_iter()
+                    .find(|l| width(l) <= iw)
+                    .unwrap_or_else(|| format!("+{n}"));
+                (
+                    label,
+                    format!("{} · each ≤ {}", opts.unit.fmt(t.value), opts.unit.fmt(biggest)),
+                )
+            }
         };
         let mut prefix = String::new();
         if selected {
@@ -666,6 +680,12 @@ pub fn render(items: &[TreemapItem], layout: &TreemapLayout, opts: &TreemapOpts,
                 long
             } else {
                 value
+            };
+            // a bucket's "total · each ≤ max" falls back to the total when narrow
+            let second = if width(&second) > iw && item.is_none() {
+                opts.unit.fmt(t.value)
+            } else {
+                second
             };
             if width(&second) <= iw {
                 put(buf, inner, x, y + 1, &pad(second), value_style);

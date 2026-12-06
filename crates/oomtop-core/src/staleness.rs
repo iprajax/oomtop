@@ -255,10 +255,11 @@ pub fn age_of(id: ProcId, now_ms: u64) -> Measured<u64> {
 /// Exact when both inputs are; unavailable for processes younger than a second.
 pub fn duty_pct(cpu_time_s: &Measured<f64>, age_s: &Measured<u64>) -> Measured<f64> {
     let (Some(cpu), Some(age)) = (cpu_time_s.value, age_s.value) else {
-        let why = cpu_time_s
-            .unavailable_reason()
-            .or(age_s.unavailable_reason())
-            .unwrap_or("CPU time or age unavailable");
+        let why = if cpu_time_s.unavailable_reason().is_some() {
+            cpu_time_s.reason_or("")
+        } else {
+            age_s.reason_or("CPU time or age unavailable")
+        };
         return Measured::unavailable(SOURCE_DUTY, why);
     };
     if age == 0 {
@@ -280,20 +281,14 @@ pub fn idle_rent(
     rent_after_s: u64,
 ) -> Measured<f64> {
     let Some(idle) = idle_for_s.value else {
-        return Measured::unavailable(
-            SOURCE_RENT,
-            idle_for_s.unavailable_reason().unwrap_or("idle time unknown"),
-        );
+        return Measured::unavailable(SOURCE_RENT, idle_for_s.reason_or("idle time unknown"));
     };
     if idle < rent_after_s {
         return Measured::estimate(0.0, SOURCE_RENT);
     }
     match footprint.value {
         Some(b) => Measured::estimate(b as f64 / GIB * idle as f64 / 3600.0, SOURCE_RENT),
-        None => Measured::unavailable(
-            SOURCE_RENT,
-            footprint.unavailable_reason().unwrap_or("footprint unavailable"),
-        ),
+        None => Measured::unavailable(SOURCE_RENT, footprint.reason_or("footprint unavailable")),
     }
 }
 
@@ -727,7 +722,7 @@ pub fn apply(s: &mut Snapshot, cfg: &StalenessConfig, ended: &BTreeMap<String, E
         let root = g.root.and_then(|r| by_id.get(&r).copied());
         let age_s = match root.filter(|r| r.age_s.value.is_some()) {
             Some(r) => Measured {
-                source: format!("root process: {SOURCE_AGE}"),
+                source: format!("root process: {SOURCE_AGE}").into(),
                 ..r.age_s.clone()
             },
             None => match members.iter().filter_map(|p| p.age_s.value).max() {

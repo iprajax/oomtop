@@ -106,11 +106,16 @@ closes it. The Map nests its rectangles by the same buckets.
 
 **7 Map.** A squarified treemap of the groups that pass the filter: area = footprint, hatching density =
 staleness (idle time against 6 h when ages are unknown), the accent and `↺` = reclaimable, `▸` = selected. Arrows
-move to the neighbouring rectangle, `enter` zooms into the group's processes, `esc` zooms out; a caption row under
+move to the neighbouring rectangle, `enter` zooms into the group's processes, `esc` zooms out. Items too small
+for a labelled tile share one bucket that says none of them matters alone: "269 smaller · 2.4G · each ≤ 70.8M"
+(the total when narrow; "N more" or "+N" when "N smaller" would be clipped). A caption row under
 the map says what is selected and why it matters (top staleness evidence or the "because"). The selection is the
 app's: `x` / `z` / `r` act on it with the usual confirmation; clicking a rectangle selects it (again: zoom).
 
-**8 Network.** Findings first, exposed listeners before idle ones (sentence + fix when wide); the ports table
+**8 Network.** Findings first, exposed listeners before idle ones (sentence + fix when wide); with none, the
+answer `oomtop ports` gives ("no dev server, model server or container is reachable from your network; 3 other
+ports are open to it"). Rows in the order `oomtop ports` prints (core `Listener::display_rank`): exposed
+servers, servers with a role, your processes, apps, the system, unix sockets last; the ports table
 (PORT, PROTO, OWNER, SCOPE — `▲ all interfaces` is a warning in words —, CLIENTS, AGE, ROLE); tunnels; and a
 "Who talks to whom" client × server matrix (beside the ports from 160 columns, below them otherwise). `enter`
 moves the arrows into the matrix and back; the selected cell is named in words ("Claude Code → sd-server: 1
@@ -118,8 +123,9 @@ connection (tcp port 7860)"); a click selects a cell. When no socket data was co
 points at `oomtop doctor` — nothing is guessed.
 
 **4 Sandboxes** keeps its list and adds an isolation panel: a cluster tree (cluster → node → namespace → pod →
-container) with usage/limit gauges and the forecast ETA, kube contexts that were not read and why ("needs TLS
-client certificates…", "not a local cluster"), limits sorted by urgency (at the limit, then by ETA, near, ok),
+container) with usage/limit gauges and the forecast ETA, kube contexts that were not read and why ("no
+certificate-authority for this cluster in the kubeconfig", "not a local cluster"), and "certificate not verified"
+for a context read with `insecure-skip-tls-verify`, limits sorted by urgency (at the limit, then by ETA, near, ok),
 VM slack, stale containers and Linux namespace sets. "No local clusters found (kind, k3d, …)" when there are none.
 
 **6 Timeline modes (`v`).** *List* (as before, scrubbable). *Lifelines*: one row per group from its start to now
@@ -432,8 +438,8 @@ Template-based, deterministic, localized later:
     group still selected; `x` on a Map selection asks for confirmation; a click selects a rectangle.
 16. Network: exposed listeners are listed before idle ones; `enter` moves into the matrix and the selected cell
     names both groups and the port; a click selects a cell; with no socket data the view says so.
-17. Sandboxes: limits are listed most urgent first (at the limit before an ETA); "No local clusters found" and
-    "needs TLS" are said in words.
+17. Sandboxes: limits are listed most urgent first (at the limit before an ETA); "No local clusters found", why a
+    context is not read, and "certificate not verified" are said in words.
 18. Re-sort glide: only with `motion = "auto"` on a local terminal, done after ~150 ms (no frames after that),
     never with `marks` / `none`, over SSH or on `TERM=dumb`. New views and modes render at 60/80/120/200 columns,
     in 16 colors, `none` and ASCII, under 5 ms per frame at 200×50 (release).
@@ -471,7 +477,8 @@ Template-based, deterministic, localized later:
 ~/.local/state/oomtop/            profile, learning, history (never needed to reproduce your setup)
 ```
 
-Config, themes, keymap and layouts are **live-reloaded** on save (file watcher, debounced 200 ms); an invalid
+Config, themes, keymap and layouts are **live-reloaded** on save (file watcher, debounced 200 ms, applied
+within 1 s: the idle loop wakes once a second, SPEC §21 round 4); an invalid
 file is rejected as a whole (a wrong type, an unknown value or an out-of-range number alike), keeps the last
 good config and shows the error inline with file:line and a fix hint. Detection rules in `rules.d` are read at
 start: a change applies the next time oomtop starts. `host-*.toml` is reserved for per-machine files, in the

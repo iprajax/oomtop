@@ -48,7 +48,7 @@ ddaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 ...dddddd...................dffffffffffffffffffffffffb.............d
          └ redis            [||||||||||||||||||||||||| 100% of 256M]
 ...dddddddd.................dffffffffffffffffffffffffb.............d
-   context docker-desktop: needs TLS client certificates, which oomtop does not read
+   context docker-desktop: loopback https, not callable: cluster CA file could not be read
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    context staging: not a local cluster: never contacted
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd

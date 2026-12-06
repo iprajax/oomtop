@@ -1,6 +1,6 @@
 //! Helpers for [`Measured<T>`] and [`Quality`] (SPEC §5: every number carries source + quality).
 
-use crate::model::{Measured, Quality};
+use crate::model::{Measured, Quality, Text};
 
 impl Quality {
     /// Severity order used when combining values: exact < estimate < unavailable.
@@ -36,7 +36,7 @@ impl Quality {
 }
 
 impl<T> Measured<T> {
-    pub fn exact(value: T, source: impl Into<String>) -> Self {
+    pub fn exact(value: T, source: impl Into<Text>) -> Self {
         Measured {
             value: Some(value),
             source: source.into(),
@@ -44,7 +44,7 @@ impl<T> Measured<T> {
         }
     }
 
-    pub fn estimate(value: T, source: impl Into<String>) -> Self {
+    pub fn estimate(value: T, source: impl Into<Text>) -> Self {
         Measured {
             value: Some(value),
             source: source.into(),
@@ -52,11 +52,20 @@ impl<T> Measured<T> {
         }
     }
 
-    pub fn unavailable(source: impl Into<String>, reason: impl Into<String>) -> Self {
+    pub fn unavailable(source: impl Into<Text>, reason: impl Into<Text>) -> Self {
         Measured {
             value: None,
             source: source.into(),
             quality: Quality::Unavailable(reason.into()),
+        }
+    }
+
+    /// The unavailability reason as shared text (no copy for a literal), or `fallback` when the value is
+    /// available or has no reason: for carrying a reason into a derived value.
+    pub fn reason_or(&self, fallback: &'static str) -> Text {
+        match &self.quality {
+            Quality::Unavailable(r) => r.clone(),
+            _ => fallback.into(),
         }
     }
 
@@ -88,7 +97,7 @@ impl<T> Measured<T> {
     /// Reason text when unavailable.
     pub fn unavailable_reason(&self) -> Option<&str> {
         match &self.quality {
-            Quality::Unavailable(r) => Some(r.as_str()),
+            Quality::Unavailable(r) => Some(r),
             _ => None,
         }
     }
@@ -108,12 +117,15 @@ impl<T: Copy> Measured<T> {
 
 /// Sums byte values. The result is available if at least one input is; quality is the worst of the
 /// available inputs, and becomes `Estimate` if some inputs were unavailable (partial sum).
-pub fn sum_bytes<'a>(items: impl IntoIterator<Item = &'a Measured<u64>>, source: &str) -> Measured<u64> {
+pub fn sum_bytes<'a>(
+    items: impl IntoIterator<Item = &'a Measured<u64>>,
+    source: &'static str,
+) -> Measured<u64> {
     let mut total: u64 = 0;
     let mut any = false;
     let mut missing = false;
     let mut quality = Quality::Exact;
-    let mut reason = String::from("no inputs");
+    let mut reason: Text = "no inputs".into();
     for m in items {
         match (&m.value, &m.quality) {
             (Some(v), q) if q.is_available() => {
@@ -136,13 +148,16 @@ pub fn sum_bytes<'a>(items: impl IntoIterator<Item = &'a Measured<u64>>, source:
     }
     Measured {
         value: Some(total),
-        source: source.to_string(),
+        source: source.into(),
         quality,
     }
 }
 
 /// Sums f64 values with the same rules as [`sum_bytes`].
-pub fn sum_f64<'a>(items: impl IntoIterator<Item = &'a Measured<f64>>, source: &str) -> Measured<f64> {
+pub fn sum_f64<'a>(
+    items: impl IntoIterator<Item = &'a Measured<f64>>,
+    source: &'static str,
+) -> Measured<f64> {
     let mut total = 0.0;
     let mut any = false;
     let mut missing = false;
@@ -165,7 +180,7 @@ pub fn sum_f64<'a>(items: impl IntoIterator<Item = &'a Measured<f64>>, source: &
     }
     Measured {
         value: Some(total),
-        source: source.to_string(),
+        source: source.into(),
         quality,
     }
 }

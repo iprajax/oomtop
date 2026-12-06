@@ -551,11 +551,24 @@ Read-only by default, annotated `readOnlyHint`; structured results with an `outp
   - `proxy-url` is refused, and so is userinfo in the URL;
   - requests are `GET` only, with no redirects and no proxy, a capped body, and DNS-1123 node names only in
     paths;
-  - a token file is read only for a context that is otherwise allowed, and only from an absolute path;
-  - tokens and server URLs are never exported; refused contexts carry only the reason.
+  - token, CA, client certificate and key files are read only for a context that is otherwise allowed (relative
+    paths resolve against the kubeconfig's directory, as in kubectl), size-capped;
+  - tokens, keys and server URLs are never exported; refused contexts carry only the reason.
 
-  oomtop has no TLS stack, so an HTTPS context (every distribution's default) is reported as "local, needs TLS"
-  and not called.
+  **TLS** (rustls with the ring provider; every distribution serves HTTPS): the kubeconfig's
+  `certificate-authority-data` / `certificate-authority` is the *only* root trusted for that cluster — system
+  and webpki roots are never used, so a loopback HTTPS context without a CA is "local, not callable" with that
+  reason. Client auth is `client-certificate(-data)` + `client-key(-data)` and/or a bearer `token` /
+  `tokenFile`. `insecure-skip-tls-verify: true` is honoured (common in local dev clusters) — it can only apply
+  to a loopback server — and is said everywhere it matters: the context verdict reads "certificate not
+  verified", `KubeApiData.transport` is `https-unverified`, and the cluster carries a note. The server is
+  contacted as a literal IP (`localhost` → 127.0.0.1), so its certificate needs an IP SAN; kind, k3d,
+  minikube and the desktop apps issue one. Malformed base64 / PEM, a key that does not match its certificate,
+  or a missing key never panic: the context is reported as local but not callable with the reason ("cluster CA
+  could not be parsed", "client key could not be parsed", "client certificate and key not usable: …").
+  Handshake failures read "TLS handshake failed: the server certificate is not signed by the cluster CA in the
+  kubeconfig" or "client certificate rejected by the API server (TLS alert …)". The per-call timeout and the
+  per-refresh budget are unchanged; one agent per context and refresh reuses the TLS session.
 - `serve` binds 127.0.0.1 unless `--listen` says otherwise and checks the `Host` header on every bind
   (`--allow-host NAME` adds a name, e.g. a reverse proxy's); MCP runs over stdio.
 - No telemetry, no network calls except to local adapter endpoints.
@@ -572,6 +585,10 @@ Read-only by default, annotated `readOnlyHint`; structured results with an `outp
 - Measured by a bench on this Mac with thermal pressure and battery state recorded alongside the numbers —
   the whole process over ≥ 11 min (`tools/groundtruth/soak.py`, headless and TUI), not a pipeline microbench.
   The process listing may use 4× the per-source budget (§21). Latest numbers and status: §21.
+- CPU time on Apple Silicon moves up to 2× with battery level, heat and the core cluster a process lands on, so
+  compare builds by **retired instructions** (`proc_pid_rusage` `ri_instructions`, reported by soak.py) with
+  both builds running side by side, and check the CPU % against the budget. Count wakeups too: an idle monitor
+  on a fanless dev machine should not wake several times a second.
 
 ## 15. Configuration
 
@@ -924,6 +941,26 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   and MCP numbers below are unchanged.
 - Linux (Ubuntu 24.04 aarch64 guest, 2 vCPU / 2.8 GiB, ~100 processes, release build, soak.py 240 s): TUI RSS
   16.9 MB, 0.56 % of one core; headless RSS 12.3 MB, 0.56 %. A small VM, not a desktop's 700 processes.
+- **Round 4 (after 0.2.1, 2026-12-06).** With the 0.2 features (sockets, staleness probes, isolation) the TUI
+  measured 1.2–1.4 % on a warm Mac on battery. Profiled with `sample` on a symbolized release build; four
+  changes, measured side by side with 0.2.1 on this Mac (~960 processes, 2 min steady state, 4 oomtop processes
+  at once): **TUI 6.83 → 4.26 G instructions/min (−38 %), 1.22 → 0.93 % CPU, 314 → 170 wakeups/min; headless
+  5.29 → 2.98 G (−44 %), 0.98 → 0.66 %.** RSS unchanged (TUI max 37 MB, headless 28 MB).
+  1. `Measured.source` and `Quality::Unavailable`'s reason are `Cow<'static, str>` (`model::Text`): every
+     value of every process carried an owned copy of a literal, thousands of allocations and frees per sample
+     (42 % of on-CPU samples were in jemalloc). An idle process's "reading repeated" sources are literals too
+     (`concat!`). JSON is unchanged.
+  2. The adapter prober carries Seatbelt sandboxes while their root process lives. Before, once reported,
+     attribution moved their processes out of the agent session group that detection scans, so the next probe
+     found nothing: `snapshot.sandboxes` flipped between full and empty every other sample (a visible bug in
+     the TUI, `ndjson` and MCP) and attribution ran twice on every other sample, never hitting its cache.
+  3. The TUI uses a fixed viewport resized on `Event::Resize`: ratatui's fullscreen viewport asks for the size
+     on every draw and crossterm answers by opening `/dev/tty`.
+  4. The idle event loop waits up to 1 s (was 250 ms): config edits and disk-scan results are applied within
+     1 s; keys and samples wake it as before.
+  Not changed: jemalloc's immediate purge (`dirty_decay_ms:0`, `tcache:false`) still measured best among four
+  settings; CPU time and allocator churn are now dominated by real process churn (the membership signature
+  changes on most samples on a desktop).
 - Round-2 changes: the TUI keeps a flag instead of the whole previous snapshot (only `groups`/`oom` are compared
   for insights, and the old snapshot's processes are freed before the new rows are built); timeline frames share
   interned `Arc<str>` ids/labels instead of a `String` pair per row per frame; the detector checks the membership
@@ -1034,9 +1071,20 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   `linux.cgroups` status appears without data.
 - Container CPU staleness uses the Docker counter `cpu_stats.cpu_usage.total_usage` across refreshes; a one-shot
   stats call has no `precpu`, so a single call cannot tell.
-- The Kubernetes live call is limited to plain-HTTP loopback servers because `ureq` is built without TLS.
-  Adding rustls would end that limit, but it is a dependency decision for the owner. `kubectl proxy` is not
-  used on purpose: it can forward to a remote cluster that the loopback rule would otherwise refuse.
+- The Kubernetes live call was first limited to plain-HTTP loopback servers because `ureq` was built without
+  TLS. **Superseded 2026-12-06** (owner decision): `ureq` gains `rustls-no-provider` and the workspace depends
+  on `rustls` with the **ring** provider — not ureq's default aws-lc-rs, which needs a C/CMake build and
+  carries the OpenSSL license, and without `webpki-roots`, since the kubeconfig CA is the only trust root
+  (§13). `deny.toml` now allows `ring` and bans `aws-lc-sys`, `native-tls`, `openssl-sys` and `webpki-roots`.
+  rustls 0.23.48 marks `ring::default_provider` deprecated only for lacking post-quantum key exchange, which
+  does not matter on loopback; the one call site carries `#[allow(deprecated)]` with that reason. ureq's
+  rustls glue would panic (`expect`) on a client key that does not match its certificate, and the release
+  profile aborts on panic, so `k8s::tls_setup` makes the same rustls check first and turns it into a reason.
+  Every agent the adapter builds names the ring provider and explicit roots, so no code path can reach ureq's
+  "no provider" / "no webpki roots" panics. Release binary on macOS arm64: 11,709,744 → 12,787,024 bytes (+1.03 MiB).
+  `kubectl proxy` is still not used on purpose: it can forward to a remote cluster that the loopback rule would
+  otherwise refuse. Tested offline against a rustls server on 127.0.0.1 with an rcgen CA
+  (`crates/oomtop-adapters/tests/k8s_tls.rs`); not yet against a live kind/k3d cluster.
 - **Not verified live:** Docker and Kubernetes are not installed on the development Mac, and the Linux guest was
   not used for this change. Engine and API parsing are tested against recorded responses and a mock loopback
   API server, and cgroup and namespace decoding against synthetic files.

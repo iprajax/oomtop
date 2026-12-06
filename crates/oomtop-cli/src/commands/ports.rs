@@ -3,9 +3,10 @@
 //! sockets. Answer first; meaning is in words ("EXPOSED", "idle"), never color alone. Works with
 //! `--replay`. Observation only: nothing is connected to, resolved or probed.
 
+use super::table::{pad, rpad, term_width, Ink};
 use super::{json_pretty, out, Ctx};
 use anyhow::Result;
-use oomtop_core::net::{BindScope, FindingKind, Listener, Net, Proto};
+use oomtop_core::net::{BindScope, FindingKind, Listener, Net, Proto, ServerRole};
 use oomtop_core::provider::SnapshotProvider;
 use oomtop_core::redact::redact_snapshot;
 use oomtop_core::units::format_duration;
@@ -39,16 +40,17 @@ fn net_status(s: &Snapshot) -> Option<(&String, &SourceStatus)> {
 
 fn owner_text(l: &Listener) -> String {
     match &l.group_label {
-        Some(g) if g != &l.process => format!("{g} ({} {})", l.process, l.owner.pid),
+        Some(g) if g != &l.process => format!("{g} · {} {}", l.process, l.owner.pid),
         _ => format!("{} {}", l.process, l.owner.pid),
     }
 }
 
-fn scope_word(l: &Listener) -> &'static str {
+/// Who can reach it, in words: this machine only, the network, or the specific address it is bound to.
+fn reach(l: &Listener) -> String {
     match l.scope {
-        BindScope::AllInterfaces => "all",
-        BindScope::Loopback => "loopback",
-        BindScope::Specific => "specific",
+        BindScope::AllInterfaces => "network".into(),
+        BindScope::Loopback => "this machine".into(),
+        BindScope::Specific => l.addrs.join(", "),
     }
 }
 
@@ -114,39 +116,66 @@ fn render(s: &Snapshot, exposed: bool, links: bool) -> String {
         o.push_str(&format!("Ports: not available: {why}\n"));
         return o;
     }
-    let listeners = shown(net, exposed);
-    let n_exposed = net
-        .findings
-        .iter()
-        .filter(|f| f.kind == FindingKind::Exposed)
-        .count();
+    let ink = Ink::detect();
+    let mut listeners = shown(net, exposed);
+    listeners.sort_by_key(|l| l.display_rank());
     let n_links: u32 = net.links.links.iter().map(|l| l.connections).sum();
     let tcp = listeners.iter().filter(|l| l.proto == Proto::Tcp).count();
     let udp = listeners.len() - tcp;
-    // Answer first.
-    o.push_str(&format!(
-        "{} listening {}{} · {} exposed on all interfaces · {} local {} between groups\n",
-        tcp,
-        if tcp == 1 { "port" } else { "ports" },
+    let ports_word = |n: usize| if n == 1 { "port" } else { "ports" };
+
+    // Answer first: is anything of yours reachable from the network?
+    let exposed_findings: Vec<_> = net
+        .findings
+        .iter()
+        .filter(|f| f.kind == FindingKind::Exposed)
+        .collect();
+    if exposed_findings.is_empty() {
+        let mut line = format!("{tcp} {} listening", ports_word(tcp));
         if udp > 0 {
-            format!(" (+{udp} udp)")
-        } else {
-            String::new()
-        },
-        if n_exposed == 0 {
-            "none".to_string()
-        } else {
-            n_exposed.to_string()
-        },
-        n_links,
-        if n_links == 1 { "connection" } else { "connections" },
-    ));
-    let findings: Vec<_> = net
+            line.push_str(&format!(" (+{udp} udp)"));
+        }
+        line.push_str(". No dev server, model server or container is reachable from your network.");
+        o.push_str(&format!("{}\n", ink.bold(&line)));
+        // Others open to the network (AirPlay receivers, OS services): named, not alarming.
+        let mut others: Vec<String> = Vec::new();
+        for l in listeners.iter().filter(|l| l.scope == BindScope::AllInterfaces) {
+            let who = l.group_label.clone().unwrap_or_else(|| l.process.clone());
+            if !others.contains(&who) {
+                others.push(who);
+            }
+        }
+        let n_open = listeners
+            .iter()
+            .filter(|l| l.scope == BindScope::AllInterfaces)
+            .count();
+        if n_open > 0 {
+            o.push_str(&format!(
+                "{} {} open to the network, held by {}.\n",
+                n_open,
+                if n_open == 1 { "port is" } else { "ports are" },
+                match others.len() {
+                    1 => others[0].clone(),
+                    n => format!("{} and {}", others[..n - 1].join(", "), others[n - 1]),
+                }
+            ));
+        }
+    } else {
+        let n = exposed_findings.len();
+        o.push_str(&format!(
+            "{}\n",
+            ink.bold(&format!(
+                "{n} of your {} reachable from your network.",
+                if n == 1 { "servers is" } else { "servers are" }
+            ))
+        ));
+    }
+    // Findings: what to do about it, one line each.
+    for f in net
         .findings
         .iter()
         .filter(|f| !exposed || f.kind == FindingKind::Exposed)
-        .collect();
-    for f in &findings {
+    {
         let tag = match f.kind {
             FindingKind::Exposed => "EXPOSED",
             FindingKind::IdleListener => "idle",
@@ -154,18 +183,66 @@ fn render(s: &Snapshot, exposed: bool, links: bool) -> String {
             FindingKind::PublicTunnel => "public tunnel",
             FindingKind::PortConflict => "conflict",
         };
-        o.push_str(&format!("  {tag}: {}", f.sentence));
+        o.push_str(&format!("  {}: {}", ink.bold(tag), f.sentence));
         if let Some(fix) = &f.fix {
             o.push_str(&format!(" Fix: {fix}."));
         }
         o.push('\n');
     }
+
     if !listeners.is_empty() {
+        let show_role = listeners.iter().any(|l| l.role != ServerRole::Other);
+        let port_txt = |l: &Listener| {
+            if l.proto == Proto::Udp {
+                format!("{}/udp", l.port)
+            } else {
+                l.port.to_string()
+            }
+        };
+        let port_w = listeners
+            .iter()
+            .map(|l| port_txt(l).len())
+            .max()
+            .unwrap_or(4)
+            .max(4);
+        let reach_w = listeners
+            .iter()
+            .map(|l| reach(l).chars().count())
+            .max()
+            .unwrap_or(5)
+            .max(5);
+        let role_w = if show_role {
+            listeners
+                .iter()
+                .map(|l| l.role.as_str().len())
+                .max()
+                .unwrap_or(4)
+                .max(4)
+                + 2
+        } else {
+            0
+        };
+        // OWNER takes what the other columns leave.
+        let fixed = 2 + port_w + 2 + reach_w + 2 + 7 + 2 + 6 + 2 + role_w;
+        let longest = listeners
+            .iter()
+            .map(|l| owner_text(l).chars().count() + if l.published.is_some() { 18 } else { 0 })
+            .max()
+            .unwrap_or(5);
+        let owner_w = longest.max(5).min(term_width().saturating_sub(fixed).max(16));
         o.push('\n');
-        o.push_str(&format!(
-            "{:<5} {:>5}  {:<22} {:<9} {:>7}  {:>6}  {:<13} {}\n",
-            "PROTO", "PORT", "BIND", "SCOPE", "CLIENTS", "AGE", "ROLE", "OWNER"
-        ));
+        let mut head = format!(
+            "  {}  {}  {}  {}  {}",
+            pad("PORT", port_w),
+            pad("OWNER", owner_w),
+            pad("REACH", reach_w),
+            rpad("CLIENTS", 7),
+            rpad("UP", 6)
+        );
+        if show_role {
+            head.push_str(&format!("  {}", "ROLE"));
+        }
+        o.push_str(&format!("{}\n", ink.dim(head.trim_end())));
         for l in &listeners {
             let clients = match (l.clients.value, &l.clients.quality) {
                 (Some(n), oomtop_core::Quality::Estimate) => format!("~{n}"),
@@ -173,33 +250,53 @@ fn render(s: &Snapshot, exposed: bool, links: bool) -> String {
                 (None, _) => "n/a".into(),
             };
             let age = l.age_s.value.map(format_duration).unwrap_or_else(|| "n/a".into());
-            let mut bind = l.addrs.join(", ");
-            if bind.len() > 22 {
-                bind.truncate(21);
-                bind.push('…');
-            }
             let mut owner = owner_text(l);
             if let Some(p) = &l.published {
                 if let Some(cp) = p.container_port {
                     owner.push_str(&format!(" → container :{cp}"));
                 }
             }
+            let mut row = format!(
+                "  {}  {}  {}  {}  {}",
+                pad(&port_txt(l), port_w),
+                pad(&owner, owner_w),
+                pad(&reach(l), reach_w),
+                rpad(&clients, 7),
+                rpad(&age, 6)
+            );
+            if show_role && l.role != ServerRole::Other {
+                row.push_str(&format!("  {}", l.role.as_str()));
+            }
+            let row = row.trim_end().to_string();
             o.push_str(&format!(
-                "{:<5} {:>5}  {:<22} {:<9} {:>7}  {:>6}  {:<13} {}\n",
-                l.proto.as_str(),
-                l.port,
-                bind,
-                scope_word(l),
-                clients,
-                age,
-                l.role.as_str(),
-                owner
+                "{}\n",
+                if l.is_exposed_server() {
+                    ink.bold(&row)
+                } else {
+                    row
+                }
             ));
         }
     }
-    if !net.tunnels.is_empty() && !exposed {
+    if !links && n_links > 0 {
+        o.push_str(&format!(
+            "\n{}\n",
+            ink.dim(&format!(
+                "  {n_links} local {} between groups: oomtop ports --links",
+                if n_links == 1 { "connection" } else { "connections" }
+            ))
+        ));
+    }
+    // Tunnels not already a row above (no local listening port of their own, e.g. ssh -R or a cloud tunnel).
+    let in_table = |t: &&oomtop_core::net::Tunnel| {
+        t.listen_ports
+            .iter()
+            .any(|p| listeners.iter().any(|l| l.port == *p))
+    };
+    let extra: Vec<_> = net.tunnels.iter().filter(|t| !in_table(t)).collect();
+    if !extra.is_empty() && !exposed {
         o.push_str("\nTunnels and port forwards\n");
-        for t in &net.tunnels {
+        for t in extra {
             let ports = if t.listen_ports.is_empty() {
                 String::new()
             } else {
@@ -265,7 +362,7 @@ fn render(s: &Snapshot, exposed: bool, links: bool) -> String {
     }
     if net.other_users > 0 {
         notes.push(format!(
-            "{} other users' processes not readable without root (their ports are not listed)",
+            "ports of {} other users' processes (needs root)",
             net.other_users
         ));
     }
@@ -284,14 +381,14 @@ fn render(s: &Snapshot, exposed: bool, links: bool) -> String {
     let unix = net.listeners.iter().filter(|l| l.proto == Proto::Unix).count();
     if unix > 0 && !exposed {
         notes.push(format!(
-            "{unix} unix {} listening (see --json)",
+            "{unix} unix {} (oomtop ports --json)",
             if unix == 1 { "socket" } else { "sockets" }
         ));
     }
     if !notes.is_empty() {
         o.push('\n');
         for n in notes {
-            o.push_str(&format!("note: {n}\n"));
+            o.push_str(&format!("{}\n", ink.dim(&format!("  not shown: {n}"))));
         }
     }
     o
@@ -345,18 +442,20 @@ mod tests {
 
     #[test]
     fn plain_output_is_answer_first_and_says_exposed_in_words() {
+        // (render() only adds bold on a terminal; tests run without one)
         let text = render(&snap(), false, true);
         let first = text.lines().next().unwrap();
-        assert_eq!(
-            first,
-            "1 listening port · 1 exposed on all interfaces · 0 local connections between groups"
-        );
+        assert_eq!(first, "1 of your servers is reachable from your network.");
         assert!(
             text.contains("EXPOSED: A dev server vite listens on all interfaces"),
             "{text}"
         );
         assert!(text.contains("Fix: bind 127.0.0.1"), "{text}");
-        assert!(text.contains("tcp    5173  0.0.0.0"), "{text}");
+        let row = text
+            .lines()
+            .find(|l| l.trim_start().starts_with("5173"))
+            .unwrap_or_default();
+        assert!(row.contains("network") && row.contains("dev server"), "{text}");
         assert!(text.contains("No local connections between groups."), "{text}");
     }
 

@@ -379,7 +379,7 @@ fn hwmon_power_w(f: &LinuxFilesRaw, chip: &str) -> Option<(f64, String)> {
     None
 }
 
-fn una<T>((src, why): (&str, String)) -> Measured<T> {
+fn una<T, S: Into<oomtop_core::model::Text>>((src, why): (S, String)) -> Measured<T> {
     Measured::unavailable(src, why)
 }
 
@@ -396,7 +396,7 @@ fn drm_accel(f: &LinuxFilesRaw, card: &str, nvml_reason: Option<&str>) -> (Accel
     let uevent = dev("uevent").map(parse_env_lines).unwrap_or_default();
     let driver = uevent.get("DRIVER").cloned().unwrap_or_default();
     let src = format!("{base} ({driver})");
-    let na = |why: &str| (src.as_str(), why.to_string());
+    let na = |why: &str| (src.clone(), why.to_string());
     let name = dev("product_name")
         .filter(|n| !n.is_empty())
         .map(str::to_string)

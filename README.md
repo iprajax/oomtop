@@ -155,7 +155,7 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ## Install
 
-> **v0.2.1** was released on GitHub on 2026-12-05 (pre-1.0). Building from source always works. The
+> **v0.2.2** was released on GitHub on 2026-12-06 (pre-1.0). Building from source always works. The
 > other channels depend on the release assets and on registry accounts: status per channel in
 > [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -230,7 +230,7 @@ flowchart LR
 - **No daemon.** The TUI and `serve` sample while they run. MCP samples per call (two samples 150 ms apart, or one when the previous call is under 30 s old).
 - **Pure core, replayable collectors.** Every OS reading is recorded as a `RawSample` and decoded by pure code, so
   the whole pipeline replays on any OS in CI. `--replay` lets you run oomtop against someone else's machine.
-- **Cheap.** Measured on the M5 Air over 11 minutes: TUI **0.91 % of one core, 30.3 MB RSS**; headless 0.76 %, 24.0 MB (SPEC §21).
+- **Cheap.** Measured on the M5 Air with ~960 processes: TUI **0.93 % of one core, under 40 MB RSS**, about 3 wakeups a second; headless 0.66 %, 28 MB (SPEC §21).
 
 ## How it compares
 
@@ -257,8 +257,8 @@ flowchart LR
 
 ## Status
 
-**v0.2.1** (released on GitHub 2026-12-05; pre-1.0). 1027 tests pass on macOS (4 ignored). On Linux (aarch64 and
-x86_64, in a local VM), 991 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
+**v0.2.2** (released on GitHub 2026-12-06; pre-1.0). 1037 tests pass on macOS (4 ignored). On Linux (aarch64 and
+x86_64, in a local VM), 1001 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
 yet done: signed/notarized release builds, the registry channels that need the owner's accounts
 ([docs/INSTALL.md](docs/INSTALL.md)), and live tests of throttling on an NVIDIA box and of the 10 GB model-server
 scenario (both covered by recorded fixtures today). Details: [SPEC.md](SPEC.md) (system design, §17 acceptance, §18 milestones) and

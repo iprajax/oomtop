@@ -166,9 +166,11 @@ pub struct KubeContextSummary {
     pub distro: Option<KubeDistro>,
     /// The server is loopback (literal 127.0.0.0/8, ::1, `localhost`, `*.localhost`).
     pub local: bool,
-    /// oomtop can and may call its API (loopback + plain HTTP + no credential plugin).
+    /// oomtop can and may call its API (loopback, no credential plugin, and for HTTPS a usable cluster CA or
+    /// `insecure-skip-tls-verify`).
     pub live: bool,
-    /// Why (not): "loopback http, token" / "refused: exec credential plugin (never run)" / …
+    /// Why (not): "loopback https, CA from kubeconfig, client certificate" / "loopback https, certificate not
+    /// verified (insecure-skip-tls-verify)" / "refused: exec credential plugin (…)" / …
     pub verdict: String,
 }
 
@@ -236,6 +238,18 @@ pub struct KubeContainerSpec {
     pub last_exit_code: Option<i64>,
 }
 
+/// How the Kubernetes adapter reached an API server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum KubeTransport {
+    /// Plain HTTP on loopback (an insecure port, `kubectl proxy`).
+    Http,
+    /// HTTPS, server certificate verified against the kubeconfig's cluster CA.
+    HttpsVerified,
+    /// HTTPS with `insecure-skip-tls-verify: true` (loopback only): certificate not verified.
+    HttpsUnverified,
+}
+
 /// What the Kubernetes adapter read from one context's API server.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -243,6 +257,9 @@ pub struct KubeApiData {
     pub context: String,
     pub distro: Option<KubeDistro>,
     pub status: SourceStatus,
+    /// How the API was reached (absent in data recorded before TLS support).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub transport: Option<KubeTransport>,
     pub at_ms: u64,
     pub nodes: Vec<KubeNodeStats>,
     pub pods: Vec<KubePodInfo>,
@@ -1166,6 +1183,15 @@ pub fn build_clusters(s: &Snapshot) -> Vec<Cluster> {
         a.evidence(format!("API via context {}", d.context));
         a.c.context = Some(d.context.clone());
         a.c.api = Some(d.status.clone());
+        if d.transport == Some(KubeTransport::HttpsUnverified) {
+            let note = format!(
+                "API certificate not verified (insecure-skip-tls-verify in context {})",
+                d.context
+            );
+            if !a.c.notes.contains(&note) {
+                a.c.notes.push(note);
+            }
+        }
         for p in &d.pods {
             let node = p.node.clone().unwrap_or_else(|| "(unscheduled)".into());
             let n = a.nodes.entry(node).or_default();
@@ -1852,6 +1878,7 @@ mod tests {
             context: "kind-dev".into(),
             distro: None,
             status: SourceStatus::Available,
+            transport: Some(KubeTransport::HttpsUnverified),
             at_ms: 5_000_000,
             nodes: vec![KubeNodeStats {
                 name: "dev-control-plane".into(),
@@ -1887,6 +1914,14 @@ mod tests {
         let c = &s.isolation.clusters[0];
         assert_eq!((c.id.as_str(), c.distro), ("kind:dev", KubeDistro::Kind));
         assert_eq!(c.context.as_deref(), Some("kind-dev"));
+        // insecure-skip-tls-verify is said on the cluster, not only in the context list.
+        assert!(
+            c.notes
+                .iter()
+                .any(|n| n.contains("certificate not verified") && n.contains("kind-dev")),
+            "{:?}",
+            c.notes
+        );
         let n = &c.nodes[0];
         assert_eq!(n.sandbox_id.as_deref(), Some("docker-desktop:aaaa1111bbbb"));
         assert_eq!(n.mem.value, Some(900 * MIB), "the node container's memory");

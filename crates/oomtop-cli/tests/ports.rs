@@ -35,7 +35,21 @@ fn ports_answer_first_with_typed_findings() {
     assert_eq!(code, 0, "{text}");
     assert_eq!(
         text.lines().next().unwrap(),
-        "3 listening ports · 1 exposed on all interfaces · 2 local connections between groups"
+        "1 of your servers is reachable from your network."
+    );
+    // a scannable table: exposed server first, roles named, reach in words
+    let rows: Vec<&str> = text
+        .lines()
+        .skip_while(|l| !l.trim_start().starts_with("PORT"))
+        .skip(1)
+        .take_while(|l| !l.trim().is_empty())
+        .collect();
+    assert_eq!(rows.len(), 3, "{text}");
+    assert!(
+        rows[0].trim_start().starts_with("11434")
+            && rows[0].contains("network")
+            && rows[0].contains("model server"),
+        "{text}"
     );
     assert!(
         text.contains("EXPOSED: A model server Ollama listens on all interfaces"),
@@ -51,6 +65,13 @@ fn ports_answer_first_with_typed_findings() {
         text.contains("via unix /tmp/ollama.sock  (1 connection)"),
         "{text}"
     );
+}
+
+#[test]
+fn ports_exposed_flag_keeps_the_answer_line() {
+    // --exposed keeps only the exposed rows; the answer line is the same
+    let (_, text) = run(&["ports", "--exposed"]);
+    assert!(text.starts_with("1 of your servers is reachable"), "{text}");
 }
 
 #[test]

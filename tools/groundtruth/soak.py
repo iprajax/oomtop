@@ -5,7 +5,10 @@ Runs the real binary for a long window — long enough for the 10-minute history
 
 - CPU of the whole process (every thread: sampler, IOReport, adapters, render, JSON) from the child's exact
   rusage (`wait4`), for the whole run and for the steady state after a warm-up (from `ps` cputime deltas);
-- RSS every 30 s and the maximum (`wait4` ru_maxrss).
+- RSS every 30 s and the maximum (`wait4` ru_maxrss);
+- on macOS, retired instructions and wakeups per minute in the steady state (`proc_pid_rusage`). CPU time on
+  Apple Silicon moves 2× with battery level, heat and which core cluster the scheduler picks; instructions
+  do not. Compare builds by instructions, side by side (run both at once), and check the % against the budget.
 
     uv run tools/groundtruth/soak.py --seconds 660 -- target/release/oomtop ndjson --interval 2s --count 100000 --discard
     uv run tools/groundtruth/soak.py --seconds 660 --pty 120x30 -- target/release/oomtop
@@ -45,6 +48,23 @@ def ps_sample(pid: int):
     for p in t.replace("-", ":").split(":"):
         secs = secs * 60 + float(p)
     return rss_mb, secs
+
+
+def mac_counters(pid: int):
+    """(instructions, wakeups) so far from proc_pid_rusage(RUSAGE_INFO_V4) on macOS; None elsewhere."""
+    if sys.platform != "darwin":
+        return None
+    import ctypes
+
+    buf = (ctypes.c_uint64 * 48)()
+    try:
+        if ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 4, ctypes.byref(buf)) != 0:
+            return None
+    except OSError:
+        return None
+    # After the 16-byte uuid: field 3/4 = pkg_idle_wkups/interrupt_wkups, field 30 = ri_instructions.
+    field = lambda i: buf[2 + i - 1]
+    return field(30), field(3) + field(4)
 
 
 def footprint_mb(pid: int):
@@ -93,6 +113,7 @@ def main() -> int:
     samples = []  # (t, rss_mb, cpu_s)
     tty_bytes = 0
     steady_from = None
+    counters_from = counters_to = None
     while True:
         now = time.monotonic()
         if master is not None:
@@ -114,6 +135,8 @@ def main() -> int:
             print(f"t={now - start:6.0f}s  rss {s[0]:6.1f} MB{fp_txt}  cputime {s[1]:7.2f} s", flush=True)
             if steady_from is None and now - start >= a.warmup:
                 steady_from = samples[-1]
+                counters_from = (now, mac_counters(pid))
+            counters_to = (now, mac_counters(pid))
             next_sample += a.interval
         if now - start >= a.seconds:
             break
@@ -169,6 +192,11 @@ def main() -> int:
         t1, _, c1 = samples[-1]
         steady = (c1 - c0) / (t1 - t0) * 100
         print(f"steady state t={t0:.0f}–{t1:.0f}s: {steady:.2f}% of one core")
+    if counters_from and counters_to and counters_from[1] and counters_to[1] and counters_to[0] > counters_from[0]:
+        per_min = 60 / (counters_to[0] - counters_from[0])
+        instr = (counters_to[1][0] - counters_from[1][0]) * per_min
+        wake = (counters_to[1][1] - counters_from[1][1]) * per_min
+        print(f"steady state per minute: {instr / 1e6:.0f} M instructions, {wake:.0f} wakeups")
     cpu_pct = steady if steady is not None else cpu_total / wall * 100
     fail = False
     if cpu_pct > CPU_BUDGET_PCT:

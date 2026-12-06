@@ -12,6 +12,7 @@ mod ports;
 mod profile;
 mod reclaim;
 mod stale;
+mod table;
 mod theme;
 mod tui;
 

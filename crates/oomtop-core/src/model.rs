@@ -13,7 +13,13 @@
 //! - Environments are never stored: only [`Markers`] derived from allowlisted keys, with values hashed.
 
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
+
+/// Text of a measurement's source or unavailability reason. Almost always a literal shared by every
+/// process: borrowed, so a sample of a thousand processes does not allocate (and free) a copy of the same
+/// string per value (SPEC §14 CPU budget). Serializes as a plain string.
+pub type Text = Cow<'static, str>;
 
 /// Output schema version for `json`, `ndjson`, `serve` and MCP (SPEC §6.2).
 pub const SCHEMA_VERSION: u32 = 1;
@@ -34,12 +40,12 @@ pub enum Quality {
     /// Derived, interpolated between expensive reads, or a heuristic / lower bound.
     Estimate,
     /// Not available; the string says why (e.g. "needs root", "not supported on this OS").
-    Unavailable(String),
+    Unavailable(Text),
 }
 
 impl Default for Quality {
     fn default() -> Self {
-        Quality::Unavailable("not collected".to_string())
+        Quality::Unavailable(Cow::Borrowed("not collected"))
     }
 }
 
@@ -50,7 +56,7 @@ pub struct Measured<T> {
     /// `None` whenever `quality` is `Unavailable`.
     pub value: Option<T>,
     /// Where the value came from, e.g. `"proc_pid_rusage.ri_phys_footprint"`, `"/proc/meminfo:MemAvailable"`.
-    pub source: String,
+    pub source: Text,
     pub quality: Quality,
 }
 
@@ -58,7 +64,7 @@ impl<T> Default for Measured<T> {
     fn default() -> Self {
         Measured {
             value: None,
-            source: String::new(),
+            source: Cow::Borrowed(""),
             quality: Quality::default(),
         }
     }

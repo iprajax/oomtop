@@ -310,6 +310,41 @@ pub struct Listener {
     pub stale: bool,
 }
 
+impl Listener {
+    /// A model, MCP or dev server or a container port bound to every interface: reachable from the
+    /// network, the exposure the findings are about.
+    pub fn is_exposed_server(&self) -> bool {
+        self.scope == BindScope::AllInterfaces
+            && matches!(
+                self.role,
+                ServerRole::ModelServer
+                    | ServerRole::McpServer
+                    | ServerRole::DevServer
+                    | ServerRole::Container
+            )
+    }
+
+    /// Display order shared by `oomtop ports` and the TUI Network view, answer first: exposed servers, then
+    /// servers with a known role, then what you run (agents, model servers, build daemons, sandboxes, loose
+    /// programs), then apps, then the system, then unix sockets (local IPC, not ports); by port within each.
+    pub fn display_rank(&self) -> (u8, u16) {
+        let tier = if self.proto == Proto::Unix {
+            5
+        } else if self.is_exposed_server() {
+            0
+        } else if self.role != ServerRole::Other {
+            1
+        } else {
+            match self.group_kind {
+                Some(GroupKind::App) => 3,
+                Some(GroupKind::System) | None => 4,
+                Some(_) => 2,
+            }
+        };
+        (tier, self.port)
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TunnelKind {
@@ -1568,6 +1603,46 @@ pub fn redact(net: &mut Net, rename: &dyn Fn(&mut Option<String>)) {
 
 #[cfg(test)]
 mod tests {
+    /// One order for `oomtop ports` and the TUI: exposed servers, known roles, your processes, apps, the
+    /// system, unix sockets.
+    #[test]
+    fn display_rank_puts_the_answer_first_and_unix_sockets_last() {
+        let l =
+            |port: u16, proto: Proto, scope: BindScope, role: ServerRole, kind: Option<GroupKind>| Listener {
+                port,
+                proto,
+                scope,
+                role,
+                group_kind: kind,
+                ..Default::default()
+            };
+        let (tcp, all, lo) = (Proto::Tcp, BindScope::AllInterfaces, BindScope::Loopback);
+        let mut ls = [
+            l(
+                0,
+                Proto::Unix,
+                lo,
+                ServerRole::Other,
+                Some(GroupKind::AgentSession),
+            ),
+            l(5000, tcp, all, ServerRole::Other, Some(GroupKind::System)),
+            l(8080, tcp, lo, ServerRole::Other, Some(GroupKind::App)),
+            l(7870, tcp, lo, ServerRole::Other, Some(GroupKind::AgentSession)),
+            l(5173, tcp, lo, ServerRole::DevServer, None),
+            l(
+                11434,
+                tcp,
+                all,
+                ServerRole::ModelServer,
+                Some(GroupKind::ModelServer),
+            ),
+        ];
+        assert!(ls[5].is_exposed_server() && !ls[1].is_exposed_server() && !ls[4].is_exposed_server());
+        ls.sort_by_key(Listener::display_rank);
+        let ports: Vec<u16> = ls.iter().map(|l| l.port).collect();
+        assert_eq!(ports, vec![11434, 5173, 7870, 8080, 5000, 0]);
+    }
+
     use super::*;
     use crate::model::{Group, Member, ModelServer, OsKind, Process};
 

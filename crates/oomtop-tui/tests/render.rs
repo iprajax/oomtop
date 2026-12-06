@@ -1532,6 +1532,28 @@ fn network_findings_keys_and_honest_empty_state() {
     assert!(app.matrix_sentence().unwrap().contains("→"));
     press(&mut app, &["esc"]);
     assert_eq!(app.net_focus, oomtop_tui::app::NetFocus::Ports);
+    // Nothing exposed: the answer `oomtop ports` gives, and the other open ports still counted.
+    let mut quiet = fixtures::time_and_place();
+    quiet.net.findings.clear();
+    for l in &mut quiet.net.listeners {
+        if l.is_exposed_server() {
+            l.scope = oomtop_core::net::BindScope::Loopback;
+        }
+    }
+    quiet.net.listeners.push(oomtop_core::net::Listener {
+        port: 5000,
+        proto: oomtop_core::net::Proto::Tcp,
+        scope: oomtop_core::net::BindScope::AllInterfaces,
+        process: "ControlCenter".into(),
+        ..Default::default()
+    });
+    let mut app = app_for(quiet, 200, 50);
+    press(&mut app, &["8"]);
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
+    assert!(
+        t.contains("no dev server, model server or container is reachable from your network; 1 other port is open to it"),
+        "{t}"
+    );
     // nothing collected: say so
     let mut app = app_for(fixtures::motivating(), 80, 30);
     press(&mut app, &["8"]);
@@ -1556,7 +1578,7 @@ fn sandboxes_isolation_panel_and_empty_states() {
         "Clusters",
         "kind dev",
         "web-7f9c",
-        "needs TLS",
+        "not callable",
         "Limits",
         "VM slack",
         "Stale containers",

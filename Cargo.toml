@@ -15,7 +15,7 @@ members = [
 default-members = ["crates/oomtop-cli"]
 
 [workspace.package]
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -28,15 +28,15 @@ categories = ["command-line-utilities"]
 
 [workspace.dependencies]
 # internal crates
-oomtop-core = { path = "crates/oomtop-core", version = "0.2.1" }
-oomtop-collect = { path = "crates/oomtop-collect", version = "0.2.1" }
-oomtop-detect = { path = "crates/oomtop-detect", version = "0.2.1" }
-oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.2.1" }
-oomtop-config = { path = "crates/oomtop-config", version = "0.2.1" }
-oomtop-state = { path = "crates/oomtop-state", version = "0.2.1" }
-oomtop-tui = { path = "crates/oomtop-tui", version = "0.2.1" }
-oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.2.1" }
-oomtop-serve = { path = "crates/oomtop-serve", version = "0.2.1" }
+oomtop-core = { path = "crates/oomtop-core", version = "0.2.2" }
+oomtop-collect = { path = "crates/oomtop-collect", version = "0.2.2" }
+oomtop-detect = { path = "crates/oomtop-detect", version = "0.2.2" }
+oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.2.2" }
+oomtop-config = { path = "crates/oomtop-config", version = "0.2.2" }
+oomtop-state = { path = "crates/oomtop-state", version = "0.2.2" }
+oomtop-tui = { path = "crates/oomtop-tui", version = "0.2.2" }
+oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.2.2" }
+oomtop-serve = { path = "crates/oomtop-serve", version = "0.2.2" }
 
 # third party (synchronous design: no tokio/async anywhere)
 serde = { version = "1", features = ["derive"] }
@@ -50,7 +50,12 @@ ratatui = "0.30"
 crossterm = "0.29"
 rusqlite = { version = "0.41", features = ["bundled"] }
 libc = "0.2"
-ureq = { version = "3", default-features = false, features = ["json"] }  # loopback HTTP only: no TLS (drops rustls/ring)
+# Loopback only. TLS (rustls, ring provider; no aws-lc, no webpki roots) is used solely by the Kubernetes
+# adapter, which trusts only the kubeconfig's cluster CA (SPEC §11 "Local Kubernetes").
+ureq = { version = "3", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "ring"] }
+base64 = "0.23"
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem", "ring"] }  # tests only
 tiny_http = "0.12"
 regex = "1"
 globset = "0.4"

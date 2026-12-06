@@ -14,29 +14,41 @@
 //! - The adapter runs only when a Kubernetes-shaped process or container exists (kubelet, k3s, microk8s,
 //!   kind / k3d / minikube node containers, the desktop apps that ship Kubernetes).
 //!
-//! **What is not possible yet:** the workspace has no TLS stack (`ureq` is built without TLS to keep
-//! rustls/ring out), and every local distribution serves its API over HTTPS with client certificates or
-//! tokens. So the live call is made only for plain-HTTP loopback servers (an insecure local port, or a
-//! context pointed at `kubectl proxy`'s `http://127.0.0.1:8001`); every HTTPS context is reported as
-//! "local, but needs TLS" in `oomtop doctor`. Kubeconfig parsing, the filter and the response decoders
-//! are complete and tested against recorded API responses.
+//!
+//! **TLS** (rustls with the ring provider; every local distribution serves its API over HTTPS):
+//! - The kubeconfig's `certificate-authority-data` / `certificate-authority` is the **only** root trusted
+//!   for that cluster. System and webpki roots are never used: a loopback HTTPS context without a CA in the
+//!   kubeconfig is not called.
+//! - Client authentication with `client-certificate(-data)` + `client-key(-data)` and/or a bearer
+//!   `token` / `tokenFile`. Relative file paths resolve against the kubeconfig file's directory, like kubectl.
+//! - `insecure-skip-tls-verify: true` is honoured (it is common in local dev clusters) — only ever for a
+//!   loopback server, since nothing else is contacted — and is said in the verdict ("certificate not
+//!   verified") and in [`KubeApiData::transport`].
+//! - Bad base64 / PEM or a key that does not match its certificate never panics: the context is reported
+//!   as local but not callable, with the reason ("cluster CA could not be parsed", …). Handshake failures
+//!   become "TLS handshake failed: …" / "client certificate rejected by the API server …".
+//! - The server is contacted as a literal IP (`localhost` → 127.0.0.1), so the certificate must carry an IP
+//!   SAN for it; kind, k3d, minikube and the desktop apps all put 127.0.0.1 there.
 
 use crate::http::{ensure_loopback, MAX_BODY_BYTES};
 use crate::AdapterError;
 use oomtop_core::attribution::QosClass;
 use oomtop_core::cluster::{
     parse_k8s_quantity, parse_rfc3339_ms, KubeApiData, KubeContainerSpec, KubeContainerStats,
-    KubeContextSummary, KubeDistro, KubeNodeStats, KubePodInfo, KubePodStats,
+    KubeContextSummary, KubeDistro, KubeNodeStats, KubePodInfo, KubePodStats, KubeTransport,
 };
 use oomtop_core::{Snapshot, SourceStatus};
 use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Largest kubeconfig file read.
 pub const MAX_KUBECONFIG_BYTES: u64 = 1 << 20;
 /// Largest token file read.
 pub const MAX_TOKEN_BYTES: u64 = 16 * 1024;
+/// Largest certificate-authority / client certificate / client key file read.
+pub const MAX_CERT_BYTES: u64 = 256 * 1024;
 /// Nodes whose summary is read per refresh.
 pub const MAX_NODES: usize = 8;
 /// Live contexts called per refresh.
@@ -254,6 +266,12 @@ pub struct KubeCluster {
     pub name: String,
     pub server: String,
     pub proxy_url: Option<String>,
+    /// `certificate-authority-data` (base64 of PEM).
+    pub ca_data: Option<String>,
+    /// `certificate-authority` (a PEM file path).
+    pub ca_file: Option<String>,
+    /// `insecure-skip-tls-verify: true`.
+    pub insecure: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -265,6 +283,12 @@ pub struct KubeUser {
     pub has_auth_provider: bool,
     pub has_client_cert: bool,
     pub has_basic: bool,
+    /// `client-certificate-data` / `client-key-data` (base64 of PEM).
+    pub client_cert_data: Option<String>,
+    pub client_key_data: Option<String>,
+    /// `client-certificate` / `client-key` (PEM file paths).
+    pub client_cert_file: Option<String>,
+    pub client_key_file: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -313,6 +337,11 @@ pub fn kubeconfig_from_value(v: &Value) -> KubeConfig {
                 name,
                 server: str_of(c, "server").unwrap_or_default(),
                 proxy_url: str_of(c, "proxy-url"),
+                ca_data: str_of(c, "certificate-authority-data"),
+                ca_file: str_of(c, "certificate-authority"),
+                insecure: c.get("insecure-skip-tls-verify").is_some_and(|x| {
+                    x.as_bool() == Some(true) || x.as_str().is_some_and(|s| s.eq_ignore_ascii_case("true"))
+                }),
             })
             .collect(),
         users: named(v, "users", "user")
@@ -326,6 +355,10 @@ pub fn kubeconfig_from_value(v: &Value) -> KubeConfig {
                 has_client_cert: u.get("client-certificate-data").is_some()
                     || u.get("client-certificate").is_some(),
                 has_basic: u.get("username").is_some() || u.get("password").is_some(),
+                client_cert_data: str_of(u, "client-certificate-data"),
+                client_key_data: str_of(u, "client-key-data"),
+                client_cert_file: str_of(u, "client-certificate"),
+                client_key_file: str_of(u, "client-key"),
             })
             .collect(),
         contexts: named(v, "contexts", "context")
@@ -384,6 +417,23 @@ fn read_bounded(p: &Path, max: u64) -> Option<String> {
     Some(s)
 }
 
+/// Resolves relative credential file paths against the kubeconfig file's directory (as kubectl does).
+pub fn resolve_relative_paths(cfg: &mut KubeConfig, dir: &Path) {
+    let fix = |f: &mut Option<String>| {
+        if let Some(p) = f.as_deref().filter(|p| !Path::new(p).is_absolute()) {
+            *f = Some(dir.join(p).to_string_lossy().into_owned());
+        }
+    };
+    for c in &mut cfg.clusters {
+        fix(&mut c.ca_file);
+    }
+    for u in &mut cfg.users {
+        fix(&mut u.token_file);
+        fix(&mut u.client_cert_file);
+        fix(&mut u.client_key_file);
+    }
+}
+
 /// Reads and merges the kubeconfig files (missing / unparsable files are skipped with a note).
 pub fn load_kubeconfig(paths: &[PathBuf]) -> (KubeConfig, Vec<String>) {
     let mut cfgs = Vec::new();
@@ -393,7 +443,13 @@ pub fn load_kubeconfig(paths: &[PathBuf]) -> (KubeConfig, Vec<String>) {
             continue;
         };
         match parse_yaml_subset(&text) {
-            Ok(v) => cfgs.push(kubeconfig_from_value(&v)),
+            Ok(v) => {
+                let mut cfg = kubeconfig_from_value(&v);
+                if let Some(dir) = p.parent().filter(|d| d.is_absolute()) {
+                    resolve_relative_paths(&mut cfg, dir);
+                }
+                cfgs.push(cfg);
+            }
             Err(e) => notes.push(format!("{}: not parsed ({e})", p.display())),
         }
     }
@@ -407,14 +463,39 @@ pub fn load_kubeconfig(paths: &[PathBuf]) -> (KubeConfig, Vec<String>) {
 /// What oomtop may do with one context.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
-    /// Loopback plain HTTP: `base` is `http://127.0.0.1:<port>` (or `[::1]`); `token` from the kubeconfig.
+    /// Loopback and callable: `base` is `http(s)://127.0.0.1:<port>` (or `[::1]`); `token` from the
+    /// kubeconfig; `tls` is set exactly when `base` is `https`.
     Live {
         base: String,
         token: Option<String>,
+        tls: Option<KubeTls>,
     },
-    /// Loopback, but HTTPS: needs TLS, which oomtop does not have.
-    LocalNeedsTls,
+    /// Loopback, but not callable (no cluster CA in the kubeconfig, a CA / client certificate that does
+    /// not parse, …): the reason.
+    LocalUnusable(String),
     Refused(String),
+}
+
+/// TLS material of one loopback HTTPS context, parsed and checked by [`tls_setup`].
+#[derive(Clone, PartialEq, Eq)]
+pub struct KubeTls {
+    /// DER of the cluster CA certificate(s): the only roots trusted for this context. Empty iff `insecure`.
+    pub roots: Vec<Vec<u8>>,
+    /// `insecure-skip-tls-verify: true`: the server certificate is not verified (loopback only).
+    pub insecure: bool,
+    /// Client certificate chain (DER) and the PEM holding its key (checked to match the certificate).
+    pub client: Option<(Vec<Vec<u8>>, Vec<u8>)>,
+}
+
+impl std::fmt::Debug for KubeTls {
+    /// Never prints key material.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KubeTls")
+            .field("roots", &self.roots.len())
+            .field("insecure", &self.insecure)
+            .field("client_cert", &self.client.is_some())
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -426,24 +507,26 @@ pub struct ContextVerdict {
 }
 
 impl ContextVerdict {
-    /// The exported form (no URL for refused contexts; no token ever).
+    /// The exported form (no URL for refused contexts; no token or key ever).
     pub fn summary(&self) -> KubeContextSummary {
         let (local, live, verdict) = match &self.verdict {
-            Verdict::Live { token, .. } => (
-                true,
-                true,
-                format!(
-                    "loopback http{}",
-                    if token.is_some() { ", bearer token" } else { "" }
-                ),
-            ),
-            Verdict::LocalNeedsTls => (
-                true,
-                false,
-                "loopback https: needs TLS, which oomtop does not include (run `kubectl proxy` and point a \
-                 context at http://127.0.0.1:8001 to enable it)"
-                    .to_string(),
-            ),
+            Verdict::Live { token, tls, .. } => {
+                let mut v = match tls {
+                    None => "loopback http".to_string(),
+                    Some(t) if t.insecure => {
+                        "loopback https, certificate not verified (insecure-skip-tls-verify)".to_string()
+                    }
+                    Some(_) => "loopback https, CA from kubeconfig".to_string(),
+                };
+                if tls.as_ref().is_some_and(|t| t.client.is_some()) {
+                    v.push_str(", client certificate");
+                }
+                if token.is_some() {
+                    v.push_str(", bearer token");
+                }
+                (true, true, v)
+            }
+            Verdict::LocalUnusable(r) => (true, false, format!("loopback https, not callable: {r}")),
             Verdict::Refused(r) => (false, false, format!("refused: {r}")),
         };
         KubeContextSummary {
@@ -492,9 +575,9 @@ pub fn split_server(url: &str) -> Option<(String, String, Option<u16>)> {
     Some((scheme.to_ascii_lowercase(), host, port))
 }
 
-/// Judges every context (SPEC §13). `read_token_file` is only called for a context that is otherwise
-/// allowed to be called.
-pub fn judge(cfg: &KubeConfig, read_token_file: &dyn Fn(&str) -> Option<String>) -> Vec<ContextVerdict> {
+/// Judges every context (SPEC §13). `read_file` (token, CA, client certificate and key files) is only
+/// called for a context that is otherwise allowed to be called.
+pub fn judge(cfg: &KubeConfig, read_file: &dyn Fn(&str) -> Option<String>) -> Vec<ContextVerdict> {
     cfg.contexts
         .iter()
         .map(|ctx| {
@@ -524,30 +607,42 @@ pub fn judge(cfg: &KubeConfig, read_token_file: &dyn Fn(&str) -> Option<String>)
                         "server is not loopback (no DNS or hosts-file lookup is made)".into(),
                     );
                 }
-                match scheme.as_str() {
-                    "https" => Verdict::LocalNeedsTls,
-                    "http" => {
-                        let ip = if host.starts_with('[') {
-                            "[::1]".to_string()
-                        } else if host.parse::<std::net::Ipv4Addr>().is_ok() {
-                            host.clone()
-                        } else {
-                            "127.0.0.1".to_string()
-                        };
-                        let base = format!("http://{ip}:{}", port.unwrap_or(80));
-                        if ensure_loopback(&format!("{base}/")).is_err() {
-                            return Verdict::Refused("server is not loopback".into());
-                        }
-                        let token = user.and_then(|u| {
-                            u.token
-                                .clone()
-                                .or_else(|| u.token_file.as_deref().and_then(read_token_file))
-                                .map(|t| t.trim().to_string())
-                                .filter(|t| !t.is_empty())
-                        });
-                        Verdict::Live { base, token }
+                let default_port = match scheme.as_str() {
+                    "https" => 443,
+                    "http" => 80,
+                    _ => return Verdict::Refused(format!("unsupported scheme {scheme}")),
+                };
+                let ip = if host.starts_with('[') {
+                    "[::1]".to_string()
+                } else if host.parse::<std::net::Ipv4Addr>().is_ok() {
+                    host.clone()
+                } else {
+                    "127.0.0.1".to_string()
+                };
+                let port = port.unwrap_or(default_port);
+                if ensure_loopback(&format!("http://{ip}:{port}/")).is_err() {
+                    return Verdict::Refused("server is not loopback".into());
+                }
+                let tls = if scheme == "https" {
+                    match tls_setup(cl, user, read_file) {
+                        Ok(t) => Some(t),
+                        Err(r) => return Verdict::LocalUnusable(r),
                     }
-                    _ => Verdict::Refused(format!("unsupported scheme {scheme}")),
+                } else {
+                    None
+                };
+                let token = user.and_then(|u| {
+                    u.token
+                        .clone()
+                        .or_else(|| u.token_file.as_deref().and_then(read_file))
+                        .filter(|t| t.len() as u64 <= MAX_TOKEN_BYTES)
+                        .map(|t| t.trim().to_string())
+                        .filter(|t| !t.is_empty())
+                });
+                Verdict::Live {
+                    base: format!("{scheme}://{ip}:{port}"),
+                    token,
+                    tls,
                 }
             })();
             ContextVerdict {
@@ -558,6 +653,142 @@ pub fn judge(cfg: &KubeConfig, read_token_file: &dyn Fn(&str) -> Option<String>)
             }
         })
         .collect()
+}
+
+/// Inline `*-data` (base64) wins over the file path, as in kubectl. `Ok(None)`: neither is set.
+fn pem_bytes(
+    data: Option<&str>,
+    file: Option<&str>,
+    read_file: &dyn Fn(&str) -> Option<String>,
+    what: &str,
+) -> Result<Option<Vec<u8>>, String> {
+    use base64::Engine as _;
+    if let Some(d) = data {
+        let compact: String = d.chars().filter(|c| !c.is_ascii_whitespace()).collect();
+        return base64::engine::general_purpose::STANDARD
+            .decode(compact.as_bytes())
+            .map(Some)
+            .map_err(|_| format!("{what} could not be parsed (not base64)"));
+    }
+    match file {
+        Some(f) => read_file(f)
+            .map(|s| Some(s.into_bytes()))
+            .ok_or_else(|| format!("{what} file could not be read")),
+        None => Ok(None),
+    }
+}
+
+/// Every certificate in a PEM blob (DER); `None` when there is none or the PEM is malformed.
+fn pem_certs(pem: &[u8]) -> Option<Vec<Vec<u8>>> {
+    let mut out = Vec::new();
+    for item in ureq::tls::parse_pem(pem) {
+        if let ureq::tls::PemItem::Certificate(c) = item.ok()? {
+            out.push(c.der().to_vec());
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// The first private key in a PEM blob (the same PEM sections ureq's `PrivateKey::from_pem` reads).
+fn pem_key(pem: &[u8]) -> Option<rustls::pki_types::PrivateKeyDer<'static>> {
+    use rustls::pki_types::pem::PemObject as _;
+    rustls::pki_types::PrivateKeyDer::from_pem_slice(pem).ok()
+}
+
+/// rustls with the ring provider. `ring::default_provider` is deprecated in rustls 0.23.48 only because ring
+/// has no post-quantum key exchange; that does not matter for a connection that never leaves loopback, and
+/// aws-lc-rs would bring a C/CMake build and the OpenSSL license (SPEC §16).
+#[allow(deprecated)]
+fn crypto_provider() -> Arc<rustls::crypto::CryptoProvider> {
+    Arc::new(rustls::crypto::ring::default_provider())
+}
+
+/// Parses and checks one loopback HTTPS context's TLS material (module docs). Everything that rustls
+/// would reject later is rejected here with a reason, so the request layer never meets bad input.
+pub fn tls_setup(
+    cl: &KubeCluster,
+    user: Option<&KubeUser>,
+    read_file: &dyn Fn(&str) -> Option<String>,
+) -> Result<KubeTls, String> {
+    let roots = if cl.insecure {
+        Vec::new()
+    } else {
+        let Some(pem) = pem_bytes(
+            cl.ca_data.as_deref(),
+            cl.ca_file.as_deref(),
+            read_file,
+            "cluster CA",
+        )?
+        else {
+            return Err(
+                "no certificate-authority for this cluster in the kubeconfig (system roots are \
+                        never used)"
+                    .into(),
+            );
+        };
+        let certs = pem_certs(&pem).ok_or("cluster CA could not be parsed")?;
+        let mut store = rustls::RootCertStore::empty();
+        for c in &certs {
+            store
+                .add(rustls::pki_types::CertificateDer::from(c.clone()))
+                .map_err(|_| "cluster CA could not be parsed".to_string())?;
+        }
+        certs
+    };
+    let client = match user {
+        Some(u) => {
+            let cert = pem_bytes(
+                u.client_cert_data.as_deref(),
+                u.client_cert_file.as_deref(),
+                read_file,
+                "client certificate",
+            )?;
+            let key = pem_bytes(
+                u.client_key_data.as_deref(),
+                u.client_key_file.as_deref(),
+                read_file,
+                "client key",
+            )?;
+            match (cert, key) {
+                (None, None) => None,
+                (Some(_), None) => return Err("client certificate without a client key".into()),
+                (None, Some(_)) => return Err("client key without a client certificate".into()),
+                (Some(c), Some(k)) => {
+                    let chain = pem_certs(&c).ok_or("client certificate could not be parsed")?;
+                    let key = pem_key(&k).ok_or("client key could not be parsed")?;
+                    // The same check ureq's rustls glue makes (it would panic on failure there).
+                    rustls::ClientConfig::builder_with_provider(crypto_provider())
+                        .with_protocol_versions(rustls::ALL_VERSIONS)
+                        .map_err(|e| format!("TLS setup failed: {e}"))?
+                        .with_root_certificates(rustls::RootCertStore::empty())
+                        .with_client_auth_cert(
+                            chain
+                                .iter()
+                                .map(|d| rustls::pki_types::CertificateDer::from(d.clone()))
+                                .collect(),
+                            key,
+                        )
+                        .map_err(|e| format!("client certificate and key not usable: {e}"))?;
+                    Some((chain, k))
+                }
+            }
+        }
+        None => None,
+    };
+    Ok(KubeTls {
+        roots,
+        insecure: cl.insecure,
+        client,
+    })
+}
+
+/// Token, CA and client certificate / key files are read only when absolute and small.
+pub fn read_credential_file(path: &str) -> Option<String> {
+    let p = Path::new(path);
+    if !p.is_absolute() {
+        return None;
+    }
+    read_bounded(p, MAX_CERT_BYTES)
 }
 
 /// Token files are read only when absolute and small.
@@ -752,36 +983,128 @@ pub fn valid_node_name(n: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
 }
 
-fn agent(timeout: Duration) -> ureq::Agent {
+/// The agent for one context. Its TLS config always names the ring provider and explicit roots (the
+/// cluster CA, or none), so ureq never falls back to a default provider or root store — for a plain-HTTP
+/// context an `https` URL would fail the handshake instead of reaching any other trust anchor.
+fn kube_agent(tls: Option<&KubeTls>) -> ureq::Agent {
+    use ureq::tls::{Certificate, ClientCert, PrivateKey, RootCerts, TlsConfig, TlsProvider};
+    let mut t = TlsConfig::builder()
+        .provider(TlsProvider::Rustls)
+        .unversioned_rustls_crypto_provider(crypto_provider());
+    t = match tls {
+        Some(k) if k.insecure => t
+            .disable_verification(true)
+            .root_certs(RootCerts::Specific(Arc::default())),
+        Some(k) => t.root_certs(RootCerts::new_with_certs(
+            &k.roots
+                .iter()
+                .map(|d| Certificate::from_der(d).to_owned())
+                .collect::<Vec<_>>(),
+        )),
+        None => t.root_certs(RootCerts::Specific(Arc::default())),
+    };
+    // The key PEM was checked by `tls_setup`; if it somehow no longer parses, no client certificate is
+    // sent and the server's refusal is reported.
+    if let Some((chain, key)) = tls.and_then(|k| k.client.as_ref()) {
+        if let Ok(key) = PrivateKey::from_pem(key) {
+            let chain: Vec<Certificate<'static>> = chain
+                .iter()
+                .map(|d| Certificate::from_der(d).to_owned())
+                .collect();
+            t = t.client_cert(Some(ClientCert::new_with_certs(&chain, key)));
+        }
+    }
     ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .proxy(None)
         .max_redirects(0)
         .user_agent(format!("oomtop/{}", oomtop_core::VERSION))
+        .tls_config(t.build())
         .build()
         .into()
 }
 
-/// One read-only `GET` on a loopback URL with an optional bearer token.
-pub fn get_json(url: &str, token: Option<&str>, timeout: Duration) -> Result<Value, AdapterError> {
-    ensure_loopback(url)?;
-    let mut req = agent(timeout).get(url).header("Accept", "application/json");
+/// A rustls error in words (module docs).
+fn tls_reason(e: &rustls::Error) -> String {
+    use rustls::{AlertDescription as A, CertificateError as C};
+    match e {
+        rustls::Error::InvalidCertificate(C::UnknownIssuer | C::BadSignature) => {
+            "TLS handshake failed: the server certificate is not signed by the cluster CA in the kubeconfig"
+                .into()
+        }
+        rustls::Error::InvalidCertificate(C::NotValidForName | C::NotValidForNameContext { .. }) => {
+            "TLS handshake failed: the server certificate is not valid for the loopback address".into()
+        }
+        rustls::Error::InvalidCertificate(C::Expired | C::ExpiredContext { .. }) => {
+            "TLS handshake failed: the server certificate has expired".into()
+        }
+        rustls::Error::AlertReceived(
+            a @ (A::BadCertificate
+            | A::CertificateRequired
+            | A::UnknownCA
+            | A::CertificateUnknown
+            | A::CertificateExpired
+            | A::CertificateRevoked
+            | A::UnsupportedCertificate
+            | A::AccessDenied),
+        ) => format!("client certificate rejected by the API server (TLS alert {a:?})"),
+        other => format!("TLS handshake failed: {other}"),
+    }
+}
+
+fn request_err(e: ureq::Error) -> AdapterError {
+    match e {
+        ureq::Error::Timeout(_) => AdapterError::Timeout,
+        ureq::Error::Rustls(r) => AdapterError::Tls(tls_reason(&r)),
+        ureq::Error::Io(io) => match io.get_ref().and_then(|x| x.downcast_ref::<rustls::Error>()) {
+            Some(r) => AdapterError::Tls(tls_reason(r)),
+            None => AdapterError::Http(format!("io: {io}")),
+        },
+        other => AdapterError::Http(other.to_string()),
+    }
+}
+
+/// One read-only `GET` on a loopback URL with an optional bearer token. `https` URLs only with `tls`.
+fn get_with(
+    agent: &ureq::Agent,
+    url: &str,
+    tls: bool,
+    token: Option<&str>,
+    timeout: Duration,
+) -> Result<Value, AdapterError> {
+    let plain = match url.strip_prefix("https://") {
+        Some(rest) if tls => format!("http://{rest}"),
+        Some(_) => return Err(AdapterError::NotLoopback(url.to_string())),
+        None if tls => return Err(AdapterError::NotLoopback(url.to_string())),
+        None => url.to_string(),
+    };
+    ensure_loopback(&plain)?;
+    let mut req = agent
+        .get(url)
+        .config()
+        .timeout_global(Some(timeout))
+        .build()
+        .header("Accept", "application/json");
     if let Some(t) = token {
         req = req.header("Authorization", &format!("Bearer {t}"));
     }
-    let mut resp = req.call().map_err(|e| match e {
-        ureq::Error::Timeout(_) => AdapterError::Timeout,
-        other => AdapterError::Http(other.to_string()),
-    })?;
+    let mut resp = req.call().map_err(request_err)?;
     let status = resp.status().as_u16();
+    if status == 401 {
+        return Err(AdapterError::Http("credentials rejected (HTTP 401)".into()));
+    }
     let body = resp
         .body_mut()
         .with_config()
         .limit(MAX_BODY_BYTES)
         .read_to_string()
-        .map_err(|e| AdapterError::Http(e.to_string()))?;
+        .map_err(request_err)?;
     crate::http::HttpResponse { status, body }.json()
+}
+
+/// One read-only plain-HTTP `GET` on a loopback URL with an optional bearer token.
+pub fn get_json(url: &str, token: Option<&str>, timeout: Duration) -> Result<Value, AdapterError> {
+    get_with(&kube_agent(None), url, false, token, timeout)
 }
 
 /// Reads nodes, pods and each node's kubelet summary from a [`Verdict::Live`] context within `budget`.
@@ -792,14 +1115,21 @@ pub fn fetch(ctx: &ContextVerdict, timeout: Duration, budget: Duration, now_ms: 
         at_ms: now_ms,
         ..Default::default()
     };
-    let Verdict::Live { base, token } = &ctx.verdict else {
+    let Verdict::Live { base, token, tls } = &ctx.verdict else {
         d.status = SourceStatus::Unavailable("context not callable".into());
         return d;
     };
+    d.transport = Some(match tls {
+        None => KubeTransport::Http,
+        Some(t) if t.insecure => KubeTransport::HttpsUnverified,
+        Some(_) => KubeTransport::HttpsVerified,
+    });
+    // One agent per context and refresh: the TLS session is reused across the calls below.
+    let agent = kube_agent(tls.as_ref());
+    let get = |url: &str, t: Duration| get_with(&agent, url, tls.is_some(), token.as_deref(), t);
     let end = Instant::now() + budget;
     let left = || end.saturating_duration_since(Instant::now()).min(timeout);
-    let tok = token.as_deref();
-    let nodes = match get_json(&format!("{base}/api/v1/nodes"), tok, left()) {
+    let nodes = match get(&format!("{base}/api/v1/nodes"), left()) {
         Ok(v) => decode_node_names(&v),
         Err(e) => {
             d.status = SourceStatus::Unavailable(format!("GET /api/v1/nodes: {e}"));
@@ -807,7 +1137,7 @@ pub fn fetch(ctx: &ContextVerdict, timeout: Duration, budget: Duration, now_ms: 
         }
     };
     let mut problems = Vec::new();
-    match get_json(&format!("{base}/api/v1/pods?limit=500"), tok, left()) {
+    match get(&format!("{base}/api/v1/pods?limit=500"), left()) {
         Ok(v) => d.pods = decode_pods(&v),
         Err(e) => problems.push(format!("pods: {e}")),
     }
@@ -816,11 +1146,7 @@ pub fn fetch(ctx: &ContextVerdict, timeout: Duration, budget: Duration, now_ms: 
             problems.push("time budget: some node summaries not read".into());
             break;
         }
-        match get_json(
-            &format!("{base}/api/v1/nodes/{n}/proxy/stats/summary"),
-            tok,
-            left(),
-        ) {
+        match get(&format!("{base}/api/v1/nodes/{n}/proxy/stats/summary"), left()) {
             Ok(v) => {
                 let mut st = decode_summary(&v);
                 if st.name.is_empty() {
@@ -974,13 +1300,20 @@ users:
         assert!(parse_yaml_subset("a: 1\n   b: 2\n  c: 3\n").is_err());
     }
 
-    /// SPEC §13: loopback only, exec / auth-provider refused, proxies refused, https needs TLS.
+    /// SPEC §13: loopback only, exec / auth-provider refused, proxies refused, https needs usable TLS
+    /// material from the kubeconfig.
     #[test]
     fn safety_filter() {
         let v = verdicts();
         assert_eq!(v.len(), 8);
         let kind = by(&v, "kind-dev");
-        assert_eq!(kind.verdict, Verdict::LocalNeedsTls);
+        // "LS0tLS1CRUdJTi..." is truncated base64: local, not callable, said why.
+        assert!(
+            matches!(&kind.verdict, Verdict::LocalUnusable(r) if r.contains("cluster CA could not be parsed")),
+            "{:?}",
+            kind.verdict
+        );
+        assert!(kind.summary().local && !kind.summary().live);
         assert!(kind.current);
         assert_eq!(kind.distro, Some(KubeDistro::Kind));
         assert!(matches!(&by(&v, "minikube").verdict, Verdict::Refused(r) if r.contains("not loopback")));
@@ -994,7 +1327,8 @@ users:
             by(&v, "proxy").verdict,
             Verdict::Live {
                 base: "http://127.0.0.1:8001".into(),
-                token: None
+                token: None,
+                tls: None
             },
             "localhost is contacted as 127.0.0.1"
         );
@@ -1002,7 +1336,8 @@ users:
             by(&v, "v6").verdict,
             Verdict::Live {
                 base: "http://[::1]:8002".into(),
-                token: Some("abc'123".into())
+                token: Some("abc'123".into()),
+                tls: None
             }
         );
         // Exported summaries never carry the server URL or the token.
@@ -1061,12 +1396,12 @@ users:
                 KubeCluster {
                     name: "l".into(),
                     server: "http://127.0.0.1:8001".into(),
-                    proxy_url: None,
+                    ..Default::default()
                 },
                 KubeCluster {
                     name: "r".into(),
                     server: "http://10.1.1.1:8001".into(),
-                    proxy_url: None,
+                    ..Default::default()
                 },
             ],
             users: vec![KubeUser {
@@ -1099,7 +1434,8 @@ users:
             v[0].verdict,
             Verdict::Live {
                 base: "http://127.0.0.1:8001".into(),
-                token: Some("tok".into())
+                token: Some("tok".into()),
+                tls: None
             }
         );
         assert!(read_token_file("relative/path").is_none());
@@ -1243,6 +1579,7 @@ users:
             verdict: Verdict::Live {
                 base: format!("http://127.0.0.1:{port}"),
                 token: Some("t0k".into()),
+                tls: None,
             },
         };
         let d = fetch(&ctx, Duration::from_secs(2), Duration::from_secs(5), 42);
@@ -1251,6 +1588,7 @@ users:
         assert_eq!(d.nodes.len(), 1);
         assert_eq!(d.pods.len(), 1);
         assert_eq!(d.at_ms, 42);
+        assert_eq!(d.transport, Some(KubeTransport::Http));
         assert!(seen
             .iter()
             .all(|(m, _, a)| m == "GET" && a.as_deref() == Some("Bearer t0k")));
@@ -1273,5 +1611,270 @@ users:
             ),
             Err(AdapterError::NotLoopback(_))
         ));
+    }
+
+    // ----- TLS credential extraction ---------------------------------------------------------------------
+
+    fn b64(s: &str) -> String {
+        use base64::Engine as _;
+        base64::engine::general_purpose::STANDARD.encode(s)
+    }
+
+    /// A CA and a client certificate / key it signed, plus an unrelated key (PEM).
+    struct Pki {
+        ca: String,
+        cert: String,
+        key: String,
+        other_key: String,
+    }
+
+    fn pki() -> Pki {
+        use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair, KeyUsagePurpose};
+        let mut p = CertificateParams::new(Vec::<String>::new()).unwrap();
+        p.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+        p.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::DigitalSignature];
+        let ca = CertifiedIssuer::self_signed(p, KeyPair::generate().unwrap()).unwrap();
+        let key = KeyPair::generate().unwrap();
+        let cert = CertificateParams::new(Vec::<String>::new())
+            .unwrap()
+            .signed_by(&key, &ca)
+            .unwrap();
+        Pki {
+            ca: ca.pem(),
+            cert: cert.pem(),
+            key: key.serialize_pem(),
+            other_key: KeyPair::generate().unwrap().serialize_pem(),
+        }
+    }
+
+    fn one(cluster: &str, user: &str) -> String {
+        format!(
+            "clusters:\n- name: c\n  cluster:\n{cluster}contexts:\n- name: x\n  context:\n    cluster: c\n    user: u\n\
+             users:\n- name: u\n  user:\n{user}"
+        )
+    }
+
+    fn judge_one(cluster: &str, user: &str, files: &[(&str, &str)]) -> Verdict {
+        let cfg = kubeconfig_from_value(&parse_yaml_subset(&one(cluster, user)).unwrap());
+        let files: Vec<(String, String)> = files
+            .iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect();
+        judge(&cfg, &|p| {
+            files.iter().find(|(f, _)| f == p).map(|(_, c)| c.clone())
+        })
+        .remove(0)
+        .verdict
+    }
+
+    fn unusable(v: &Verdict) -> &str {
+        match v {
+            Verdict::LocalUnusable(r) => r,
+            other => panic!("expected LocalUnusable, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn tls_credentials_from_kubeconfig() {
+        let k = pki();
+        let srv = "    server: https://127.0.0.1:6443\n";
+        // CA data + client cert / key data + token.
+        let v = judge_one(
+            &format!("{srv}    certificate-authority-data: {}\n", b64(&k.ca)),
+            &format!(
+                "    client-certificate-data: {}\n    client-key-data: {}\n    token: t0k\n",
+                b64(&k.cert),
+                b64(&k.key)
+            ),
+            &[],
+        );
+        let Verdict::Live { base, token, tls } = &v else {
+            panic!("{v:?}")
+        };
+        assert_eq!(base, "https://127.0.0.1:6443");
+        assert_eq!(token.as_deref(), Some("t0k"));
+        let tls = tls.as_ref().unwrap();
+        assert_eq!(
+            (tls.roots.len(), tls.insecure, tls.client.is_some()),
+            (1, false, true)
+        );
+        // Debug output never shows key material.
+        assert!(!format!("{tls:?}").contains("PRIVATE"));
+        let ctx = ContextVerdict {
+            name: "x".into(),
+            current: false,
+            distro: None,
+            verdict: v.clone(),
+        };
+        assert_eq!(
+            ctx.summary().verdict,
+            "loopback https, CA from kubeconfig, client certificate, bearer token"
+        );
+
+        // The same from files (absolute paths), and a tokenFile; default port 443 for https.
+        let v = judge_one(
+            "    server: https://localhost\n    certificate-authority: /k/ca.crt\n",
+            "    client-certificate: /k/c.crt\n    client-key: /k/c.key\n    tokenFile: /k/tok\n",
+            &[
+                ("/k/ca.crt", &k.ca),
+                ("/k/c.crt", &k.cert),
+                ("/k/c.key", &k.key),
+                ("/k/tok", "file-token\n"),
+            ],
+        );
+        let Verdict::Live { base, token, tls } = &v else {
+            panic!("{v:?}")
+        };
+        assert_eq!(
+            base, "https://127.0.0.1:443",
+            "localhost is contacted as 127.0.0.1"
+        );
+        assert_eq!(token.as_deref(), Some("file-token"));
+        assert!(tls.as_ref().unwrap().client.is_some());
+
+        // insecure-skip-tls-verify: no CA needed, no roots trusted, said in the verdict.
+        let v = judge_one(
+            &format!("{srv}    insecure-skip-tls-verify: true\n"),
+            "    token: t\n",
+            &[],
+        );
+        let Verdict::Live { tls: Some(t), .. } = &v else {
+            panic!("{v:?}")
+        };
+        assert!(t.insecure && t.roots.is_empty());
+        let ctx = ContextVerdict {
+            name: "x".into(),
+            current: false,
+            distro: None,
+            verdict: v,
+        };
+        assert!(ctx.summary().verdict.contains("certificate not verified"));
+
+        // No CA and not insecure: never falls back to system roots.
+        assert!(unusable(&judge_one(srv, "    token: t\n", &[])).contains("no certificate-authority"));
+        // Bad base64, base64 of something that is not PEM, an unreadable CA file.
+        for ca in [
+            "    certificate-authority-data: '%%%'\n".to_string(),
+            format!("    certificate-authority-data: {}\n", b64("not a certificate")),
+        ] {
+            assert_eq!(
+                unusable(&judge_one(&format!("{srv}{ca}"), "", &[]))
+                    .split(" (")
+                    .next(),
+                Some("cluster CA could not be parsed")
+            );
+        }
+        let bad_der = format!(
+            "{srv}    certificate-authority-data: {}\n",
+            b64("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n")
+        );
+        assert_eq!(
+            unusable(&judge_one(&bad_der, "", &[])),
+            "cluster CA could not be parsed"
+        );
+        assert!(unusable(&judge_one(
+            &format!("{srv}    certificate-authority: /missing\n"),
+            "",
+            &[]
+        ))
+        .contains("cluster CA file could not be read"));
+
+        let ca = format!("{srv}    certificate-authority-data: {}\n", b64(&k.ca));
+        // Certificate without key, key without certificate, garbage key, a key that does not match.
+        assert!(unusable(&judge_one(
+            &ca,
+            &format!("    client-certificate-data: {}\n", b64(&k.cert)),
+            &[]
+        ))
+        .contains("without a client key"));
+        assert!(unusable(&judge_one(
+            &ca,
+            &format!("    client-key-data: {}\n", b64(&k.key)),
+            &[]
+        ))
+        .contains("without a client certificate"));
+        assert_eq!(
+            unusable(&judge_one(
+                &ca,
+                &format!(
+                    "    client-certificate-data: {}\n    client-key-data: {}\n",
+                    b64(&k.cert),
+                    b64(&k.ca)
+                ),
+                &[]
+            )),
+            "client key could not be parsed"
+        );
+        assert!(unusable(&judge_one(
+            &ca,
+            &format!(
+                "    client-certificate-data: {}\n    client-key-data: {}\n",
+                b64(&k.cert),
+                b64(&k.other_key)
+            ),
+            &[]
+        ))
+        .starts_with("client certificate and key not usable"));
+    }
+
+    #[test]
+    fn tls_safety_rules_still_apply() {
+        let k = pki();
+        let ca = format!("    certificate-authority-data: {}\n", b64(&k.ca));
+        let reads = std::cell::Cell::new(0);
+        let judge_counting = |cluster: &str, user: &str| {
+            let cfg = kubeconfig_from_value(&parse_yaml_subset(&one(cluster, user)).unwrap());
+            judge(&cfg, &|_| {
+                reads.set(reads.get() + 1);
+                None
+            })
+            .remove(0)
+            .verdict
+        };
+        // exec plugin on a loopback https context with a valid CA: refused, the plugin never runs.
+        let v = judge_counting(
+            &format!("    server: https://127.0.0.1:6443\n{ca}"),
+            "    exec:\n      command: /bin/steal\n",
+        );
+        assert!(matches!(&v, Verdict::Refused(r) if r.contains("exec")), "{v:?}");
+        // insecure-skip-tls-verify is not a way out of the loopback rule.
+        let v = judge_counting(
+            "    server: https://10.0.0.5:6443\n    insecure-skip-tls-verify: true\n",
+            "    token: t\n",
+        );
+        assert!(
+            matches!(&v, Verdict::Refused(r) if r.contains("not loopback")),
+            "{v:?}"
+        );
+        // Credential files of refused contexts are never read.
+        let v = judge_counting(
+            "    server: https://192.168.49.2:8443\n    certificate-authority: /ca\n",
+            "    client-certificate: /c\n    client-key: /k\n    tokenFile: /t\n",
+        );
+        assert!(matches!(v, Verdict::Refused(_)));
+        assert_eq!(reads.get(), 0);
+    }
+
+    #[test]
+    fn relative_credential_paths_resolve_against_the_kubeconfig() {
+        let dir = tempfile::tempdir().unwrap();
+        let k = pki();
+        std::fs::write(dir.path().join("ca.crt"), &k.ca).unwrap();
+        std::fs::write(
+            dir.path().join("config"),
+            one(
+                "    server: https://127.0.0.1:6443\n    certificate-authority: ca.crt\n",
+                "    token: t\n",
+            ),
+        )
+        .unwrap();
+        let (cfg, notes) = load_kubeconfig(&[dir.path().join("config")]);
+        assert!(notes.is_empty(), "{notes:?}");
+        assert_eq!(
+            cfg.clusters[0].ca_file.as_deref().map(Path::new),
+            Some(dir.path().join("ca.crt").as_path())
+        );
+        let v = judge(&cfg, &read_credential_file).remove(0).verdict;
+        assert!(matches!(v, Verdict::Live { tls: Some(_), .. }), "{v:?}");
     }
 }

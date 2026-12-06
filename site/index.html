@@ -58,7 +58,7 @@
       </ul>
     </nav>
     <div class="nav-end">
-      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.2.1">v0.2.1</a>
+      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.2.2">v0.2.2</a>
       <a class="nav-gh" href="https://github.com/iprajax/oomtop" aria-label="oomtop on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       </a>
@@ -557,7 +557,7 @@
       <details><summary>Why not RSS?</summary><p>RSS counts shared pages once per process and leaves out GPU memory, compressed pages and swap. A model server holding 10 GB of Metal memory can look small. oomtop reports physical footprint on macOS and PSS plus SwapPss on Linux, and every number carries its source and whether it is exact or an estimate.</p></details>
       <details><summary>Does anything leave my machine?</summary><p>No. There is no telemetry. Adapters only talk to model servers and container engines on 127.0.0.1. <code>serve</code> binds 127.0.0.1 by default. What it learns about your habits stays in a local SQLite file, and command lines are redacted in every export.</p></details>
       <details><summary>How accurate is it?</summary><p>On the M5 MacBook Air it is developed on, per-process footprint matches <code>top</code> within 0.2 %. Reclaim gains and model sizes are estimates and are labeled as estimates.</p></details>
-      <details><summary>How heavy is it?</summary><p>Measured over 11 minutes on that machine: the TUI uses 0.91 % of one core and 30 MB of memory at a 2 second refresh. There is no daemon: the MCP server samples only when an agent calls it.</p></details>
+      <details><summary>How heavy is it?</summary><p>Measured on that machine with about 960 processes running: the TUI uses 0.93 % of one core and under 40 MB of memory at a 2 second refresh, and wakes about three times a second. There is no daemon: the MCP server samples only when an agent calls it.</p></details>
       <details><summary>Does it track tokens or cost?</summary><p>No, on purpose. oomtop is the resource layer: memory, attribution, headroom and throttling.</p></details>
       <details><summary>Windows?</summary><p>Not in this version. macOS and Linux only.</p></details>
     </div>
@@ -569,7 +569,7 @@
   <div class="wrap case-head reveal">
     <p class="eyebrow">Install</p>
     <h2 id="install-title">One binary. No root.</h2>
-    <p class="lede">v0.2.1 is out. Pick your channel.</p>
+    <p class="lede">v0.2.2 is out. Pick your channel.</p>
   </div>
   <div class="wrap narrow reveal">
     <div class="install" data-tabs>
@@ -593,7 +593,7 @@
           <code>curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh</code>
           <button class="copy" type="button" data-copy="curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh" aria-label="Copy the install script command">Copy</button>
         </div>
-        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.2.1">GitHub Releases</a> has macOS universal, Linux glibc and static musl builds, plus .deb and .rpm.</p>
+        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.2.2">GitHub Releases</a> has macOS universal, Linux glibc and static musl builds, plus .deb and .rpm.</p>
       </div>
       <div class="tab-panel" role="tabpanel" id="p-cargo" aria-labelledby="t-cargo" hidden>
         <div class="snippet">

@@ -86,6 +86,9 @@ pub enum AdapterError {
     NotLoopback(String),
     #[error("http: {0}")]
     Http(String),
+    /// A TLS failure in words ("TLS handshake failed: …", "client certificate rejected …").
+    #[error("{0}")]
+    Tls(String),
     #[error("HTTP status {0}")]
     Status(u16),
     #[error("timed out")]

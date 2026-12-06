@@ -1024,7 +1024,7 @@ pub fn time_and_place() -> Snapshot {
                 distro: Some(KubeDistro::DockerDesktop),
                 local: true,
                 live: false,
-                verdict: "needs TLS client certificates, which oomtop does not read".into(),
+                verdict: "loopback https, not callable: cluster CA file could not be read".into(),
             },
             KubeContextSummary {
                 name: "staging".into(),

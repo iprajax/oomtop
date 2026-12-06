@@ -123,11 +123,16 @@ that). `--json` prints the index with home-relative (`~/…`) paths.
 Listening ports → process → group (SPEC §5 "Network"): bind address and scope (loopback · all interfaces ·
 specific), protocol, age (the process's: a socket's own open time is not visible), connected clients, role
 (model server, MCP server, dev server, tunnel, container port) and, for `docker-proxy`, the container port.
-Answer first, then typed findings in words: `EXPOSED` (a model/MCP/dev server or tunnel on 0.0.0.0 / `::`, with
+The first line is the answer: "6 ports listening. No dev server, model server or container is reachable from
+your network." (followed by which other ports are open to the network and who holds them), or "1 of your servers
+is reachable from your network." Then typed findings in words: `EXPOSED` (a model/MCP/dev server or tunnel on 0.0.0.0 / `::`, with
 the fix: bind 127.0.0.1), `idle` (such a server listening ≥ 1 h with no client now), `stale tunnel`
 (`kubectl port-forward`, `ssh -L/-D` ≥ 1 h old, no client), `public tunnel` (ngrok, cloudflared, tailscale
-funnel) and `conflict` (one TCP port bound by several owners on overlapping addresses). `--exposed` keeps only
-all-interface listeners; `--links` adds who talks to whom: loopback TCP pairs and (macOS) unix-socket peers,
+funnel) and `conflict` (one TCP port bound by several owners on overlapping addresses). Then one aligned table,
+exposed servers first, then servers with a role, then what you run (agents, model servers, build daemons,
+sandboxes), then apps and the system: PORT (`/udp` when not TCP), OWNER (group · process pid), REACH (`this
+machine`, `network` or the bound address), CLIENTS, UP (process age) and ROLE (only when some row has one).
+Bold and dim only on a terminal, never with `NO_COLOR`. `--exposed` keeps only all-interface listeners; `--links` adds who talks to whom: loopback TCP pairs and (macOS) unix-socket peers,
 aggregated per group. `--json` prints listeners, tunnels, findings, conflicts, links (with `--links`: ordered
 clients × servers with a count matrix) and per-group `clients_connected`, redacted like `json`. Works with
 `--replay`.
@@ -156,9 +161,14 @@ Containers, VMs and local Kubernetes (SPEC §8.3, §11). The output lists, in or
 `--json` prints all of it (`limits`, `clusters`, `containers`, `vm_slack`, `stale_containers`, `namespaces`,
 `kube_contexts`, `sandboxes`, `status`; empty lists are omitted), redacted like `json`.
 
-Kubernetes is read only from loopback API servers over plain HTTP (SPEC §13). Contexts with `exec` or
-`auth-provider` credentials, a `proxy-url`, or a non-loopback server are refused with a reason. Nothing is ever
-started, stopped or removed.
+Kubernetes is read only from loopback API servers (SPEC §13), over HTTP or HTTPS. For HTTPS the kubeconfig's
+`certificate-authority(-data)` is the only trusted root (system roots are never used); client certificates
+(`client-certificate(-data)` + `client-key(-data)`) and bearer tokens (`token`, `tokenFile`) are sent as
+configured. `insecure-skip-tls-verify: true` is honoured for these loopback servers and shown as "certificate not
+verified". Contexts with `exec` or `auth-provider` credentials, a `proxy-url`, or a non-loopback server are
+refused with a reason; a loopback context whose CA or client certificate cannot be used is listed as local but
+not callable, with the reason (for example "cluster CA could not be parsed"). Nothing is ever started, stopped
+or removed.
 
 ### `oomtop ns [--json]`
 

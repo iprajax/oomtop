@@ -11,6 +11,42 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-06
+
+### Added
+
+- Local Kubernetes over HTTPS: kind, k3d, minikube, Docker Desktop, OrbStack and Rancher Desktop clusters on
+  `https://127.0.0.1:<port>` are now read (pods, limits, restarts, kubelet working sets) instead of showing
+  "needs TLS". The kubeconfig's cluster CA is the only trusted root; client certificates and bearer tokens are
+  used as configured; `insecure-skip-tls-verify` is honoured for loopback servers only and shown as "certificate
+  not verified". The loopback-only, no-`exec`-plugin and GET-only rules are unchanged. TLS is rustls with the
+  ring provider (no OpenSSL, no aws-lc, no bundled web roots).
+
+### Fixed
+
+- The sandbox list blinked: every other sample reported no Seatbelt sandboxes (in the TUI, `oomtop ndjson`,
+  `oomtop json` streams and MCP), because once found, their processes left the agent session group that
+  detection looks in. Sandboxes are now kept while their root process lives.
+
+### Changed
+
+- Lower CPU and fewer wakeups, measured side by side with 0.2.1 on a ~960-process Mac: the TUI uses 38 % fewer
+  instructions (0.93 % of one core, was 1.22 %) and wakes 170 times a minute instead of 314; headless sampling
+  uses 44 % fewer (0.66 %, was 0.98 %). Measured values no longer copy their source text per process, the
+  sandbox fix above stops attribution running twice, the TUI no longer opens `/dev/tty` on every frame, and the
+  idle loop wakes once a second instead of four times. Config edits apply within 1 s.
+- TUI Map: the bucket of small items says what it holds — "269 smaller · 2.4G · each ≤ 70.8M" — instead of
+  "269 more", which was often the biggest tile on a real machine and read like something to act on.
+- TUI Network: rows in the same order as `oomtop ports` (exposed servers first, unix sockets last) and the same
+  answer when nothing is exposed. Kubernetes sample data updated for HTTPS support.
+- `tools/groundtruth/soak.py` reports steady-state instructions and wakeups per minute on macOS (CPU time on
+  Apple Silicon moves 2× with battery and heat; instructions do not).
+- `oomtop ports` answers first and reads like a table, like `oomtop stale`: "No dev server, model server or
+  container is reachable from your network." (it said "none exposed" above a table of all-interface ports, which
+  read as a contradiction), then which other ports are open to the network and who holds them. Columns PORT,
+  OWNER, REACH (this machine / network), CLIENTS, UP, and ROLE only when a row has one; your servers before apps
+  and the system. Tunnels already in the table are no longer repeated.
+
 ## [0.2.1] - 2026-12-05
 
 ### Fixed
@@ -207,7 +243,8 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/iprajax/oomtop/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/iprajax/oomtop/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/iprajax/oomtop/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/iprajax/oomtop/releases/tag/v0.1.0

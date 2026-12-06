@@ -44,7 +44,7 @@ ddaaaaaaaaadddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa
 ...dddddd................dkkkkkkkkkkkb.............d
          └ redis         [|||||||||||| 100% of 256M]
 ...dddddddd..............dkkkkkkkkkkkb.............d
-   context docker-desktop: needs TLS client certificates, w…
+   context docker-desktop: loopback https, not callable: cl…
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    context staging: not a local cluster: never contacted
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
