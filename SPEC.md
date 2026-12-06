@@ -941,6 +941,14 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   and MCP numbers below are unchanged.
 - Linux (Ubuntu 24.04 aarch64 guest, 2 vCPU / 2.8 GiB, ~100 processes, release build, soak.py 240 s): TUI RSS
   16.9 MB, 0.56 % of one core; headless RSS 12.3 MB, 0.56 %. A small VM, not a desktop's 700 processes.
+- **Round 5 (0.2.3, 2026-12-06): one bar, discoverable views, esc = back.** Owner feedback on 0.2.2: the tab
+  row and the F-key bar competed, and nothing told a user that Network, Sandboxes or Reclaim held anything. The
+  F-key bar is gone (F-keys still work, `?` lists them); each tab carries a badge when its view has something
+  (UX §2); `esc` goes back through the views like a browser (UX §7). Also fixed a 0.2.2 regression from round 4:
+  `ratatui::try_init_with_options` does not enter the alternate screen (`try_init` does), so the TUI drew over
+  the shell's screen and old text showed through; it now enters and clears it (crossterm `Clear`, not
+  `Terminal::clear`, which on a fixed viewport asks for the cursor position and fails where nothing answers).
+  A pty test checks enter → clear → first frame → leave.
 - **Round 4 (after 0.2.1, 2026-12-06).** With the 0.2 features (sockets, staleness probes, isolation) the TUI
   measured 1.2–1.4 % on a warm Mac on battery. Profiled with `sample` on a symbolized release build; four
   changes, measured side by side with 0.2.1 on this Mac (~960 processes, 2 min steady state, 4 oomtop processes

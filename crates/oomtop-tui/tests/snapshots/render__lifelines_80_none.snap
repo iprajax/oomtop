@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  1 2 3 4 5 [6 Timeline] 7 8              ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b
+ oomtop  1 2 3 4 5 [6 Timeline] 7 8▲1  ? help    ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..aaaaaaaa
 ─ Timeline · lifelines  start to now · yours first, oldest first · v next mode ─
 ..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                    7d       1d         1h        10m      now
@@ -56,12 +56,12 @@ bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b
 
    oomtop (this)   ┊         ┊          ┊         ┊  ├──────┤ 22.0M
 
+   WindowServer    ◂─────────────────────────────────▪▪▪▪▪▪▪┤  410M
+
  marks = CPU ≥ 1% of a core in a sample (history window only); a plain line = a…
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  timeline: lifelines (v cycles list → lifelines → strata)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..eeeee..eeeeee..eeeeeee..eeeeeee..eeeee..eeeeeee..eeee..eeeeeeee..eeeee...eeeee
 --- legend
 a = dim
 b = bold

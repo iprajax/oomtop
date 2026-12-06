@@ -872,6 +872,9 @@ pub fn process_tree(procs: &[&Process]) -> Vec<(u8, ProcId)> {
     out
 }
 
+/// Views remembered for `esc` (back).
+const BACK_DEPTH: usize = 16;
+
 #[derive(Debug)]
 pub struct App {
     pub snapshot: Snapshot,
@@ -935,6 +938,9 @@ pub struct App {
     pub rows: Vec<Row>,
     pub selected: usize,
     selected_key: Option<RowKey>,
+    /// Views left by switching, most recent last, with the row selected there: `esc`, once nothing is left to
+    /// close on screen, goes back like a browser's back button (bounded by [`BACK_DEPTH`]).
+    back: Vec<(View, Option<RowKey>)>,
     pub expanded: HashSet<String>,
     pub list_offset: Cell<usize>,
     pub regions: RefCell<Regions>,
@@ -1084,6 +1090,7 @@ impl App {
             rows: Vec::new(),
             selected: 0,
             selected_key: None,
+            back: Vec::new(),
             expanded: HashSet::new(),
             list_offset: Cell::new(0),
             regions: RefCell::new(Regions::default()),
@@ -2878,6 +2885,19 @@ impl App {
             } else if self.view == View::Timeline && self.timeline.scrub.is_some() {
                 self.timeline.live();
                 self.rebuild_rows();
+            } else if let Some((prev, key)) = self.back.pop() {
+                // Back, like a browser: the previous view with the row that was selected there.
+                self.set_view(prev); // `prev` was popped, so the view being left is recorded: forward trail
+                self.back.pop(); // … which back does not keep (no forward button)
+                if key.is_some() {
+                    self.selected_key = key;
+                    self.rebuild_rows();
+                }
+                self.status = Some(if self.back.is_empty() {
+                    format!("back to {}", prev.title())
+                } else {
+                    format!("back to {} · esc again goes further back", prev.title())
+                });
             } else {
                 self.status = None;
             }
@@ -4002,8 +4022,23 @@ impl App {
     // Actions
     // -----------------------------------------------------------------------------------------------------
 
+    /// Whether `esc` would go back to another view now (nothing else left to close).
+    pub fn can_go_back(&self) -> bool {
+        !self.back.is_empty()
+    }
+
     fn set_view(&mut self, v: View) {
         if self.view != v {
+            let here = (self.view, self.selected_row().map(|r| r.key.clone()));
+            // Coming back to a view drops the trail after it, so `esc` never cycles between two views.
+            if let Some(i) = self.back.iter().position(|(bv, _)| *bv == v) {
+                self.back.truncate(i);
+            } else {
+                self.back.push(here);
+            }
+            if self.back.len() > BACK_DEPTH {
+                self.back.remove(0);
+            }
             self.view = v;
             self.map_zoom = None;
             self.net_focus = NetFocus::Ports;
@@ -5134,6 +5169,40 @@ pub(crate) mod tests {
             .position(|r| r.key == RowKey::Group(id.into()))
             .unwrap();
         app.select(i);
+    }
+
+    /// `esc` is a back button: it closes what is open first, then returns to the previous view with the row
+    /// that was selected there, and never cycles between two views.
+    #[test]
+    fn esc_goes_back_like_a_browser() {
+        let mut app = app_with(fixture());
+        assert!(!app.can_go_back());
+        press(&mut app, &["down", "down"]);
+        let home_sel = app.selected_row().map(|r| r.key.clone());
+        press(&mut app, &["5", "8"]);
+        assert_eq!(app.view, View::Network);
+        // something open on screen closes first, the view stays
+        press(&mut app, &["?"]);
+        assert!(app.overlay.is_some());
+        press(&mut app, &["esc"]);
+        assert!(app.overlay.is_none());
+        assert_eq!(app.view, View::Network);
+        press(&mut app, &["esc"]);
+        assert_eq!(app.view, View::Reclaim);
+        assert!(app.status.as_deref().unwrap().contains("back to Reclaim"));
+        press(&mut app, &["esc"]);
+        assert_eq!(app.view, View::Home);
+        assert_eq!(
+            app.selected_row().map(|r| r.key.clone()),
+            home_sel,
+            "the row selected before"
+        );
+        press(&mut app, &["esc"]);
+        assert_eq!(app.view, View::Home, "nothing further back: stay");
+        // revisiting a view trims the trail: Home → 2 → 3 → 2, then back goes to Home, not to 3
+        press(&mut app, &["2", "3", "2", "esc"]);
+        assert_eq!(app.view, View::Home);
+        assert!(!app.can_go_back());
     }
 
     #[test]

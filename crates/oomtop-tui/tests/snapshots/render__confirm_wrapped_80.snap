@@ -54,14 +54,14 @@ bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    clang                                      120M  ⣄⣦⣸⣦⣷⣤    30%
 bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   … 4 more
+   Claude Code · 3f2a (2)                     350M  ⣦⣰⣄⣷⣼⣦     4%
+bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   … 3 more
 aaaaaaaaaaa
  ▲ Stop sd-server · qwen-image-studio (SIGTERM, ≈4.1G freed, 2 processes)? A job
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
    is running. y / n
 eeeeeeeeeeeeeeeeeeee
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..kkkkk..kkkkkk..kkkkkkk..kkkkkkk..kkkkk..kkkkkkk..kkkk..kkkkkkkk..kkkkk...kkkkk
 --- legend
 a = dim
 b = bold
@@ -73,4 +73,3 @@ g = fg:Yellow bold
 h = dim italic
 i = italic
 j = fg:Yellow reverse
-k = reverse

@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiiffffffffffff........fffffffffffff
- oomtop  1 2 3 [4 Sandboxes] 5 6 7 8                             mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b.............................aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8▲1  ? help                   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.bffaaaaaaaa...................aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Sandboxes ──────────────────────────────────────────────────────────────────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    KIND           RUNTIME                   LABEL                           HOST   CONFIG    GUEST STARTED BY
@@ -100,8 +100,8 @@ ddaaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 
 
 
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+
+
 --- legend
 a = dim
 b = bold

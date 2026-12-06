@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  1 2 3 4 5 6 7 [8 Network]               ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb
+ oomtop  1 2 3 4 5 6 7 [8 Network]▲1  ? help     ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb..aaaaaaaa
 ─ Findings ───────────────────────────────────────────────── 3 · exposed first ─
 ..aaaaaaaaa.................................................aaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.…
@@ -42,6 +42,8 @@ eeeffffffgggggghhhhhhhhhhhhhhhhhfffffffffffffffffffffffffggggggggggggggggggggggf
 bbb......aaaaaabbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaa.........aaaaaaaaaaaaaaaaaaaaaa
      5433 tcp   ssh              loopback               0     3h tunnel
 bbb......aaaaaa.................aaaaaaaaaaaaaaaa.........aaaaaaaaaaaaaaaaaaaaaa
+
+
 ─ Tunnels ────────────────────────────────────────────────────────────────── 1 ─
 ..aaaaaaaa..................................................................aaaa
    ssh -L ssh 5433 → 5432 · open 3h · 0 clients · stale
@@ -60,8 +62,6 @@ A sd-server · qwen-image-studio
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  clients are rows, servers are columns (unix sockets and loopback tcp)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..fffff..ffffff..fffffff..fffffff..fffff..fffffff..ffff..ffffffff..fffff...fffff
 --- legend
 a = dim
 b = bold

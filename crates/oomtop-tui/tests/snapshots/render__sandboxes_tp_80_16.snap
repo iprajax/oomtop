@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 [4 Sandboxes] 5 6 7 8             ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b.............eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8▲1  ? help   ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.beeaaaaaaaa...eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Sandboxes ──────────────────────────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    KIND           LABEL             HOST   CONFIG    GUEST STARTED BY
@@ -60,8 +60,8 @@ ddaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
  ▲ container `web-7f9c/app` hits its 1.5 GiB limit in ~4 min (+50.0 MiB/min, R²…
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..mmmmm..mmmmmm..mmmmmmm..mmmmmmm..mmmmm..mmmmmmm..mmmm..mmmmmmmm..mmmmm...mmmmm
+ ● pod `default/web-7f9c` uses 1.4 GiB of 2.0 GiB (68%)
+
 --- legend
 a = dim
 b = bold

@@ -1214,10 +1214,23 @@ fn enter_terminal(
 ) -> std::io::Result<ratatui::DefaultTerminal> {
     // A fixed viewport, resized only on `Event::Resize` (see `draw_frame`): a fullscreen one asks the backend
     // for the size on every draw, and crossterm answers that by opening /dev/tty each time (SPEC §14 CPU).
+    // Unlike `ratatui::try_init`, `try_init_with_options` does not enter the alternate screen: without it the
+    // TUI draws over the shell's screen and whatever it does not repaint stays visible (0.2.2 regression).
     let (w, h) = ratatui::crossterm::terminal::size()?;
     let terminal = ratatui::try_init_with_options(ratatui::TerminalOptions {
         viewport: ratatui::Viewport::Fixed(Rect::new(0, 0, w, h)),
     })?;
+    // Cleared with crossterm directly: `Terminal::clear` on a fixed viewport first asks the terminal where
+    // the cursor is, which fails where nothing answers (a slow SSH link). Its buffers start empty already.
+    {
+        use ratatui::crossterm::terminal::{Clear, ClearType, EnterAlternateScreen};
+        if let Err(e) =
+            ratatui::crossterm::execute!(std::io::stdout(), EnterAlternateScreen, Clear(ClearType::All))
+        {
+            ratatui::restore();
+            return Err(e);
+        }
+    }
     install_panic_hook();
     if let Err(e) = enable_modes(&mut std::io::stdout(), mouse, caps, known_kitty) {
         // Half-way in (raw mode, alternate screen, maybe mouse reporting): give the terminal back before
@@ -1617,8 +1630,8 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
                         Flow::Editor(path, line) => {
                             leave_terminal(mouse, &s.caps);
                             let msg = run_editor(&path, line);
+                            // enter_terminal clears the screen; the new terminal redraws everything
                             term = enter_terminal(mouse, &mut s.caps, known_kitty)?;
-                            term.clear()?;
                             // the terminal may have been resized while the editor had it
                             let size = term.size()?;
                             app.area = Rect::new(0, 0, size.width, size.height);

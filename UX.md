@@ -90,7 +90,12 @@ without `"meters"` brings back the v0.2 header (segmented `MEM ▕…▏` bar, C
 
 **Tab row** (htop's "Main" row): views `[1 Home] 2 Processes … 7 Map 8 Network` on the left (numbers only when
 the badges need the room — every badge, not only pressure), machine name and state badges on the right; a
-`by owner` badge while a grouping (`b`) is active. **Function-key bar** on the last line (§7).
+`by owner` badge while a grouping (`b`) is active. **The only bar** (0.2.3): each tab carries a badge when its
+view holds something worth opening — `3 Models 1`, `4 Sandboxes 9`, `5 Reclaim 3.0G` (≥ 100 MB that can be
+freed), `8 Network ▲1` (exposed, public tunnel or port conflict; otherwise the finding count) — and nothing when
+it does not. Compact tabs (numbers only) keep just the warning badge (`8▲1`). `? help` follows the tabs when it
+fits. There is no F-key bar any more (§7): it repeated keys that work anyway, competed with this row for the
+eye, and left views like Network and Reclaim undiscovered.
 
 **Time columns.** When ages were collected (SPEC §5 "Time and staleness"), wide Home rows carry
 `HISTORY` (a one-row horizon chart of the group's memory over the history window, replacing the braille trend),
@@ -324,14 +329,13 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 | Act (always confirm) | `x` stop · `z` suspend/resume (CPU relief only) |
 | Shape | `p` pin · `m` mute · `-` show less · `n` rename · `u` undo · `M` pin mode |
 | Look | `i` why ranked here · `w` watch (focus mode) · `c` compare two · `,` settings · `?` help · `q` quit |
-| Function keys | `F1`–`F10`, see the bar below (every preset) |
+| Back | `esc` closes what is open (input, overlay, compare, focus, zoom, matrix, filter, scrub), then goes back to the previous view with the row selected there, like a browser's back button; revisiting a view trims the trail, so it never cycles; 16 views deep; never quits |
+| Function keys | `F1`–`F10` in every preset (listed in `?`; no bar since 0.2.3, see §2 tab row) |
 
-**Function-key bar** (last line, htop's): `F1 Help · F2 Setup (settings) · F3 Search (palette) · F4 Filter ·
+**Function keys** (htop's): `F1 Help · F2 Setup (settings) · F3 Search (palette) · F4 Filter ·
 F5 Tree · F6 SortBy · F7 Why (ranked here) · F8 Reclaim (view 5) · F9 Stop (confirms, like `x`) · F10 Quit`.
-Bound in every preset; the labels are read from the active keymap, so a remapped F-key shows its new action and an
-unbound one an empty slot. Each item is clickable. Labels are drawn in the selection style (reverse video in the
-`terminal` theme — nothing is painted). Narrow terminals get shorter labels (`F2Set F3Find F4Filt …`), then drop
-Why, Reclaim, Setup, Tree… first; `F10 Quit` always stays.
+Bound in every preset; the help screen reads them from the active keymap. Until 0.2.2 they had a bar on the last
+line; it was removed for the one-bar tab row (§2).
 - **F5 Tree**: Processes view → parent/child tree with `├─` / `└─` branches (siblings keep the current sort; a
   process whose parent is not listed is a root); Home → expand / collapse every group.
 - **F6 SortBy**: a picker over the command palette (`:sort …`) listing this view's sort keys, the current one

@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8                                  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b..................................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8  ? help                          mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.baaaaaaaa..........................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -70,10 +70,10 @@ bbb.......................................................aaaaaaaaaaaaaaaaaaaaaa
 
 
 
+
+
  y confirms · any other key cancels — nothing is sent until you confirm
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..kkkkkkk..kkkkkkk..kkkkkkk..kkkkkkk..kkkkkkk..kkkkkkk..kkkkkkk..kkkkkkkk..kkkkkkk...kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
 --- legend
 a = dim
 b = bold
@@ -85,4 +85,3 @@ g = dim italic
 h = fg:Yellow bold
 i = italic
 j = fg:Yellow reverse
-k = reverse

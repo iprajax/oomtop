@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8                         mode pressure  ▲ Pressure  by kind  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b.........................aaaaaaaaaaaaa..eeeeeeeeee..bbbbbbb..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8▲1  ? help               mode pressure  ▲ Pressure  by kind  72% speed  ▲ warm  bat 29%
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.beeaaaaaaaa...............aaaaaaaaaaaaa..eeeeeeeeee..bbbbbbb..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×3  1.1G
@@ -70,10 +70,10 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
+
+
  grouped by kind — 7 buckets, enter opens one (b for the next grouping)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
 --- legend
 a = dim
 b = bold
@@ -87,4 +87,3 @@ i = italic
 j = bold reverse
 k = dim reverse
 l = bold italic
-m = reverse

@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 4 5 [6 Timeline] 7 8                              mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..............................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 4 5 [6 Timeline] 7 8▲1  ? help                    mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.beeaaaaaaaa....................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Timeline · strata ────────────────────────────────────────────────────────────── stacked from zero (s) · v next mode ─
 ddaaaaaaaaaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                                                                                           ├────────────────────────────┤
@@ -30,28 +30,30 @@ ceiling 24.0G ──────────────────────
 ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 
 
-margin 2.9G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄
-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-▅▅▅▅▅▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ everything else 1016M ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓▓▓▓▓▓▓░
-...........................................................................................................a...........a
-▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓░░░░░░░▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░█████░░░░░░███
-................................................................aaaaaa......aaaaaaa..........aaaaaaaaaaaaa.....aaaaaa
-▓▓▓▓▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓░░░██░░░░░░░░░███░░░░░░░░▓▓▓░░░████░░░░░░███████████░███████████░░░░░░██████████████▒▒▒▒▒███████▒▒
-............aaaa......aaa..aaaaaaaaa...aaaaaaaa...aaa....aaaaaa...........a...........aaaaaa..............bbbbb.......bb
-██░░░░░░░░███████████████▒▒█████████▒▒▒██████████████▒▒▒▒███████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
-..aaaaaaaa...............bb.........bbb..............bbbb.......bbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbbbbbbbbbbbbbbbbbb
-▒▒▒███████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒↺ GradleDaemon 9.8 2.4G ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▒▒▒▒▒▒▒▒▓▓▓
-bbb.......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb..bbbbbbbb
-▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▒▒▒▒▒▒▒▒▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▒▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
-bbbbbbbbbbbbbbbbbbbbbbbbb..bbbbbbbb.....bbbbbbbbbbbbb....bbbbbb.........................bbbb
-▓▓▓▓▓▓▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Google Chrome 2.5G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓▓▓▓▓▓░░
-......bbbb....................................................................b............................b..........bb
-▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓░░░░░░░▓▓▓▓▓▓▓▓▓▓░░░░░▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░░░░░░░
-........................bbbb.......bbbbbbb..........bbbbb......bbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░↺ KotlinCompileDaemon 2.8G ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░█
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-░░░░░░░░░░░░██░░░░░░░░░░█████░░░░░░████████░░░░░░░░░██████░░░░░░█████████░░████████████░░░░░██████████░░████████████████
-bbbbbbbbbbbb..bbbbbbbbbb.....bbbbbb........bbbbbbbbb......bbbbbb.........bb............bbbbb..........bb
+margin 2.9G ┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▂▃▃▃▃▃▃▃▃▃▃▃▃▃▃
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+▄▄▄▄▄▄▄▄▄▄▄▄▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▆▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░
+.......................................................................................................................a
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ everything else 1016M ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░▓▓▓▓▓▓▓▓▓░░░░▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░▓▓▓▓░░███░░░░░░░░░██
+.................................................................aaa.........aaaa............aaaaaaa....aa...aaaaaaaaa
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░▓▓▓▓▓░░░░░░░░▓▓▓▓▓▓▓▓░░░░░░░░░░░░░███████░░░░░████████░░░░░░░░░██████████████▒███████████▒
+.......................aaaaaaa.....aaaaaaaa........aaaaaaaaaaaaa.......aaaaa........aaaaaaaaa..............b...........b
+░░░░░░▓▓▓░░░████░░░░░░ Claude desktop VM 1.4G ░░░░███████████████▒▒▒▒▒▒█████▒▒▒▒▒▒▒██████████▒▒▒▒▒▒▒▒███▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒
+aaaaaa...aaa....aaaaaa........................aaaa...............bbbbbb.....bbbbbbb..........bbbbbbbb...bbbbbbbbbbbbbbbb
+████████████▒▒▒▒██████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒█████▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒↺ GradleDaemon 9.8 2.4G ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓
+............bbbb......bbbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▒▒▒▒▒▒▒▓▓▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbb....bbbbbbb......bbbbbbbbbbbb.....bbbbb
+▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▓▓▒▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Google Chrome 2.5G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░
+bbbbbbbbbbbb.....bbbbb.........................bbb.....................................................................b
+▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░▓▓▓▓▓▓▓▓░░░░░░▓▓▓▓▓▓▓▓▓▓▓▓░░░▓▓▓▓▓▓▓▓░░░░░░░░░▓▓░░░░
+.....................................b...........................bbb........bbbbbb............bbb........bbbbbbbbb..bbbb
+░▓▓▓▓▓▓▓▓▓▓░░░░░▓▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░░░▓▓▓▓▓░░░░░░░░░░░░░░░░░░░░░↺ KotlinCompileDaemon 2.8G ░░░░░░░░░░░░░░░░░░░░░░
+b..........bbbbb......bbbbbbbbbbbbbbbbbbbbbbb.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░█░░░░░░░░░░████░░░░░░░░░░░░░██░░░░░░░░░░█████░░░░░░███
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbb....bbbbbbbbbbbbb..bbbbbbbbbb.....bbbbbb
+██░░░░░░░░░██████░░░░░░█████████░░████████████░░░░░██████████░████████████████████████████░█████████████████████████████
+..bbbbbbbbb......bbbbbb.........bb............bbbbb..........b............................b
 ████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████
 
 ████████████████████████████████████████████████████████████████████████████████████████████████████████████████████████
@@ -64,16 +66,14 @@ bbbbbbbbbbbb..bbbbbbbbbb.....bbbbbb........bbbbbbbbb......bbbbbb.........bb.....
 
 █████████████████████████████████████████▸ sd-server · qwen-image-studio 9.9G ██████████████████████████████████████████
 .........................................jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
-░ ChatGPT / Codex 922M  █ Claude desktop VM 1.4G
-a.aaaaaaaaaaaaaaaaaaaaa...aaaaaaaaaaaaaaaaaaaaaaa
+░ ChatGPT / Codex 922M
+a.aaaaaaaaaaaaaaaaaaaaa
  brush 14s (←/→ move, </> width): sd-server · qwen-image-studio +2.1G · everything else -1.9G · KotlinCompileDaemon +24…
 
  ceiling = RAM · dashed = safety margin · dots = OOM forecast (no consistent trend now)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  timeline: strata (v cycles list → lifelines → strata)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjjj..jjjjjjj...jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
 --- legend
 a = dim
 b = bold

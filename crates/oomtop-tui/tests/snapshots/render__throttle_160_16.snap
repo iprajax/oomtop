@@ -22,8 +22,8 @@ aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
 aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 0B / 7.0G  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀  ● -60.0M/min  forecast stable   headroom 1.2G
 aaaaaaiiiiiiiii............ccccccccccccccaaaaaaaaaaaaaaaaa
- oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline 7 Map 8 Network  mode throttle  ● Normal  45% speed  ■ hot  bat 29%  2 sources limited
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbbb.bbbbbbbbbb.bbbbb.bbbbbbbbb..aaaaaaaaaaaaa..cccccccc..eeeeeeeee..fffff...........aaaaaaaaaaaaaaaaa
+ oomtop  [1 Home] 2 3 4 5 6 7 8  ? help                  MacBook Air M5 · 24.0G unified  mode throttle  ● Normal  45% speed  ■ hot  bat 29%  2 sources limited
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.baaaaaaaa..................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..cccccccc..eeeeeeeee..fffff...........aaaaaaaaaaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  idle    Claude Code ×4  1.4G
@@ -58,6 +58,8 @@ bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa.....
 
 
 
+
+
 ─ Details ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio → sd-server (9.7G) · python3 (180M)
@@ -72,8 +74,6 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaa
  [x] stop   [z] suspend   [p] pin   [m] mute   [w] watch   [c] compare   [i] why ranked here
 .bbb........bbb...........bbb.......bbb........bbb.........bbb...........bbb
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
 --- legend
 a = dim
 b = bold

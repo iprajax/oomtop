@@ -310,7 +310,9 @@ pub fn draw_with(frame: &mut Frame, app: &App, p: &Palette, g: &Glyphs, borders:
     // a wrapped confirmation may take a few rows, but always leaves the list some
     let msg_rows = (area.height.saturating_sub(header + 4) as usize).clamp(1, views::MESSAGE_ROWS);
     let mut msg = views::message_lines(&c, area.width as usize, msg_rows);
-    let footer_h = 1u16 + msg.len() as u16;
+    // One bar, the tab row: the htop F-key bar under it repeated keys that work anyway and pushed out a list
+    // row; F1 help (and `?`) lists every key.
+    let footer_h = msg.len() as u16;
     let body = Rect {
         x: area.x,
         y: area.y + header,
@@ -330,14 +332,8 @@ pub fn draw_with(frame: &mut Frame, app: &App, p: &Palette, g: &Glyphs, borders:
         }
     }
     for (i, line) in msg.iter().enumerate() {
-        put(buf, area, area.y + area.height - 1 - (msg.len() - i) as u16, line);
+        put(buf, area, area.y + area.height - (msg.len() - i) as u16, line);
     }
-    views::footer(
-        &c,
-        buf,
-        Rect::new(area.x, area.y + area.height - 1, area.width, 1),
-        &mut regions,
-    );
     // Overlays last, over the body.
     match &app.overlay {
         Some(Overlay::Help) => overlays::help(&c, buf, body),

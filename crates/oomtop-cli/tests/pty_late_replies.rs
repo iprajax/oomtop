@@ -191,3 +191,19 @@ fn very_late_answers_are_dropped_too() {
     // A slow SSH round trip: the answer lands while the TUI is already running normally.
     assert_quits(1500, FULL);
 }
+
+/// Regression (0.2.2): the TUI must draw on the alternate screen, cleared, and give the shell's screen back on
+/// exit. Without it, text already in the terminal showed through wherever a frame drew nothing.
+#[test]
+fn tui_uses_a_cleared_alternate_screen_and_leaves_it() {
+    let (quit, _, out) = run_tui(Duration::from_millis(0), FULL);
+    assert!(quit);
+    let enter = out.find("\x1b[?1049h").expect("enters the alternate screen");
+    let clear = out[enter..]
+        .find("\x1b[2J")
+        .map(|i| i + enter)
+        .expect("clears it");
+    let first_frame = out.find("Home").expect("draws a frame");
+    assert!(enter < clear && clear < first_frame, "enter, clear, then draw");
+    assert!(out.rfind("\x1b[?1049l").expect("leaves it") > first_frame);
+}

@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.2G / 7.0G  ▲ 88% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   ▲ headroom -377M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee...eeeeeeeeeeeeeeee
- oomtop  1 2 3 4 5 [6 Timeline] 7 8                              mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..............................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 4 5 [6 Timeline] 7 8  ? help                      mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.baaaaaaaa......................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Timeline · last 1m20s ────────────────────────────────────────────── h/l scrub · pgup/pgdn 1 min · g oldest · G live ─
 ddaaaaaaaaaaaaaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  AVAIL  ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣷⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣶⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣄⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀⣀      3.0G
@@ -72,8 +72,8 @@ bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 bbb...................................................................................aaaaaaaaa
 
 
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+
+
 --- legend
 a = dim
 b = bold

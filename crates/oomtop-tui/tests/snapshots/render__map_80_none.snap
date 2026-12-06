@@ -22,7 +22,7 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  1 2 3 4 5 6 [7 Map] 8    mode pressure  ▲ Pressure  72% speed  ▲ warm
+ oomtop  1 2 3 4 5 6 [7 Map] 8▲1  mode pressure  ▲ Pressure  72% speed  ▲ warm
 bbbbbbbb.b.b.b.b.b.b.bbbbbbb.b....aaaaaaaaaaaaa
 ─ Map ──────────────────────────────── area = memory · ▒ stale · ↺ reclaimable ─
 ..aaaa................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
@@ -42,11 +42,13 @@ b................................baaaaaaaaaaaaaaaaaaa
 b................................baaaaaaaaaaaaaaaaaaa
 │                                │░░░░░░░░░░░░░░░░░░░│                │        │
 b................................baaaaaaaaaaaaaaaaaaa
-│                                ├───────────────────┼──────┬─────────┼────────┤
+│                                ├───────────────────┤                │        │
 b................................b
-│                                │Google Chrome      │ChatG…│5 smaller│Claude  │
+│                                │Google Chrome      ├──────┬─────────┼────────┤
+b................................b
+│                                │2.9G               │ChatG…│5 smaller│Claude  │
 b................................b...........................aaaaaaaaa
-│                                │2.9G               │1.0G  │873M     ├────────┤
+│                                │                   │1.0G  │873M     ├────────┤
 b................................b
 │                                │                   │      │         │WindowS…│
 b................................b
@@ -60,8 +62,6 @@ b................................b...........................bbbbbbbbb
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
  ▸ sd-server · qwen-image-studio 9.9G · holds 41% of RAM
 
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..eeeee..eeeeee..eeeeeee..eeeeeee..eeeee..eeeeeee..eeee..eeeeeeee..eeeee...eeeee
 --- legend
 a = dim
 b = bold

@@ -11,6 +11,22 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-06
+
+### Fixed
+
+- TUI: since 0.2.2 it drew over the shell's screen instead of a clean one, so text already in the terminal
+  showed through (your prompt, earlier command output) and stayed after quitting. It uses the cleared alternate
+  screen again and gives the shell's screen back on exit.
+
+### Changed
+
+- TUI: one bar. The F-key bar at the bottom is gone (F1–F10 still work; `?` lists every key); the tab row says
+  what each view holds — `5 Reclaim 3.0G`, `4 Sandboxes 9`, `3 Models 1`, `8 Network ▲1` — and nothing when a
+  view is empty. `? help` follows the tabs.
+- TUI: `esc` is a back button. It closes what is open first, then returns to the previous view with the row
+  you had selected, like a browser; it never quits.
+
 ## [0.2.2] - 2026-12-06
 
 ### Added
@@ -243,7 +259,8 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/iprajax/oomtop/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/iprajax/oomtop/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/iprajax/oomtop/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/iprajax/oomtop/compare/v0.1.0...v0.2.0

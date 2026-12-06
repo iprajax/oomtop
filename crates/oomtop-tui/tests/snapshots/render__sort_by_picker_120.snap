@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiiffffffffffff........fffffffffffff
- oomtop  1 [2 Processes] 3 4 5 6 7 8                             mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.bbbbbbbbbbbbb.b.b.b.b.b.b.............................aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+ oomtop  1 [2 Processes] 3 4 5 6 7 8  ? help                     mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.b.bbbbbbbbbbbbb.b.b.b.b.b.baaaaaaaa.....................aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Processes ────────────────────────────────────────────────────────────────── 38 processes · sorted by footprint (F6) ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
        PID NAME                                                 GROUP                     MEM      RES    CPU STATE
@@ -78,10 +78,10 @@ bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaa
 bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        814 Google Chrome Helper (Renderer)                      Google Chrome            170M     120M     0% sleeping
 bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+       818 Google Chrome Helper (Renderer)                      Google Chrome            170M     120M     0% sleeping
+bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
  :sort ▏   enter run · tab next suggestion · esc cancel
 bbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddd
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
 --- legend
 a = dim
 b = bold

@@ -16,8 +16,8 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 [4 Sandboxes] 5 6 7 8            ▲ Pressure
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b............ffffffffff
+ oomtop  1 2 3 [4 Sandboxes] 5 6 7 8▲1  ? help  ▲ Pressure
+bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.bffaaaaaaaa..ffffffffff
 ─ Sandboxes ──────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    SANDBOX                                              HOST
@@ -48,8 +48,8 @@ ddaaaaaaaaadddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    context staging: not a local cluster: never contacted
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
-..jjjjj..jjjj..jjjjj..jjjjj..jjjjj..jjjjj..jjjjj...jjjjjjjjj
+─ Limits ─────────────────────────────── most urgent first ─
+ddaaaaaaadddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
 b = bold

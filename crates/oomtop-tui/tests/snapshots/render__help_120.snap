@@ -20,60 +20,60 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8                                  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b..................................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8  ? help                          mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.baaaaaaaa..........................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ You╭ Help · j/k scroll · any key closes ────────────────────────────────────────────────────────────────────────╮─────
 ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
- sd-s│Keys (from your keymap)                                                                                     │
-.....bbbbbbbbbbbbbbbbbbbbbbbb.....................................................................................b
- ▲ Le│  up / k                move up                                                                             │
+ sd-s│Getting around                                                                                              │
+.....bbbbbbbbbbbbbbb..............................................................................................b
+ ▲ Le│  1–8 · click a tab     switch view; a tab's badge says what is inside (5 Reclaim 3.0G, 8 Network ▲1)       │
 eeeeebbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................beeeee
-─ Ran│  down / j              move down                                                                           │why ─
+─ Ran│  esc                   back: closes what is open, then returns to the previous view, like a browser        │why ─
 ddaaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
- ▸ sd│  g / home              top (timeline: oldest)                                                              │
-jjjkkbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................blllll
-   Ko│  G / end               bottom (timeline: live)                                                             │mable
+ ▸ sd│                                                                                                            │
+jjjkkb............................................................................................................blllll
+   Ko│Keys (from your keymap)                                                                                     │mable
+bbbaabbbbbbbbbbbbbbbbbbbbbbbb.....................................................................................bccccc
+   Gr│  up / k                move up                                                                             │mable
 bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
-   Gr│  pageup                page up (timeline: -1 min)                                                          │mable
-bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
-   Go│  pagedown              page down (timeline: +1 min)                                                        │
+   Go│  down / j              move down                                                                           │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Cl│  enter / right / l     expand members / open details (timeline: scrub later)                               │
+   Cl│  g / home              top (timeline: oldest)                                                              │
 bbbiibbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................biiiii
+   Cl│  G / end               bottom (timeline: live)                                                             │
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+   Ch│  pageup                page up (timeline: -1 min)                                                          │
+bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+   ch│  pagedown              page down (timeline: +1 min)                                                        │mable
+bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
+   Cl│  enter / right / l     expand members / open details (timeline: scrub later)                               │
+bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
    Cl│  left / h              collapse / close (timeline: scrub earlier)                                          │
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Ch│  1                     Home: your things + ranked groups                                                   │
+   cl│  1                     Home: your things + ranked groups                                                   │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   ch│  2                     Processes                                                                           │mable
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
-   Cl│  3                     Models                                                                              │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+   Cl│  2                     Processes                                                                           │
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+   Wi│  3                     Models                                                                              │d
+bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
    Cl│  4                     Sandboxes                                                                           │
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   cl│  5 / F8                Reclaim candidates                                                                  │
+   oo│  5 / F8                Reclaim candidates                                                                  │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Cl│  6 / t                 Timeline (last 10 min; v: lifelines, strata)                                        │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Wi│  7                     Map: treemap of groups (area = memory)                                              │d
-bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Cl│  8                     Network: ports, tunnels, who talks to whom                                          │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   oo│  tab                   next view                                                                           │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+     │  6 / t                 Timeline (last 10 min; v: lifelines, strata)                                        │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+     │  7                     Map: treemap of groups (area = memory)                                              │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+     │  8                     Network: ports, tunnels, who talks to whom                                          │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+     │  tab                   next view                                                                           │
+.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      │  backtab               previous view                                                                       │
 .....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      │  / / F4                filter (mem>2G kind:daemon …)                                                       │
 .....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  :                     command (:reclaim :headroom 13G :why …)                                             │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  ctrl-k / F3           palette: search, filters, commands                                                  │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  x / F9                stop group (SIGTERM; again for SIGKILL) — confirms                                  │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 .....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmm..mmmmmmmm..mmmmmmm...mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
 --- legend
 a = dim
 b = bold
@@ -87,4 +87,3 @@ i = italic
 j = bold reverse
 k = bold italic reverse
 l = dim reverse
-m = reverse

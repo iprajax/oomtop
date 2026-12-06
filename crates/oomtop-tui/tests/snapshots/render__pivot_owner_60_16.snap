@@ -16,8 +16,8 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  [1 Home] 2 3 4 5 6 7 8      ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b......ffffffffff..fffffffff
+ oomtop  [1 Home] 2 3 4 5 6 7 8▲1    ▲ Pressure  72% speed
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.bff....ffffffffff..fffffffff
  sd-server · qwen-image-s…    Claude Code ×3  1.1G
 
  ▲ Leftovers: chrome-headless-shell 450M · r reclaims
@@ -46,10 +46,10 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
+
+
  grouped by owner — 3 buckets, enter opens one (b for the ne
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
-..jjjjj..jjjj..jjjjj..jjjjj..jjjjj..jjjjj..jjjjj...jjjjjjjjj
 --- legend
 a = dim
 b = bold
@@ -60,4 +60,3 @@ f = fg:Yellow
 g = fg:Yellow bold
 h = bold reverse
 i = dim reverse
-j = reverse

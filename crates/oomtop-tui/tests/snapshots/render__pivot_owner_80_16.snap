@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8        ▲ Pressure  by owner  72% speed  ▲ warm
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b........eeeeeeeeee..bbbbbbbb..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8▲1      ▲ Pressure  by owner  72% speed  ▲ warm
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.bee......eeeeeeeeee..bbbbbbbb..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6    Claude Code ×3  1.1G
@@ -58,10 +58,10 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
+
+
  grouped by owner — 3 buckets, enter opens one (b for the next grouping)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..lllll..llllll..lllllll..lllllll..lllll..lllllll..llll..llllllll..lllll...lllll
 --- legend
 a = dim
 b = bold
@@ -74,4 +74,3 @@ h = dim italic
 i = italic
 j = bold reverse
 k = dim reverse
-l = reverse

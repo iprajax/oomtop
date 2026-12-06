@@ -273,7 +273,7 @@
 
   /* ── keyboard map ── */
   var FKEYS = [
-    ["F1", "Help", "Help: the key reference (also ?). The bar's labels come from the active keymap, so a remapped key shows its new action.", "Help"],
+    ["F1", "Help", "Help: the key reference (also ?), read from the active keymap, so a remapped key shows its new action.", "Help"],
     ["F2", "Setup", "Setup: the settings screen (also ,). Edits are written to config.toml with your comments preserved.", "Set"],
     ["F3", "Search", "Search: the command palette (also Ctrl-K).", "Find"],
     ["F4", "Filter", "Filter the list: mem>2G kind:daemon idle>30m, gpu hogs, claude.", "Filt"],
@@ -282,10 +282,10 @@
     ["F7", "Why", "Why: why this row is ranked here, with the evidence (also i).", "Why"],
     ["F8", "Reclaim", "Reclaim: jump to view 5, idle build daemons, orphans and idle model servers, largest gain first.", "Recl"],
     ["F9", "Stop", "Stop the selected group. Always confirms inline, like x. SIGTERM first; SIGKILL only on a second yes.", "Stop"],
-    ["F10", "Quit", "Quit. F10 Quit always stays on the bar, even in narrow terminals.", "Quit"]
+    ["F10", "Quit", "Quit (also q). esc never quits: it goes back.", "Quit"]
   ];
   var GROUPS = [
-    ["Move", [["↑↓ / jk", "move", "Move the selection."], ["enter", "expand", "Expand a group to its members."], ["g / G", "top / bottom", "Jump to the top or bottom of the list."]]],
+    ["Move", [["↑↓ / jk", "move", "Move the selection."], ["enter", "expand", "Expand a group to its members."], ["g / G", "top / bottom", "Jump to the top or bottom of the list."], ["esc", "back", "Back, like a browser: closes what is open, then returns to the previous view with the row you had selected."]]],
     ["Views", [["1", "Home", "Home: the answer-first headline and groups ranked by what matters."], ["2", "Processes", "Processes: every process, htop-style, with F5 tree."], ["3", "Models", "Models: model servers, then the model files on disk."], ["4", "Sandboxes", "Sandboxes: VMs and containers with their host cost."], ["5", "Reclaim", "Reclaim: what's idle and what stopping it would free."], ["6", "Timeline", "Timeline: the last 10 minutes with markers such as “swap +2 GB”."]]],
     ["Find", [["/", "filter", "Filter: mem>2G kind:daemon idle>30m, gpu hogs, claude."], [":", "command", "Command line, e.g. :sort …"], ["Ctrl-K", "palette", "The command palette."]]],
     ["Act (always confirms)", [["x", "stop", "Stop the selected group: the row turns into “Stop GradleDaemon? y / n”."], ["z", "suspend", "Suspend/resume: CPU relief only; frees no memory."]]],

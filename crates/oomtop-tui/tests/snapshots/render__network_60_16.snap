@@ -16,8 +16,8 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 4 5 6 7 [8 Network]   ▲ Pressure  72% speed
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb...ffffffffff..fffffffff
+ oomtop  1 2 3 4 5 6 7 [8 Network]▲1  ? help    ▲ Pressure
+bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbbffaaaaaaaa....ffffffffff
 ─ Findings ───────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on …
@@ -42,14 +42,14 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ddaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd
                        A   Σ
 .......................aaaaa
-  2 other            █ 2   2
-aaaaaaaaaaaaaaaaaaa
+  Claude Code · 3f…  █ 1   1
+
+  Claude Code · d4…  █ 1   1
+
   total                2   2
 aaaaaaaaaaaaaaaaaaaa....bbbb
  clients are rows, servers are columns (unix sockets and lo…
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
-..iiiii..iiii..iiiii..iiiii..iiiii..iiiii..iiiii...iiiiiiiii
 --- legend
 a = dim
 b = bold

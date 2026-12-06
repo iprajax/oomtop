@@ -22,8 +22,8 @@ aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa..
 aaaaaaiiiiiiiiiiieeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
 aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  1 2 3 4 5 6 7 [8 Network]                    MacBook Air M5 · 24.0G unified  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb....................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
+ oomtop  1 2 3 4 5 6 7 [8 Network]▲1  ? help          MacBook Air M5 · 24.0G unified  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbbeeaaaaaaaa..........aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
 ─ Findings ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.0.0 port 7860): any machine on your networks can reach it. — fix: bind 127.0.0.1…
@@ -74,14 +74,14 @@ bbb......aaaaaa.............................aaaaaaaaaaaaaaaadddddddddaaaaaaaaaaa
 
 
 
+
+
 ─ Tunnels ────────────────────────────────────────────────────────────────────────────── 1 ─
 ddaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaa
    ssh -L ssh 5433 → 5432 · open 3h · 0 clients · stale                                       Claude Code → sd-server · qwen-image-studio: 1 connection (tcp po…
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
  Claude Code → sd-server · qwen-image-studio: 1 connection (tcp port 7860)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjj..jjjjjjjj..jjjjjjj...jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
 --- legend
 a = dim
 b = bold

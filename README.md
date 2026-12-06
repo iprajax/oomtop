@@ -18,7 +18,7 @@ attributed to the agent, app, sandbox or model server that owns it, and a straig
 
 **[Website](https://iprajax.github.io/oomtop/) · [Install](docs/INSTALL.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)**
 
-<img src="docs/media/hero.gif" alt="oomtop TUI: htop-style per-core meters, true-memory bar, an answer-first headline, groups ranked by what matters, and an F-key bar" width="100%">
+<img src="docs/media/hero.gif" alt="oomtop TUI: htop-style per-core meters, true-memory bar, an answer-first headline, groups ranked by what matters, and view tabs that say what each view holds" width="100%">
 
 <sub>Live TUI: per-core meters (E/P cores), a memory bar split by what really holds RAM, a one-line verdict, grouped
 processes, and “why is this here?” on any row.</sub>
@@ -50,8 +50,9 @@ The first line of the TUI is the answer, then the numbers:
 
 ### 1 · An htop you already know how to read
 Per-core bars (tagged **E**/**P** on Apple Silicon), `Mem[…]` and `Swp[…]` meters, Tasks · Load · Uptime, and
-the familiar **F1–F10** bar: Help, Setup, Search, Filter, Tree, SortBy, Why, Reclaim, Stop, Quit. It works in every
-key preset (default, vim, emacs, htop).
+htop's **F1–F10** keys (Help, Setup, Search, Filter, Tree, SortBy, Why, Reclaim, Stop, Quit) in every key preset
+(default, vim, emacs, htop). One bar of tabs says which views have something for you (`5 Reclaim 3.0G`,
+`8 Network ▲1`), and `esc` goes back like a browser.
 
 </td>
 <td width="50%" valign="top">
@@ -155,7 +156,7 @@ Ghostty, Kitty or Alacritty themes. `NO_COLOR`, `--plain` (screen readers) and `
 
 ## Install
 
-> **v0.2.2** was released on GitHub on 2026-12-06 (pre-1.0). Building from source always works. The
+> **v0.2.3** was released on GitHub on 2026-12-06 (pre-1.0). Building from source always works. The
 > other channels depend on the release assets and on registry accounts: status per channel in
 > [docs/INSTALL.md](docs/INSTALL.md).
 
@@ -257,7 +258,7 @@ flowchart LR
 
 ## Status
 
-**v0.2.2** (released on GitHub 2026-12-06; pre-1.0). 1037 tests pass on macOS (4 ignored). On Linux (aarch64 and
+**v0.2.3** (released on GitHub 2026-12-06; pre-1.0). 1039 tests pass on macOS (4 ignored). On Linux (aarch64 and
 x86_64, in a local VM), 1001 tests pass and 1 is skipped. Footprint matches `top` within 0.2 % on the M5 Air. Not
 yet done: signed/notarized release builds, the registry channels that need the owner's accounts
 ([docs/INSTALL.md](docs/INSTALL.md)), and live tests of throttling on an NVIDIA box and of the 10 GB model-server

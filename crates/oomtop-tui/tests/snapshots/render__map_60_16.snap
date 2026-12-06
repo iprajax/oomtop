@@ -16,40 +16,40 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 4 5 6 [7 Map] 8       ▲ Pressure  72% speed
-bbbbbbbb.b.b.b.b.b.b.bbbbbbb.b.......ffffffffff..fffffffff
+ oomtop  1 2 3 4 5 6 [7 Map] 8▲1     ▲ Pressure  72% speed
+bbbbbbbb.b.b.b.b.b.b.bbbbbbb.bff.....ffffffffff..fffffffff
 ─ Map ──────────── area = memory · ▒ stale · ↺ reclaimable ─
 ddaaaaddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-╭────────────────────────┬──────────────┬─────────┬────────╮
+╭────────────────────────┬──────────────┬──────────────────╮
 bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
-│▸ sd-server · qwen-imag…│↺ KotlinCompi…│↺ Gradle…│9 more  │
-bhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbdbbbbbbbbbdaaaaaa..d
-│9.9G                    │3.0G ░░░░░░░░░│2.9G     │2.5G    │
-b........................bbbbbbaaaaaaaaadbbbb.....d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        ├──────────────┤         │        │
-b........................bddddddddddddddd.........d........d
-│                        │Google Chrome │         │        │
-b........................b..............d.........d........d
-│                        │2.9G          ├─────────┴┬───────┤
+│▸ sd-server · qwen-imag…│↺ KotlinCompi…│↺ GradleDaemon 9.8│
+bhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbdbbbbbbbbbbbbbbbbbbd
+│9.9G                    │3.0G ░░░░░░░░░│2.9G reclaimable  │
+b........................bbbbbbaaaaaaaaadbbbbbbbbbbbbbbbb..d
+│                        │░░░░░░░░░░░░░░│                  │
+b........................baaaaaaaaaaaaaad..................d
+│                        │░░░░░░░░░░░░░░│                  │
+b........................baaaaaaaaaaaaaad..................d
+│                        │░░░░░░░░░░░░░░├───────────┬──────┤
+b........................baaaaaaaaaaaaaadddddddddddddddddddd
+│                        │░░░░░░░░░░░░░░│7 smaller  │ChatG…│
+b........................baaaaaaaaaaaaaadaaaaaaaaa..d......d
+│                        ├──────────────┤1.6G       │1.0G  │
+b........................bddddddddddddddd...........d......d
+│                        │Google Chrome │           │      │
+b........................b..............d...........d......d
+│                        │2.9G          ├───────────┼──────┤
 b........................b..............dddddddddddddddddddd
-│                        │              │Claude de…│ChatGP…│
-b........................b..............d..........d.......d
-│                        │              │≥1.5G     │1.0G   │
-b........................b..............d..........d.......d
-│                        │              │          │       │
-b........................b..............d..........d.......d
-╰────────────────────────┴──────────────┴──────────┴───────╯
+│                        │              │Claude des…│↺ chr…│
+b........................b..............d...........dbbbbbbd
+│                        │              │≥1.5G      ├──────┤
+b........................b..............d...........dddddddd
+│                        │              │           │Claude│
+b........................b..............d...........d......d
+╰────────────────────────┴──────────────┴───────────┴──────╯
 bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
  ▸ sd-server · qwen-image-studio 9.9G · holds 41% of RAM
 
-F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit
-..hhhhh..hhhh..hhhhh..hhhhh..hhhhh..hhhhh..hhhhh...hhhhhhhhh
 --- legend
 a = dim
 b = bold

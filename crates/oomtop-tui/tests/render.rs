@@ -722,9 +722,10 @@ fn throttle_mode_standard_shows_thermal_row() {
     assert!(!swap.contains("GPU"), "no duplicate GPU on the swap line: {swap}");
 }
 
-/// Footer and details hints come from the active keymap (htop preset without `x`: stop is `k`).
+/// Details hints come from the active keymap (htop preset without `x`: stop is `k`); F-keys still work but no
+/// longer take a bar of their own (one bar: the tab row).
 #[test]
-fn footer_hints_follow_the_keymap() {
+fn details_hints_follow_the_keymap_and_there_is_no_fkey_bar() {
     let mut app = app_for(fixtures::motivating(), 200, 50);
     let mut km = preset("htop").unwrap();
     for binds in km.contexts.values_mut() {
@@ -732,67 +733,48 @@ fn footer_hints_follow_the_keymap() {
     }
     app.set_keymap(&km);
     let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
-    let footer = t.lines().rev().find(|l| !l.trim().is_empty()).unwrap();
-    assert!(footer.starts_with("F1Help"), "htop F-key bar: {footer}");
-    assert!(footer.contains("F9Stop"), "{footer}");
     assert!(t.contains("[k] stop"), "details hints:\n{t}");
-    // Remapping stays truthful: F5 → watch shows "Watch", an unbound F7 shows no label.
-    let mut km = preset("default").unwrap();
-    let g = km.contexts.get_mut("global").unwrap();
-    g.retain(|(k, _)| k != "F5" && k != "F7");
-    g.push(("F5".into(), "watch".into()));
-    app.set_keymap(&km);
-    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
-    let footer = t.lines().rev().find(|l| !l.trim().is_empty()).unwrap();
-    assert!(footer.contains("F5Watch"), "{footer}");
-    assert!(!footer.contains("Why"), "{footer}");
     assert!(
-        footer.contains("F7       F8"),
-        "unbound F7 keeps its slot: {footer}"
+        !t.contains("F1Help") && !t.contains("F10Quit"),
+        "no F-key bar:\n{t}"
     );
+    press(&mut app, &["F8"]);
+    assert_eq!(app.view, oomtop_tui::app::View::Reclaim, "F8 still opens Reclaim");
 }
 
-/// The htop function-key bar at every width and in every preset: always on the last line, F1 first and F10
-/// Quit last, labels shortened (never clipped mid-word) and low-priority keys dropped on narrow terminals.
+/// One bar: each tab says what its view holds (what can be freed, sandboxes and model servers found,
+/// network exposure as a warning), `? help` follows the tabs when there is room, and a badged tab is
+/// clickable as a whole.
 #[test]
-fn function_key_bar_per_width_and_preset() {
+fn tabs_carry_badges_and_a_help_hint() {
     use unicode_width::UnicodeWidthStr;
-    for p in oomtop_config::keymap::PRESETS {
-        for (w, expect) in [
-            (
-                200,
-                "F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit",
-            ),
-            (
-                120,
-                "F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit",
-            ),
-            (
-                80,
-                "F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit",
-            ),
-            (60, "F1Help F2Set F3Find F4Filt F5Tree F6Sort F9Stop F10Quit"),
-        ] {
-            let mut app = app_for(fixtures::motivating(), w, 30);
-            app.set_keymap(&preset(p).unwrap());
-            let t = text(&render(&app, w, 30, ColorDepth::None, &UNICODE));
-            let last = t.lines().last().unwrap();
-            assert_eq!(last.trim_end(), expect, "{p} at {w}");
-            assert!(last.width() <= w as usize);
-        }
+    let mut app = tp_app(200, 40);
+    let t = text(&render(&app, 200, 40, ColorDepth::None, &UNICODE));
+    let tabs = t.lines().find(|l| l.contains("[1 Home]")).expect(&t);
+    assert!(tabs.contains("8 Network ▲1"), "{tabs}");
+    assert!(tabs.contains("? help"), "{tabs}");
+    let reclaim = tabs.find("5 Reclaim ").expect(tabs);
+    assert!(
+        tabs[reclaim + 10..].starts_with(|c: char| c.is_ascii_digit()),
+        "an amount: {tabs}"
+    );
+    for w in [60u16, 80, 120] {
+        let t = text(&render(&app, w, 30, ColorDepth::None, &UNICODE));
+        let tabs = t.lines().find(|l| l.contains("[1 Home]")).expect(&t);
+        assert!(tabs.width() <= w as usize && tabs.contains('▲'), "{w}: {tabs}");
     }
-    // Clicking a label runs its action: F8 → Reclaim view.
-    let mut app = app_for(fixtures::motivating(), 120, 30);
-    let t = text(&render(&app, 120, 30, ColorDepth::None, &UNICODE));
-    let last = t.lines().last().unwrap();
-    let col = last.find("F8").unwrap() as u16 + 3;
+    // click the badge itself: it belongs to the Network tab (hit regions are the last render's)
+    let t = text(&render(&app, 200, 40, ColorDepth::None, &UNICODE));
+    let tabs = t.lines().find(|l| l.contains("[1 Home]")).unwrap();
+    let row = t.lines().position(|l| l.contains("[1 Home]")).unwrap() as u16;
+    let col = tabs[..tabs.find("▲1").unwrap()].width() as u16;
     app.on_mouse(oomtop_tui::app::MouseInput {
         kind: oomtop_tui::app::MouseKind::Down,
         col,
-        row: 29,
+        row,
         at_ms: 1,
     });
-    assert_eq!(app.view, oomtop_tui::app::View::Reclaim);
+    assert_eq!(app.view, oomtop_tui::app::View::Network);
 }
 
 /// A sandbox whose host processes report no footprint shows n/a, never 0.

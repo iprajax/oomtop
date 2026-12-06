@@ -405,6 +405,23 @@ pub(crate) fn help(c: &Ctx, buf: &mut Buffer, area: Rect) {
     } else {
         app.help_lines_cache.clone()
     };
+    lines.push(Line::from(sp("Getting around", c.t("text.headline"))));
+    for (keys, desc) in [
+        (
+            "1–8 · click a tab",
+            "switch view; a tab's badge says what is inside (5 Reclaim 3.0G, 8 Network ▲1)",
+        ),
+        (
+            "esc",
+            "back: closes what is open, then returns to the previous view, like a browser",
+        ),
+    ] {
+        lines.push(Line::from(vec![
+            sp(format!("  {}", c.fit(keys, 22)), c.t("text.key")),
+            sp(desc, c.t("ui.text")),
+        ]));
+    }
+    lines.push(Line::default());
     lines.push(Line::from(sp("Keys (from your keymap)", c.t("text.headline"))));
     for (keys, desc) in &pairs {
         lines.push(Line::from(vec![

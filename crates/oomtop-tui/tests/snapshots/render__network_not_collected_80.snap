@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 4 5 6 7 [8 Network]               ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbb...............eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 4 5 6 7 [8 Network]  ? help       ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbbaaaaaaaa.......eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Network ──────────────────────────────────────────────────────────────────────
 ddaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    No socket data was collected on this sample, so nothing here is guessed.
@@ -60,8 +60,8 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..jjjjj..jjjjjj..jjjjjjj..jjjjjjj..jjjjj..jjjjjjj..jjjj..jjjjjjjj..jjjjj...jjjjj
+
+
 --- legend
 a = dim
 b = bold
@@ -72,4 +72,3 @@ f = fg:Red bold
 g = fg:Yellow bold
 h = dim italic
 i = italic
-j = reverse

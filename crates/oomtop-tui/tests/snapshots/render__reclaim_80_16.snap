@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 4 [5 Reclaim] 6 7 8               ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.b.bbbbbbbbbbb.b.b.b...............eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 2 3 4 [5 Reclaim] 6 7 8  ? help       ▲ Pressure  72% speed  ▲ warm
+bbbbbbbb.b.b.b.b.bbbbbbbbbbb.b.b.baaaaaaaa.......eeeeeeeeee..eeeeeeeee..eeeeee
  Reclaimable ≈3.0G across 3 groups · headroom 223M → ≈3.2G after reclaim · susp…
 
 ─ Candidates ────────────────────────── largest gain first · x stop (confirms) ─
@@ -60,8 +60,8 @@ bbb.....................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaacccccccccciiiiiiiiiiiiiii
 
 
 
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..lllll..llllll..lllllll..lllllll..lllll..lllllll..llll..llllllll..lllll...lllll
+
+
 --- legend
 a = dim
 b = bold
@@ -74,4 +74,3 @@ h = dim italic
 i = italic
 j = bold reverse
 k = fg:Green reverse
-l = reverse

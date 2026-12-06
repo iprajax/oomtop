@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8                                  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b..................................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  [1 Home] 2 3 4 5 6 7 8  ? help                          mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.baaaaaaaa..........................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -30,30 +30,30 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-   sd-serv╭ Why is this here? · i/esc close ─────────────────────────────────────────────────────────────────╮
-bbbjjjjjjjbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
-   KotlinC│3rd: GradleDaemon 9.8                                                                             │eclaimable
-bbbaaaaaaabbbbbbbbbbbbbbbbbbbbbb.............................................................................bcccccccccc
- ▸ GradleD│3rd: large share of the machine (salience) · reclaimable (actionability) · recently started       │eclaimable
-kkklllllllb..................................................................................................bmmmmmmmmmm
-   Google │(novelty).                                                                                        │
+   sd-server · qwen-image-studio (2)                       model   generating 3/6     9.9G  ⣰⣦⣰⣄⣷⣼    85%
+bbbjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaaaaaaaa.......................................aaaaaaaaaaaaaaa
+   KotlinC╭ Why is this here? · i/esc close ─────────────────────────────────────────────────────────────────╮eclaimable
+bbbaaaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcccccccccc
+ ▸ GradleD│3rd: GradleDaemon 9.8                                                                             │eclaimable
+kkklllllllbbbbbbbbbbbbbbbbbbbbbb.............................................................................bmmmmmmmmmm
+   Google │3rd: large share of the machine (salience) · reclaimable (actionability) · recently started       │
 bbb.......b..................................................................................................baaaaaaaaaa
-   Claude │  holds 2.9G (12% of RAM) (salience +0.48)                                                        │dbox
+   Claude │(novelty).                                                                                        │dbox
 bbbiiiiiiib..................................................................................................biiiiiiiiii
-   Claude │  could free 1.3G (actionability +0.21)                                                           │
+   Claude │  holds 2.9G (12% of RAM) (salience +0.48)                                                        │
 bbbbbbbbbbb..................................................................................................baaaaaaaaaa
-   ChatGPT│  new entity (novelty +0.04)                                                                      │
+   ChatGPT│  could free 1.3G (actionability +0.21)                                                           │
 bbb.......b..................................................................................................baaaaaaaaaa
-   chrome-│  score 0.73 in pressure mode                                                                     │eclaimable
+   chrome-│  new entity (novelty +0.04)                                                                      │eclaimable
 bbb.......b..................................................................................................bcccccccccc
-   Claude │  grouped by builtin:daemon (high confidence)                                                     │
+   Claude │  score 0.73 in pressure mode                                                                     │
 bbb.......b..................................................................................................baaaaaaaaaa
-   Claude │Ranking only changes order and emphasis — nothing is hidden. m mutes, - shows less, p pins.       │
-bbbbbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......baaaaaaaaaa
-   clang  ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
-bbb.......bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
-   Claude Code · 3f2a (2)                                  agent                      350M  ⣦⣰⣄⣷⣼⣦     4%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   Claude │  grouped by builtin:daemon (high confidence)                                                     │
+bbbbbbbbbbb..................................................................................................baaaaaaaaaa
+   clang  │Ranking only changes order and emphasis — nothing is hidden. m mutes, - shows less, p pins.       │
+bbb.......bddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd.......baaaaaaaaaa
+   Claude ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa
    WindowServer                                            system                     410M  ⣦⣸⣦⣰⣦⣷     6%  protected
 bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · 7c11 (2)                                  agent                      361M  ⣶⣄⣦⣸⣦⣷     0%
@@ -72,8 +72,8 @@ bbb.......................................................aaaaaaaaaaaaaaaaaaaaaa
 
 
 
-F1Help   F2Setup  F3Search F4Filter F5Tree   F6SortBy F7Why    F8Reclaim F9Stop   F10Quit
-..nnnnnnn..nnnnnnn..nnnnnnn..nnnnnnn..nnnnnnn..nnnnnnn..nnnnnnn..nnnnnnnn..nnnnnnn...nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+
+
 --- legend
 a = dim
 b = bold
@@ -88,4 +88,3 @@ j = bold italic
 k = bold reverse
 l = dim reverse
 m = fg:Green reverse
-n = reverse

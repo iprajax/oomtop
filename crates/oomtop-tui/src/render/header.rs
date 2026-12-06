@@ -178,7 +178,10 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         + View::ALL
             .iter()
             .enumerate()
-            .map(|(i, v)| format!(" {} {}", i + 1, v.title()).width())
+            .map(|(i, v)| {
+                format!(" {} {}", i + 1, v.title()).width()
+                    + tab_badge(c, *v).map_or(0, |(b, _)| b.width() + 1)
+            })
             .sum::<usize>()
         + 2;
     // With eight views the full titles also have to leave the state badges (mode, pressure, speed, …) their
@@ -196,7 +199,11 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
             format!("{} {}", i + 1, v.title())
         };
         let text = if current { format!("[{text}]") } else { text };
-        let wd = text.width();
+        // What the view holds, so a view is worth opening before you open it (SPEC §21 round 5).
+        // Compact tabs are bare numbers: a count glued to one ("31") reads as a number, so only a warning
+        // badge ("8▲1") stays there.
+        let badge = tab_badge(c, *v).filter(|(_, tok)| !short || *tok == "state.warn");
+        let wd = text.width() + badge.as_ref().map_or(0, |(b, _)| b.width() + usize::from(!short));
         spans.push(Span::raw(" "));
         x += 1;
         hits.push((Rect::new(area.x + x as u16, y, wd as u16, 1), HitTarget::View(*v)));
@@ -208,6 +215,12 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
                 c.t("text.key")
             },
         ));
+        if let Some((b, tok)) = badge {
+            if !short {
+                spans.push(Span::raw(" "));
+            }
+            spans.push(Span::styled(b, c.t(tok)));
+        }
         x += wd;
     }
     regions.hits.extend(hits);
@@ -224,6 +237,14 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         app.fmt.bytes(total),
         if s.host.unified_memory { " unified" } else { "" }
     );
+    // The way to every key, now that there is no F-key bar: right after the tabs when it fits.
+    let help = "  ? help";
+    let room = w.saturating_sub(tabs_w + bw);
+    let help = (room >= help.width() + 2).then_some(help);
+    if let Some(h) = help {
+        spans.push(Span::styled(h.to_string(), c.t("ui.muted")));
+    }
+    let tabs_w = width_of(&spans);
     let room = w.saturating_sub(tabs_w + bw);
     let machine = (c.class != LayoutClass::Compact && room >= machine.width() + 4).then_some(machine);
     let mw = machine.as_ref().map(|m| m.width()).unwrap_or(0);
@@ -239,6 +260,50 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         regions
             .hits
             .push((Rect::new(badge_x, y, bw as u16, 1), HitTarget::WhySlow));
+    }
+}
+
+/// The badge a view tab carries when the view holds something worth a look: what can be freed, the sandboxes
+/// and model servers found, network exposure. `None` when there is nothing to say (no badge, no noise).
+fn tab_badge(c: &Ctx, v: View) -> Option<(String, &'static str)> {
+    use oomtop_core::net::FindingKind;
+    let app = c.app;
+    let s = &app.snapshot;
+    match v {
+        View::Models => {
+            (!s.model_servers.is_empty()).then(|| (s.model_servers.len().to_string(), "ui.muted"))
+        }
+        View::Sandboxes => {
+            let n = s.sandboxes.len() + s.isolation.containers.len();
+            (n > 0).then(|| (n.to_string(), "ui.muted"))
+        }
+        View::Reclaim => {
+            let gain: u64 = oomtop_core::can_fit::reclaim_candidates(s)
+                .iter()
+                .filter(|r| app.protect.caller_group.as_deref() != Some(r.group_id.as_str()))
+                .map(|r| r.gain)
+                .sum();
+            (gain >= 100 << 20).then(|| (app.fmt.bytes(gain), "ui.accent"))
+        }
+        View::Network => {
+            let warn = s
+                .net
+                .findings
+                .iter()
+                .filter(|f| {
+                    matches!(
+                        f.kind,
+                        FindingKind::Exposed | FindingKind::PublicTunnel | FindingKind::PortConflict
+                    )
+                })
+                .count();
+            if warn > 0 {
+                Some((format!("{}{warn}", c.g.warn), "state.warn"))
+            } else {
+                (!s.net.findings.is_empty()).then(|| (s.net.findings.len().to_string(), "ui.muted"))
+            }
+        }
+        _ => None,
     }
 }
 

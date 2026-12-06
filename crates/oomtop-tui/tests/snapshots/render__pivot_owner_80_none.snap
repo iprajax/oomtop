@@ -22,7 +22,7 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  [1 Home] 2 3 4 5 6 7 8        ▲ Pressure  by owner  72% speed  ▲ warm
+ oomtop  [1 Home] 2 3 4 5 6 7 8▲1      ▲ Pressure  by owner  72% speed  ▲ warm
 bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.b....................bbbbbbbb
 ─ Your things ──────────────────────────────────────────────────────────────────
 ..aaaaaaaaaaaa
@@ -58,10 +58,10 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
+
+
  grouped by owner — 3 buckets, enter opens one (b for the next grouping)
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..ggggg..gggggg..ggggggg..ggggggg..ggggg..ggggggg..gggg..gggggggg..ggggg...ggggg
 --- legend
 a = dim
 b = bold
@@ -69,4 +69,3 @@ c = dim italic
 d = italic
 e = bold reverse
 f = dim reverse
-g = reverse

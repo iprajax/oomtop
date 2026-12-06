@@ -58,10 +58,10 @@ bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    clang                                      120M  ⣄⣦⣸⣦⣷⣤    30%
 bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   … 4 more
+   Claude Code · 3f2a (2)                     350M  ⣦⣰⣄⣷⣼⣦     4%
+bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   … 3 more
 aaaaaaaaaaa
-F1Help F2Setup F3Search F4Filter F5Tree F6SortBy F7Why F8Reclaim F9Stop F10Quit
-..lllll..llllll..lllllll..lllllll..lllll..lllllll..llll..llllllll..lllll...lllll
 --- legend
 a = dim
 b = bold
@@ -74,4 +74,3 @@ h = dim italic
 i = italic
 j = bold reverse
 k = dim reverse
-l = reverse
