@@ -133,6 +133,18 @@ fn run_tui(delay: Duration, answers: &[u8]) -> (bool, Duration, String) {
         }
         if let Ok(Some(_)) = child.try_wait() {
             exited = Some(Instant::now());
+            // The child's last writes (leaving the alternate screen) can still be in the pty buffer when
+            // it is reaped: drain them, or a fast exit loses them (seen on the arm64 CI runner).
+            let drain = Instant::now();
+            while drain.elapsed() < Duration::from_millis(500) {
+                match m.read(&mut buf) {
+                    Ok(n) if n > 0 => out.extend_from_slice(&buf[..n]),
+                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                        std::thread::sleep(Duration::from_millis(5));
+                    }
+                    _ => break, // EOF or EIO: the slave is closed and everything was read
+                }
+            }
             break;
         }
         if let Some(q) = q_at {
