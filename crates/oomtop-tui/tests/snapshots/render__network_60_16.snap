@@ -16,8 +16,10 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 4 5 6 7 [8 Network]▲1  ? help    ▲ Pressure
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbbffaaaaaaaa....ffffffffff
+ 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map [8 Net] ▲1
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbbb.ff
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Findings ───────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on …
@@ -42,10 +44,8 @@ ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
 ddaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd
                        A   Σ
 .......................aaaaa
-  Claude Code · 3f…  █ 1   1
-
-  Claude Code · d4…  █ 1   1
-
+  2 other            █ 2   2
+aaaaaaaaaaaaaaaaaaa
   total                2   2
 aaaaaaaaaaaaaaaaaaaa....bbbb
  clients are rows, servers are columns (unix sockets and lo…

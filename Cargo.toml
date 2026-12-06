@@ -15,7 +15,7 @@ members = [
 default-members = ["crates/oomtop-cli"]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 rust-version = "1.89"
 license = "MIT"
@@ -28,15 +28,15 @@ categories = ["command-line-utilities"]
 
 [workspace.dependencies]
 # internal crates
-oomtop-core = { path = "crates/oomtop-core", version = "0.2.3" }
-oomtop-collect = { path = "crates/oomtop-collect", version = "0.2.3" }
-oomtop-detect = { path = "crates/oomtop-detect", version = "0.2.3" }
-oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.2.3" }
-oomtop-config = { path = "crates/oomtop-config", version = "0.2.3" }
-oomtop-state = { path = "crates/oomtop-state", version = "0.2.3" }
-oomtop-tui = { path = "crates/oomtop-tui", version = "0.2.3" }
-oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.2.3" }
-oomtop-serve = { path = "crates/oomtop-serve", version = "0.2.3" }
+oomtop-core = { path = "crates/oomtop-core", version = "0.2.4" }
+oomtop-collect = { path = "crates/oomtop-collect", version = "0.2.4" }
+oomtop-detect = { path = "crates/oomtop-detect", version = "0.2.4" }
+oomtop-adapters = { path = "crates/oomtop-adapters", version = "0.2.4" }
+oomtop-config = { path = "crates/oomtop-config", version = "0.2.4" }
+oomtop-state = { path = "crates/oomtop-state", version = "0.2.4" }
+oomtop-tui = { path = "crates/oomtop-tui", version = "0.2.4" }
+oomtop-mcp = { path = "crates/oomtop-mcp", version = "0.2.4" }
+oomtop-serve = { path = "crates/oomtop-serve", version = "0.2.4" }
 
 # third party (synchronous design: no tokio/async anywhere)
 serde = { version = "1", features = ["derive"] }

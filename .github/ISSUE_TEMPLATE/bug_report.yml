@@ -14,7 +14,7 @@ body:
     attributes:
       label: oomtop version
       description: Output of `oomtop --version`.
-      placeholder: oomtop 0.2.3
+      placeholder: oomtop 0.2.4
     validations:
       required: true
 

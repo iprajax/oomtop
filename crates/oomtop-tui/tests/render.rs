@@ -1056,28 +1056,36 @@ fn confirmation_keeps_its_warning_at_every_width() {
 }
 
 /// Audit finding 14: a pinned mode keeps its badge (with "(pinned)") down to narrow headers; an unpinned
-/// one is shown wherever the thermal badges fit beside it.
+/// one is shown wherever the thermal badges fit beside it (from 0.2.3 the tab names keep their room first, so
+/// that is 160 columns here, not 120).
 #[test]
 fn mode_badge_survives_badge_dropping() {
     let top = |app: &App, w: u16, h: u16| {
         let t = text(&render(app, w, h, ColorDepth::None, &UNICODE));
-        t.lines()
-            .find(|l| l.contains("oomtop"))
-            .unwrap_or_default()
-            .to_string()
+        // the tab row, and the state badges' own line under it on a narrow screen
+        let lines: Vec<&str> = t.lines().collect();
+        let i = lines.iter().position(|l| l.contains("Home]")).unwrap_or(0);
+        format!("{} {}", lines[i], lines.get(i + 1).unwrap_or(&""))
     };
-    let app = app_for(fixtures::motivating(), 120, 36);
+    let app = app_for(fixtures::motivating(), 160, 36);
     assert!(
-        top(&app, 120, 36).contains("mode pressure"),
+        top(&app, 160, 36).contains("mode pressure"),
         "{}",
-        top(&app, 120, 36)
+        top(&app, 160, 36)
     );
-    for (w, h) in [(60u16, 24u16), (80, 30), (100, 30), (120, 36), (200, 50)] {
+    for (w, h) in [
+        (60u16, 24u16),
+        (80, 30),
+        (100, 30),
+        (120, 36),
+        (160, 36),
+        (200, 50),
+    ] {
         let mut app = app_for(fixtures::motivating(), w, h);
         press(&mut app, &["M"]);
         let line = top(&app, w, h);
         // the full badge where it fits, a shorter form on a narrow header — never nothing
-        let want = if w >= 120 {
+        let want = if w >= 160 {
             "mode pressure (pinned)"
         } else {
             "pinned"

@@ -11,6 +11,15 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-06
+
+### Changed
+
+- TUI: tabs always keep a name. On a narrower terminal they used to shrink to bare numbers (`2 3 4 5 6 7 8`)
+  to make room for the status badges, which told you nothing about what to press. Now they shorten instead
+  (`2 Procs 4 Boxes 8 Net`, then `2 Proc 5 Free`), and on a very narrow screen the status badges move to a line
+  under the tabs.
+
 ## [0.2.3] - 2026-12-06
 
 ### Fixed
@@ -259,7 +268,8 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.4...HEAD
+[0.2.4]: https://github.com/iprajax/oomtop/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/iprajax/oomtop/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/iprajax/oomtop/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/iprajax/oomtop/compare/v0.2.0...v0.2.1

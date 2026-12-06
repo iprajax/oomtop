@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 2 3 4 5 6 7 [8 Network]▲1  ? help                     mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-bbbbbbbb.b.b.b.b.b.b.b.bbbbbbbbbbbeeaaaaaaaa.....................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+ oomtop  1 Home 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map [8 Net] ▲1  ? help      ▲ Pressure  72% speed
+bbbbbbbb.bbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbbb.eeaaaaaaaa......eeeeeeeeee..eeeeeeeee
 ─ Findings ───────────────────────────────────────────────────────────────────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.0.0 port 7860): any machine on your netw…

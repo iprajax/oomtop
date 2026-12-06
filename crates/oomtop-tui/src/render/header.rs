@@ -64,7 +64,7 @@ pub(crate) fn render(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
     // Temps/power/clock are shown in wide layouts, and in standard ones while throttling (UX §3).
     let meters_row = c.class == LayoutClass::Wide || (throttle && c.class == LayoutClass::Standard);
     let mut other = 0u16;
-    // Always leave the tab row, the F-key bar and a few list rows.
+    // Always leave the tab row (two lines on a narrow screen: names, then state badges) and a few list rows.
     let limit = area.y + area.height.saturating_sub(5);
     for row in rows {
         if y >= limit {
@@ -149,15 +149,12 @@ pub(crate) fn render(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
             other += 1;
         }
     }
-    tab_line(c, buf, area, y, regions);
-    y += 1;
+    y += tab_line(c, buf, area, y, regions);
     y - area.y
 }
 
 /// Default `appearance.header` (config default too).
 pub(crate) const DEFAULT_ROWS: &[&str] = &["meters", "headline", "memory", "swap", "accelerators", "thermal"];
-/// Room the tab row keeps for the state badges before tab titles shrink to numbers.
-const MIN_BADGE_ROOM: usize = 14;
 /// Below this height the accelerator/thermal row is dropped.
 const SHORT_HEIGHT: u16 = 28;
 /// Below this height the memory legend goes too (Mem is in the meter block) and the headline gets one line.
@@ -169,41 +166,72 @@ fn rows_include(c: &Ctx, name: &str) -> bool {
 
 /// The tab row: `oomtop  [1 Home] 2 Processes …` on the left, machine + state badges on the right (dropped by
 /// priority when the width runs out; the tabs always stay).
-fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions) {
+fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions) -> u16 {
     let app = c.app;
     let w = area.width as usize;
-    // Full tab titles, unless they would push out the state badges (the pressure badge needs ~12 columns):
-    // then non-current tabs show their number only, as in the compact layout.
-    let full: usize = 8
-        + View::ALL
-            .iter()
-            .enumerate()
-            .map(|(i, v)| {
-                format!(" {} {}", i + 1, v.title()).width()
-                    + tab_badge(c, *v).map_or(0, |(b, _)| b.width() + 1)
-            })
-            .sum::<usize>()
-        + 2;
-    // With eight views the full titles also have to leave the state badges (mode, pressure, speed, …) their
-    // room, not just the pressure badge's.
-    let badges_want = width_of(&badge_spans(c, w)).max(MIN_BADGE_ROOM);
-    let short = c.class == LayoutClass::Compact || full + badges_want > w;
-    let mut spans: Vec<Span> = vec![Span::styled(" oomtop ".to_string(), c.t("ui.accent"))];
+    // Tabs always keep a name (a bare "2 3 4" says nothing): full titles, then short, then tiny, then without
+    // the brand. Tab badges (what a view holds) go before the names shrink further; the state badges on the
+    // right (pressure, speed, …, also in the headline) and `? help` take what is left.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Badges {
+        All,
+        Warn,
+    }
+    // (name level, tab badges, " oomtop " label, room kept on the right). Kept on the right: the first state
+    // badges (mode, pressure: what oomtop is about, UX acceptance #6), then the most important one only, and
+    // `? help`; the label goes before the names shrink to tiny; names never go.
+    let help_room = "  ? help".width();
+    let lead = width_of(&badge_spans(c, 30)) + 2;
+    // a pinned mode stays beside pressure (audit finding 14): "pinned ▲ Pressure"
+    let must = width_of(&badge_spans(c, if app.modes.is_pinned() { 22 } else { 14 })) + 2;
+    let ladder = [
+        (0u8, Badges::All, true, help_room + lead),
+        (1, Badges::All, true, help_room + lead),
+        (1, Badges::All, true, help_room + must),
+        (1, Badges::Warn, true, help_room + must),
+        (1, Badges::Warn, false, help_room + must),
+        (2, Badges::Warn, false, help_room + must),
+        (2, Badges::Warn, false, must),
+        (2, Badges::Warn, false, 0),
+    ];
+    let badge_for = |v: View, mode: Badges| {
+        tab_badge(c, v).filter(|(_, tok)| mode == Badges::All || *tok == "state.warn")
+    };
+    let tab_text = |i: usize, v: View, level: u8| {
+        let t = format!("{} {}", i + 1, tab_title(v, level));
+        if v == app.view {
+            format!("[{t}]")
+        } else {
+            t
+        }
+    };
+    let width_at = |level: u8, mode: Badges, brand: bool| -> usize {
+        usize::from(brand) * 8
+            + View::ALL
+                .iter()
+                .enumerate()
+                .map(|(i, v)| {
+                    1 + tab_text(i, *v, level).width() + badge_for(*v, mode).map_or(0, |(b, _)| b.width() + 1)
+                })
+                .sum::<usize>()
+    };
+    let (level, mode, brand, _) = ladder
+        .iter()
+        .copied()
+        .find(|&(l, m, b, keep)| width_at(l, m, b) + keep <= w)
+        .unwrap_or(ladder[ladder.len() - 1]);
+    let mut spans: Vec<Span> = vec![Span::styled(
+        if brand { " oomtop " } else { "" }.to_string(),
+        c.t("ui.accent"),
+    )];
     let mut hits = Vec::new();
-    let mut x = 8usize;
+    let mut x = if brand { 8usize } else { 0 };
     for (i, v) in View::ALL.iter().enumerate() {
         let current = *v == app.view;
-        let text = if short && !current {
-            format!("{}", i + 1)
-        } else {
-            format!("{} {}", i + 1, v.title())
-        };
-        let text = if current { format!("[{text}]") } else { text };
+        let text = tab_text(i, *v, level);
         // What the view holds, so a view is worth opening before you open it (SPEC §21 round 5).
-        // Compact tabs are bare numbers: a count glued to one ("31") reads as a number, so only a warning
-        // badge ("8▲1") stays there.
-        let badge = tab_badge(c, *v).filter(|(_, tok)| !short || *tok == "state.warn");
-        let wd = text.width() + badge.as_ref().map_or(0, |(b, _)| b.width() + usize::from(!short));
+        let badge = badge_for(*v, mode);
+        let wd = text.width() + badge.as_ref().map_or(0, |(b, _)| b.width() + 1);
         spans.push(Span::raw(" "));
         x += 1;
         hits.push((Rect::new(area.x + x as u16, y, wd as u16, 1), HitTarget::View(*v)));
@@ -216,16 +244,34 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
             },
         ));
         if let Some((b, tok)) = badge {
-            if !short {
-                spans.push(Span::raw(" "));
-            }
+            spans.push(Span::raw(" "));
             spans.push(Span::styled(b, c.t(tok)));
         }
         x += wd;
     }
     regions.hits.extend(hits);
+    // The way to every key, now that there is no F-key bar: right after the tabs, before the state badges.
+    if width_of(&spans) + help_room <= w {
+        spans.push(Span::styled("  ? help".to_string(), c.t("ui.muted")));
+    }
     let tabs_w = width_of(&spans);
     let badges = badge_spans(c, w.saturating_sub(tabs_w + 2));
+    // Names and the first state badge do not share a narrow line: the badges get a line of their own under
+    // the tabs (when the screen has rows to spare) rather than the tabs losing their names.
+    if width_of(&badges) + 2 < must && area.height >= 16 {
+        put(buf, area, y, &Line::from(spans));
+        let badges = badge_spans(c, w.saturating_sub(1));
+        let bw = width_of(&badges);
+        let mut line = vec![Span::raw(" ")];
+        line.extend(badges);
+        put(buf, area, y + 1, &Line::from(line));
+        if bw > 0 {
+            regions
+                .hits
+                .push((Rect::new(area.x + 1, y + 1, bw as u16, 1), HitTarget::WhySlow));
+        }
+        return 2;
+    }
     let bw = width_of(&badges);
     // The machine name, when there is room between the tabs and the badges.
     let s = &app.snapshot;
@@ -237,14 +283,6 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         app.fmt.bytes(total),
         if s.host.unified_memory { " unified" } else { "" }
     );
-    // The way to every key, now that there is no F-key bar: right after the tabs when it fits.
-    let help = "  ? help";
-    let room = w.saturating_sub(tabs_w + bw);
-    let help = (room >= help.width() + 2).then_some(help);
-    if let Some(h) = help {
-        spans.push(Span::styled(h.to_string(), c.t("ui.muted")));
-    }
-    let tabs_w = width_of(&spans);
     let room = w.saturating_sub(tabs_w + bw);
     let machine = (c.class != LayoutClass::Compact && room >= machine.width() + 4).then_some(machine);
     let mw = machine.as_ref().map(|m| m.width()).unwrap_or(0);
@@ -260,6 +298,25 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         regions
             .hits
             .push((Rect::new(badge_x, y, bw as u16, 1), HitTarget::WhySlow));
+    }
+    1
+}
+
+/// A tab's name at a width level: 0 full, 1 short, 2 tiny. Never only a number.
+fn tab_title(v: View, level: u8) -> &'static str {
+    match (v, level) {
+        (_, 0) => v.title(),
+        (View::Processes, 1) => "Procs",
+        (View::Processes, _) => "Proc",
+        (View::Models, 1) => "Models",
+        (View::Models, _) => "Model",
+        (View::Sandboxes, 1) => "Boxes",
+        (View::Sandboxes, _) => "Box",
+        (View::Reclaim, 1) => "Reclaim",
+        (View::Reclaim, _) => "Free",
+        (View::Timeline, _) => "Time",
+        (View::Network, _) => "Net",
+        _ => v.title(),
     }
 }
 

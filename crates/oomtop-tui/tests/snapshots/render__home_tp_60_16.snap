@@ -16,8 +16,10 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  [1 Home] 2 3 4 5 6 7 8▲1    ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.bff....ffffffffff..fffffffff
+ [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net ▲1
+.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.ff
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
  sd-server · qwen-image-s…    Claude Code ×3  1.1G
 
  ▲ Leftovers: chrome-headless-shell 450M · r reclaims
@@ -46,9 +48,7 @@ bbb..............................................ff
 bbb..............................................aa
    Claude Code · 3f2a (2)                               350M
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaa
-   ssh                                                  9.0M
-bbb..............................................aa
-   … 3 more
+   … 4 more
 aaaaaaaaaaa
 --- legend
 a = dim

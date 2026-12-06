@@ -16,34 +16,34 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 4 5 [6 Timeline] 7 8▲1  ? help   ▲ Pressure
-bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.bffaaaaaaaa...ffffffffff
+ 1 Home 2 Proc 3 Model 4 Box 5 Free [6 Time] 7 Map 8 Net ▲1
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbbbb.bbbbb.bbbbb.ff
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Timeline · strata ── stacked from zero (s) · v next mode ─
 ddaaaaaaaaaaaaaaaaaaddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                                              ├─────────────┤
 .............................................bbbbbbbbbbbbbbb
 ceiling 24.0G ──────────────────────────────────────────────
 hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
-▂▂▂▂▂▂▂▂▂▂▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▅▅▅▅▅▅▅ margin 2.9G
+▃▃▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▆▆▆▆▆▆▆▆▆ margin 2.9G
 ................................................ffffffffffff
-▓▓▓▓ everything else 1016M ▓▓▓▓▓░█░▓▓▓░█░▓▓▓▓▓░██░░░████████
-................................a.a...a.a.....a..aaa
-░██░░███████▒▒████▒▒██████▒▒▒███▒▒▒▒▒▒▒▒▒▒▒▒██▒▒▒▒▒▒▒▒▒▒▒▒▒▒
-a..aa.......bb....bb......bbb...bbbbbbbbbbbb..bbbbbbbbbbbbbb
-↺ GradleDaemon 9.8 ▓▒▒▒▒▒▒▒▓▒▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓
-bbbbbbbbbbbbbbbbbbb.bbbbbbb.bbbb............bb
-▓▓▓▓▓▓▓▓▓▓▓▓░░▓▓▓▓░░░▓▓▓▓▓░░▓▓▓▓░░░░▓░░░░░░▓▓▓░░░░░░░░░░░░░░
-............bb....bbb.....bb....bbbb.bbbbbb...bbbbbbbbbbbbbb
-░░░░░░░░░░░░█░░░░░███░░░░░░█░░░░███░░░█████░░░████░░█████░██
-bbbbbbbbbbbb.bbbbb...bbbbbb.bbbb...bbb.....bbb....bb.....b
+▓▓▓▓▓▓▓▓▓▓▓▓█░▓▓▓▓██▓▓▓▓▓▓██░▓▓░███░███████░░░███████▒█████▒
+.............a..............a..a...a.......aaa.......b.....b
+▒▒████▒▒▒██▒▒▒▒▒▒▒▒▒▒▒▒▒█▒▒▒▒↺ GradleDaemon 9.8 2.4G ▒▒▒▒▒▒▓
+bb....bbb..bbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+▓▓▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Google Chrome 2.5G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓░
+..bbb................................................b.....b
+░░░░░░░░░░░░↺ KotlinCompileDaemon 2.8G ░░░░░░░░░░░░░░█░░░░░█
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbb
 ████████████████████████████████████████████████████████████
 
 ████████████████████████████████████████████████████████████
 
 ███████████▸ sd-server · qwen-image-studio 9.9G ████████████
 ...........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-░ ChatGPT / Codex 922M  █ Claude desktop VM 1.4G
-a.aaaaaaaaaaaaaaaaaaaaa...aaaaaaaaaaaaaaaaaaaaaaa
+▓ everything else 1016M  ░ ChatGPT / Codex 922M
+..aaaaaaaaaaaaaaaaaaaaaa.a.aaaaaaaaaaaaaaaaaaaaa
  brush 14s (←/→ move, </> width): sd-server · qwen-image-st…
 
  ceiling = RAM · dashed = safety margin · dots = OOM foreca…

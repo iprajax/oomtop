@@ -22,8 +22,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 [2 Processes] 3 4 5 6 7 8  ? help     ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.bbbbbbbbbbbbb.b.b.b.b.b.baaaaaaaa.....eeeeeeeeee..eeeeeeeee..eeeeee
+ 1 Home [2 Proc] 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net  ? help    ▲ Pressure
+.bbbbbb.bbbbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa....eeeeeeeeee
 ─ Processes ────────────────────────── 38 processes · sorted by footprint (F6) ─
 ddaaaaaaaaaaddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
        PID NAME         GROUP                     MEM      RES    CPU STATE

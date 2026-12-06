@@ -22,8 +22,10 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  1 2 3 [4 Sandboxes] 5 6 7 8▲1  ? help   ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.b..aaaaaaaa
+ 1 Home 2 Proc 3 Model [4 Box] 5 Free 6 Time 7 Map 8 Net ▲1  ? help
+.bbbbbb.bbbbbb.bbbbbbb.bbbbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb...aaaaaaaa
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa
 ─ Sandboxes ──────────────────────────────────────────────────────── 1 sandbox ─
 ..aaaaaaaaaa........................................................aaaaaaaaaaaa
    KIND           LABEL             HOST   CONFIG    GUEST STARTED BY
@@ -59,8 +61,6 @@ eeeffffffffffffffggggggggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhffffffffffffffffffffff
  ■ container `redis-0/redis` is at its 256.0 MiB limit (256.0 MiB used); 2 OOM …
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
  ▲ container `web-7f9c/app` hits its 1.5 GiB limit in ~4 min (+50.0 MiB/min, R²…
-
- ● pod `default/web-7f9c` uses 1.4 GiB of 2.0 GiB (68%)
 
 --- legend
 a = dim

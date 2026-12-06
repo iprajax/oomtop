@@ -22,8 +22,10 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  1 2 3 4 5 [6 Timeline] 7 8▲1  ? help    ▲ Pressure  72% speed  ▲ warm
-bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..aaaaaaaa
+ 1 Home 2 Proc 3 Model 4 Box 5 Free [6 Time] 7 Map 8 Net ▲1  ? help
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbbbb.bbbbb.bbbbb...aaaaaaaa
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa
 ─ Timeline · lifelines  start to now · yours first, oldest first · v next mode ─
 ..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                    7d       1d         1h        10m      now
@@ -55,8 +57,6 @@ bbbbbbbb.b.b.b.b.b.bbbbbbbbbbbb.b.b..aaaaaaaa
    clang           ┊         ┊          ┊         ┊├─▪▪▪▪▪▪▪┤  120M
 
    oomtop (this)   ┊         ┊          ┊         ┊  ├──────┤ 22.0M
-
-   WindowServer    ◂─────────────────────────────────▪▪▪▪▪▪▪┤  410M
 
  marks = CPU ≥ 1% of a core in a sample (history window only); a plain line = a…
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa

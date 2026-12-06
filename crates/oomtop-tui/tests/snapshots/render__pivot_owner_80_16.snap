@@ -22,8 +22,10 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 3 4 5 6 7 8▲1      ▲ Pressure  by owner  72% speed  ▲ warm
-bbbbbbbb.bbbbbbbb.b.b.b.b.b.b.bee......eeeeeeeeee..bbbbbbbb..eeeeeeeee..eeeeee
+ [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net ▲1  ? help
+.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.eeaaaaaaaa
+ mode pressure  ▲ Pressure  by owner  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa..eeeeeeeeee..bbbbbbbb..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6    Claude Code ×3  1.1G
@@ -38,8 +40,6 @@ jjjjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
 bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    + Claude Code (ended)                    1 group · 1 proc · 1 stale      450M
 bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-
-
 
 
 

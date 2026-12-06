@@ -941,6 +941,10 @@ other agents' builds; `tools/groundtruth/soak.py`, exact child rusage + `ps` sam
   and MCP numbers below are unchanged.
 - Linux (Ubuntu 24.04 aarch64 guest, 2 vCPU / 2.8 GiB, ~100 processes, release build, soak.py 240 s): TUI RSS
   16.9 MB, 0.56 % of one core; headless RSS 12.3 MB, 0.56 %. A small VM, not a desktop's 700 processes.
+- **Round 6 (0.2.4, 2026-12-06): tabs keep their names.** Owner feedback on 0.2.3: at ~110 columns the tabs were bare
+  numbers, so nobody could tell what to press. The tab row now gives names priority over state badges (which the
+  headline repeats in words): full → short → tiny names, then the state badges move to their own line (UX §2).
+  A pinned mode's full badge now needs 160 columns (was 120); below that it shows as `pinned`.
 - **Round 5 (0.2.3, 2026-12-06): one bar, discoverable views, esc = back.** Owner feedback on 0.2.2: the tab
   row and the F-key bar competed, and nothing told a user that Network, Sandboxes or Reclaim held anything. The
   F-key bar is gone (F-keys still work, `?` lists them); each tab carries a badge when its view has something

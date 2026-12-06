@@ -88,13 +88,16 @@ two to four in standard ones (more when there are many cores), one aggregate `CP
 before per-core data exists; terminals under 16 rows get a single `CPU[…] Mem[…] Swp[…]` row. `appearance.header`
 without `"meters"` brings back the v0.2 header (segmented `MEM ▕…▏` bar, CPU/GPU mini-bars).
 
-**Tab row** (htop's "Main" row): views `[1 Home] 2 Processes … 7 Map 8 Network` on the left (numbers only when
-the badges need the room — every badge, not only pressure), machine name and state badges on the right; a
+**Tab row** (htop's "Main" row): views `[1 Home] 2 Processes … 7 Map 8 Network` on the left, machine name and
+state badges on the right; a
 `by owner` badge while a grouping (`b`) is active. **The only bar** (0.2.3): each tab carries a badge when its
 view holds something worth opening — `3 Models 1`, `4 Sandboxes 9`, `5 Reclaim 3.0G` (≥ 100 MB that can be
 freed), `8 Network ▲1` (exposed, public tunnel or port conflict; otherwise the finding count) — and nothing when
-it does not. Compact tabs (numbers only) keep just the warning badge (`8▲1`). `? help` follows the tabs when it
-fits. There is no F-key bar any more (§7): it repeated keys that work anyway, competed with this row for the
+it does not. **A tab never loses its name** (0.2.4: a bare `2 3 4 5` told nobody what to press). As the width
+shrinks the row steps down: full names → short (`2 Procs 4 Boxes 6 Time 8 Net`) → tab badges other than
+warnings go → the `oomtop` label goes → tiny (`2 Proc 3 Model 4 Box 5 Free`). Room for the first state badges
+(pressure, a pinned mode) is kept on the way; when even tiny names cannot share the line with them, the state
+badges move to a line of their own under the tabs. `? help` follows the tabs when it fits. There is no F-key bar any more (§7): it repeated keys that work anyway, competed with this row for the
 eye, and left views like Network and Reclaim undiscovered.
 
 **Time columns.** When ages were collected (SPEC §5 "Time and staleness"), wide Home rows carry

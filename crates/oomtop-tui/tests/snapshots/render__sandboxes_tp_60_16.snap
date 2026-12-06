@@ -16,8 +16,10 @@ expression: styled(&buf)
 .ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  3.0 GiB.  [r]
 .ggggggggbbbbb
- oomtop  1 2 3 [4 Sandboxes] 5 6 7 8▲1  ? help  ▲ Pressure
-bbbbbbbb.b.b.b.bbbbbbbbbbbbb.b.b.b.bffaaaaaaaa..ffffffffff
+ 1 Home 2 Proc 3 Model [4 Box] 5 Free 6 Time 7 Map 8 Net ▲1
+.bbbbbb.bbbbbb.bbbbbbb.bbbbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.ff
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
 ─ Sandboxes ──────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    SANDBOX                                              HOST
@@ -48,8 +50,6 @@ ddaaaaaaaaadddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaa
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    context staging: not a local cluster: never contacted
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-─ Limits ─────────────────────────────── most urgent first ─
-ddaaaaaaadddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
 b = bold
