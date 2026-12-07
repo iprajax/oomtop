@@ -59,7 +59,7 @@ rcgen = { version = "0.14", default-features = false, features = ["crypto", "pem
 tiny_http = "0.12"
 regex = "1"
 globset = "0.4"
-notify = "8"
+notify = "9"
 unicode-width = "0.2"
 insta = { version = "1", features = ["yaml", "json"] }
 tempfile = "3"
