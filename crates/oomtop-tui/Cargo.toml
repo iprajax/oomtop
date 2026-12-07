@@ -26,7 +26,7 @@ toml = { workspace = true }
 # Already in the tree through crossterm; used for the flag-only SIGTERM/SIGHUP/SIGINT handlers that let the
 # event loop restore the terminal before exiting.
 [target.'cfg(unix)'.dependencies]
-signal-hook = { version = "0.3", default-features = false }
+signal-hook = { version = "0.4", default-features = false }
 
 [dev-dependencies]
 insta = { workspace = true }
