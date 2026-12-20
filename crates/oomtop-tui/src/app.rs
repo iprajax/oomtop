@@ -10,7 +10,7 @@
 //! groups, oomtop itself and its ancestors are refused.
 
 use crate::format::{ordinal, Fmt};
-use crate::layout::{HitTarget, LayoutClass, Regions};
+use crate::layout::{contains, HitTarget, LayoutClass, Regions};
 use crate::settings::{SettingsCmd, SettingsModel, SettingsState};
 use crate::timeline::{Frame, FrameRow, Marker, Timeline};
 use oomtop_config::keymap::Keymap;
@@ -111,6 +111,8 @@ impl View {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Effect {
     Quit,
+    /// Ctrl-Z: hand the terminal back to the shell (job control, like vim or less); `fg` returns.
+    Background,
     /// Execute a plan the user just confirmed (targets re-verified against the latest snapshot).
     Execute(ActionPlan),
     Pin {
@@ -690,6 +692,8 @@ const DEFAULT_HINTS: &[(&str, &str)] = &[
     ("pivot", "b"),
     ("timeline-mode", "v"),
     ("stream", "s"),
+    ("details:down", "J"),
+    ("details:up", "K"),
 ];
 
 /// Double-click window.
@@ -952,6 +956,12 @@ pub struct App {
     pub help_scroll: usize,
     /// Last scroll position that still shows new help rows (set by the renderer from the wrapped text).
     pub help_max_scroll: Cell<usize>,
+    /// Details scroll position (pane in wide layouts, overlay otherwise) and the row it belongs to: another
+    /// selected row starts at the top again.
+    pub details_scroll: usize,
+    pub details_scroll_row: Option<RowKey>,
+    /// Last scroll position that still shows new details rows (set by the renderer).
+    pub details_max_scroll: Cell<usize>,
     pub focus: Option<RowKey>,
     pub compare: Option<(RowKey, Option<RowKey>)>,
     pub input: Option<Input>,
@@ -1099,6 +1109,9 @@ impl App {
             overlay: None,
             help_scroll: 0,
             help_max_scroll: Cell::new(usize::MAX),
+            details_scroll: 0,
+            details_scroll_row: None,
+            details_max_scroll: Cell::new(0),
             focus: None,
             compare: None,
             input: None,
@@ -2819,12 +2832,9 @@ impl App {
         }
         match &self.overlay {
             Some(Overlay::Help) => {
-                match key {
-                    "down" | "j" => self.scroll_help(1),
-                    "up" | "k" => self.scroll_help(-1),
-                    "pagedown" => self.scroll_help(10),
-                    "pageup" => self.scroll_help(-10),
-                    _ => {
+                match Self::pager_step(key, 10) {
+                    Some(step) => self.scroll_help(step),
+                    None => {
                         self.overlay = None;
                         self.help_scroll = 0;
                     }
@@ -2840,6 +2850,11 @@ impl App {
             Some(Overlay::Details) => {
                 if matches!(key, "esc" | "q") {
                     self.overlay = None;
+                    return (true, None);
+                }
+                // Scrolls the overlay like a pager, not the list behind it.
+                if let Some(step) = Self::pager_step(key, 10) {
+                    self.scroll_details(step);
                     return (true, None);
                 }
             }
@@ -3094,6 +3109,43 @@ impl App {
     fn scroll_help(&mut self, delta: isize) {
         let max = self.help_max_scroll.get();
         self.help_scroll = self.help_scroll.saturating_add_signed(delta).min(max);
+    }
+
+    /// First details line shown for the selected row: the saved position only while that row stays
+    /// selected, so another row's details always start at the top.
+    pub fn details_offset(&self) -> usize {
+        let row = self.selected_row().map(|r| &r.key);
+        if row.is_some() && row == self.details_scroll_row.as_ref() {
+            self.details_scroll.min(self.details_max_scroll.get())
+        } else {
+            0
+        }
+    }
+
+    /// Scrolls the details of the selected row, never past the last line (the renderer reports it).
+    fn scroll_details(&mut self, delta: isize) {
+        let start = self.details_offset();
+        self.details_scroll_row = self.selected_row().map(|r| r.key.clone());
+        self.details_scroll = start
+            .saturating_add_signed(delta)
+            .min(self.details_max_scroll.get());
+    }
+
+    /// The scroll step of a pager key (`less`/vim habits), or `None` for any other key. `page` is the
+    /// visible height.
+    fn pager_step(key: &str, page: usize) -> Option<isize> {
+        let page = page.max(1) as isize;
+        Some(match key {
+            "down" | "j" => 1,
+            "up" | "k" => -1,
+            "pagedown" | "space" | "ctrl-f" => page,
+            "pageup" | "ctrl-b" => -page,
+            "ctrl-d" => (page / 2).max(1),
+            "ctrl-u" => -(page / 2).max(1),
+            "end" | "G" => isize::MAX / 2,
+            "home" | "g" => isize::MIN / 2,
+            _ => return None,
+        })
     }
 
     /// Pasted text (bracketed paste). It only ever becomes text in an open input line or settings edit
@@ -4149,6 +4201,8 @@ impl App {
                 self.timeline.scrub_by(30);
                 self.rebuild_rows();
             }
+            "details:down" => self.scroll_details(1),
+            "details:up" => self.scroll_details(-1),
             "move:page-up" => self.move_sel(-self.page()),
             "move:page-down" => self.move_sel(self.page()),
             "move:top" if timeline => {
@@ -4987,6 +5041,21 @@ impl App {
             return None;
         }
         let regions = self.regions.borrow().clone();
+        // The wheel scrolls what is under the pointer: the details pane has its own position, like a
+        // split pane. The details overlay covers the body, so it takes the wheel wherever it turns.
+        let wheel = match m.kind {
+            MouseKind::ScrollUp => Some(-3),
+            MouseKind::ScrollDown => Some(3),
+            _ => None,
+        };
+        if let Some(step) = wheel.filter(|_| self.settings.is_none()) {
+            let over_pane =
+                self.overlay.is_none() && regions.details.is_some_and(|r| contains(r, m.col, m.row));
+            if over_pane || self.overlay == Some(Overlay::Details) {
+                self.scroll_details(step);
+                return None;
+            }
+        }
         match m.kind {
             MouseKind::ScrollUp => {
                 if let Some(st) = self.settings.as_mut() {
@@ -5169,6 +5238,85 @@ pub(crate) mod tests {
             .position(|r| r.key == RowKey::Group(id.into()))
             .unwrap();
         app.select(i);
+    }
+
+    fn wheel(app: &mut App, kind: MouseKind, col: u16, row: u16) {
+        app.on_mouse(MouseInput {
+            kind,
+            col,
+            row,
+            at_ms: 1_000,
+        });
+    }
+
+    /// The wheel scrolls what is under the pointer: over the details pane it moves the details and leaves
+    /// the list alone; over the list it moves the list. Another row's details start at the top.
+    #[test]
+    fn wheel_over_details_pane_scrolls_only_the_details() {
+        let mut app = app_with(fixture());
+        app.regions.borrow_mut().list = Some((Rect::new(0, 10, 200, 20), 0));
+        app.regions.borrow_mut().details = Some(Rect::new(0, 33, 200, 7));
+        app.details_max_scroll.set(5);
+        let sel = app.selected;
+        wheel(&mut app, MouseKind::ScrollDown, 40, 35);
+        assert_eq!(app.selected, sel, "the list did not move");
+        assert_eq!(app.details_offset(), 3);
+        wheel(&mut app, MouseKind::ScrollDown, 40, 35);
+        assert_eq!(app.details_offset(), 5, "never past the last line");
+        wheel(&mut app, MouseKind::ScrollUp, 40, 35);
+        assert_eq!(app.details_offset(), 2);
+
+        wheel(&mut app, MouseKind::ScrollDown, 40, 12);
+        assert_eq!(
+            app.selected,
+            sel + 3,
+            "over the list the wheel moves the selection"
+        );
+        assert_eq!(app.details_offset(), 0, "another row's details start at the top");
+    }
+
+    /// J / K scroll the details from the keyboard; the overlay scrolls with pager keys instead of moving
+    /// the selection behind it, and esc still closes it.
+    #[test]
+    fn details_scroll_keys_and_pager_overlay() {
+        let mut app = app_with(fixture());
+        app.details_max_scroll.set(4);
+        let sel = app.selected;
+        press(&mut app, &["J", "J", "K"]);
+        assert_eq!(app.details_offset(), 1);
+        assert_eq!(app.selected, sel);
+
+        app.overlay = Some(Overlay::Details);
+        press(&mut app, &["j", "j", "space"]);
+        assert_eq!(app.selected, sel, "j scrolls the overlay, not the list");
+        assert_eq!(app.details_offset(), 4);
+        press(&mut app, &["g"]);
+        assert_eq!(app.details_offset(), 0);
+        press(&mut app, &["G"]);
+        assert_eq!(app.details_offset(), 4);
+        wheel(&mut app, MouseKind::ScrollUp, 0, 0);
+        assert_eq!(app.details_offset(), 1, "the wheel scrolls the overlay anywhere");
+        press(&mut app, &["esc"]);
+        assert_eq!(app.overlay, None);
+    }
+
+    /// Help pages like less: space / ctrl-d / ctrl-u / g / G move, any other key closes.
+    #[test]
+    fn help_scrolls_with_pager_keys() {
+        let mut app = app_with(fixture());
+        app.help_max_scroll.set(30);
+        press(&mut app, &["?", "space"]);
+        assert_eq!(app.help_scroll, 10);
+        press(&mut app, &["ctrl-u"]);
+        assert_eq!(app.help_scroll, 5);
+        press(&mut app, &["G"]);
+        assert_eq!(app.help_scroll, 30);
+        press(&mut app, &["home"]);
+        assert_eq!(app.help_scroll, 0);
+        assert_eq!(app.overlay, Some(Overlay::Help));
+        press(&mut app, &["x"]);
+        assert_eq!(app.overlay, None, "any other key closes, and starts nothing");
+        assert!(app.confirm.is_none());
     }
 
     /// `esc` is a back button: it closes what is open first, then returns to the previous view with the row

@@ -325,7 +325,8 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 
 | Area | Keys |
 |---|---|
-| Move | `↑↓` / `jk` move · `enter` / `→` / `l` expand · `←` / `h` collapse · `g`/`G` top/bottom |
+| Move | `↑↓` / `jk` move · `enter` / `→` / `l` expand · `←` / `h` collapse · `g`/`G` top/bottom · `PgUp`/`PgDn`, `Ctrl-U`/`Ctrl-D` page (every preset; vim adds `Ctrl-B`/`Ctrl-F`) |
+| Details | The details pane scrolls on its own, like a split pane: the mouse wheel over it moves the details and never the list, `K`/`J` from the keyboard; its rule says `↑ N more · ↓ N more` when it does not fit, and another row's details start at the top. The details overlay (`enter` in narrower layouts) is a pager: `jk`, `space`, `Ctrl-D`/`Ctrl-U`, `g`/`G`, the wheel anywhere; `esc` closes. Help pages the same way; any other key closes it |
 | Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next |
 | Time and place | `b` group by owner → project → kind → sandbox → cohort → off · `v` timeline mode (list → lifelines → strata) · `s` strata streamgraph on/off · Map: arrows between rectangles, `enter` zoom, `esc` out · Network: `enter` matrix ↔ ports · Strata: `←`/`→` brush, `<`/`>` brush width |
 | Find | `/` filter · `:` command · `Ctrl-K` palette |
@@ -334,6 +335,7 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 | Look | `i` why ranked here · `w` watch (focus mode) · `c` compare two · `,` settings · `?` help · `q` quit |
 | Back | `esc` closes what is open (input, overlay, compare, focus, zoom, matrix, filter, scrub), then goes back to the previous view with the row selected there, like a browser's back button; revisiting a view trims the trail, so it never cycles; 16 views deep; never quits |
 | Function keys | `F1`–`F10` in every preset (listed in `?`; no bar since 0.2.3, see §2 tab row) |
+| Shell | `Ctrl-Z` gives the terminal back to the shell like vim or less (job control: the screen and every mode are restored, a pending confirmation is cancelled); `fg` redraws. `Ctrl-C` quits from anywhere. Both are fixed, not keymap actions |
 
 **Function keys** (htop's): `F1 Help · F2 Setup (settings) · F3 Search (palette) · F4 Filter ·
 F5 Tree · F6 SortBy · F7 Why (ranked here) · F8 Reclaim (view 5) · F9 Stop (confirms, like `x`) · F10 Quit`.

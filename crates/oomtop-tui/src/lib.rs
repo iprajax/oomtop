@@ -445,6 +445,8 @@ pub fn action_description(action: &str) -> &'static str {
         "open:log" => "open the log file",
         "view:prev" => "previous view",
         "refresh" => "sample now",
+        "details:down" => "scroll the details down (the wheel over them does too)",
+        "details:up" => "scroll the details up",
         "headline-action" => "the headline's best action (shown as [key])",
         _ => "",
     }
@@ -958,6 +960,7 @@ impl Session {
 enum Flow {
     Continue,
     Quit,
+    Background,
     Editor(PathBuf, Option<usize>),
 }
 
@@ -965,6 +968,13 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
     let now = now_ms();
     match eff {
         Effect::Quit => return Flow::Quit,
+        Effect::Background => {
+            // A prompt is never left waiting behind the shell: `y` after `fg` must answer a fresh one.
+            if app.confirm.take().is_some() {
+                app.status = Some("cancelled — nothing was sent".into());
+            }
+            return Flow::Background;
+        }
         Effect::Execute(plan) => {
             let outcomes = match s.opts.actuator.as_mut() {
                 Some(a) => a.execute(&plan),
@@ -1242,6 +1252,13 @@ fn enter_terminal(
     Ok(terminal)
 }
 
+/// Stops oomtop the way the terminal's own Ctrl-Z would (raw mode turns that key into a key press), and
+/// returns once the shell continues it (`fg`). Where SIGTSTP is ignored (no job control) it returns at once.
+fn stop_self() {
+    #[cfg(unix)]
+    let _ = signal_hook::low_level::raise(signal_hook::consts::SIGTSTP);
+}
+
 fn leave_terminal(mouse: bool, caps: &caps::TermCaps) {
     use ratatui::crossterm::{event as ev, execute};
     let mut out = std::io::stdout();
@@ -1322,6 +1339,8 @@ fn dispatch(s: &mut Session, app: &mut App, ev: Event, at_ms: u64) -> (Option<Ef
         Event::Key(k) if k.kind != KeyEventKind::Release => {
             if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
                 (Some(Effect::Quit), true)
+            } else if k.code == KeyCode::Char('z') && k.modifiers.contains(KeyModifiers::CONTROL) {
+                (Some(Effect::Background), true)
             } else {
                 match key_string(k.code, k.modifiers) {
                     Some(key) => (app.on_key(&key, &s.keymap), true),
@@ -1627,6 +1646,17 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
                             break;
                         }
                         Flow::Continue => {}
+                        Flow::Background => {
+                            leave_terminal(mouse, &s.caps);
+                            stop_self();
+                            // `fg`: a fresh screen (the shell drew over it), at whatever size it has now
+                            term = enter_terminal(mouse, &mut s.caps, known_kitty)?;
+                            let size = term.size()?;
+                            app.area = Rect::new(0, 0, size.width, size.height);
+                            if app.status.is_none() {
+                                app.status = Some("back from the shell".into());
+                            }
+                        }
                         Flow::Editor(path, line) => {
                             leave_terminal(mouse, &s.caps);
                             let msg = run_editor(&path, line);

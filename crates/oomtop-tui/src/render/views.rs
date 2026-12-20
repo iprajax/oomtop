@@ -1656,16 +1656,49 @@ pub(super) fn details_height(c: &Ctx, area: Rect) -> u16 {
     }
 }
 
-pub(super) fn details_pane(c: &Ctx, buf: &mut Buffer, r: Rect) {
+/// The details pane scrolls on its own, like a split pane: the wheel over it (or the details:up/down keys)
+/// moves the details, never the list above. The rule says what is above and below.
+pub(super) fn details_pane(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions) {
     if r.height == 0 {
         return;
     }
     let w = r.width as usize;
-    put(buf, r, r.y, &rule(c, "Details", "", w));
     let lines = detail_lines(c, w);
-    for (k, l) in lines.into_iter().take(r.height as usize - 1).enumerate() {
+    let rows = r.height as usize - 1;
+    let max = lines.len().saturating_sub(rows);
+    c.app.details_max_scroll.set(max);
+    let off = c.app.details_offset();
+    let keys = match (c.app.key_for("details:up"), c.app.key_for("details:down")) {
+        (Some(u), Some(d)) => format!("{u}/{d} or wheel scrolls"),
+        _ => "wheel scrolls".to_string(),
+    };
+    put(
+        buf,
+        r,
+        r.y,
+        &rule(c, "Details", &scroll_hint(c, off, max - off, &keys), w),
+    );
+    for (k, l) in lines.into_iter().skip(off).take(rows).enumerate() {
         put(buf, r, r.y + 1 + k as u16, &l);
     }
+    regions.details = Some(r);
+}
+
+/// "↑ 2 more · ↓ 5 more · {keys}" for a scrolled pane; empty when everything fits.
+pub(super) fn scroll_hint(c: &Ctx, above: usize, below: usize, keys: &str) -> String {
+    if above == 0 && below == 0 {
+        return String::new();
+    }
+    let (up, down) = if c.g.ascii { ("^", "v") } else { ("↑", "↓") };
+    let mut parts = Vec::new();
+    if above > 0 {
+        parts.push(format!("{up} {above} more"));
+    }
+    if below > 0 {
+        parts.push(format!("{down} {below} more"));
+    }
+    parts.push(keys.to_string());
+    parts.join(&format!(" {} ", c.g.sep))
 }
 
 /// One-line Leftovers card in Leftovers mode (or whenever orphans exist under memory pressure).
@@ -1792,7 +1825,7 @@ fn draw_slot(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions, slot: &s
                 y += 1;
             }
         }
-        "details" => details_pane(c, buf, r),
+        "details" => details_pane(c, buf, r, regions),
         "ranked" => {
             if rules {
                 put(buf, r, y, &rule(c, "Ranked", &ranked_rule_right(c), w));
@@ -1930,6 +1963,7 @@ fn home(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
             c,
             buf,
             Rect::new(area.x, area.y + area.height - dh, area.width, dh),
+            regions,
         );
     }
 }
@@ -2007,6 +2041,7 @@ pub(super) fn simple(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
             c,
             buf,
             Rect::new(area.x, area.y + area.height - dh, area.width, dh),
+            regions,
         );
     }
 }
@@ -2130,6 +2165,7 @@ fn reclaim(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
             c,
             buf,
             Rect::new(area.x, area.y + area.height - dh, area.width, dh),
+            regions,
         );
     }
 }
