@@ -236,7 +236,7 @@ pub(super) fn map(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) 
     put(buf, area, y + map_h, &caption);
     regions.list = None;
     if dh > 0 {
-        details_pane(c, buf, Rect::new(area.x, bottom, area.width, dh));
+        details_pane(c, buf, Rect::new(area.x, bottom, area.width, dh), regions);
     }
 }
 

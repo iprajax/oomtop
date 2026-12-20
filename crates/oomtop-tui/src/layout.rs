@@ -56,6 +56,8 @@ pub struct Regions {
     pub timeline: Option<Rect>,
     /// Settings list: area and first visible row.
     pub settings: Option<(Rect, usize)>,
+    /// Details pane (wide layouts): the mouse wheel over it scrolls the details, not the list.
+    pub details: Option<Rect>,
 }
 
 impl Regions {

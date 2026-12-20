@@ -1694,3 +1694,67 @@ fn render_budget_time_and_place_views_200x50() {
         }
     );
 }
+
+/// The details pane scrolls on its own (split-pane style): the wheel over it shifts the details by three
+/// lines, the rule says what is above and below, and the list keeps its selection.
+#[test]
+fn details_pane_scrolls_under_the_wheel() {
+    use oomtop_tui::app::{MouseInput, MouseKind};
+    // A short wide terminal: the pane keeps its 6 rows, so details with time-and-place lines overflow.
+    let (w, h) = (200, 32);
+    let mut app = app_for(fixtures::time_and_place(), w, h);
+    // the first row whose details do not fit the pane
+    let n = app.rows.len();
+    let mut found = false;
+    for _ in 0..n {
+        render(&app, w, h, ColorDepth::Ansi16, &UNICODE);
+        if app.details_max_scroll.get() >= 1 {
+            found = true;
+            break;
+        }
+        press(&mut app, &["down"]);
+    }
+    assert!(
+        found,
+        "some row in the fixture has more details than the pane shows"
+    );
+    let before = text(&render(&app, w, h, ColorDepth::Ansi16, &UNICODE));
+    let pane = app
+        .regions
+        .borrow()
+        .details
+        .expect("details pane drawn at 200 columns");
+    assert!(
+        before.contains("↓"),
+        "the rule says there is more below:\n{before}"
+    );
+    let sel = app.selected;
+    app.on_mouse(MouseInput {
+        kind: MouseKind::ScrollDown,
+        col: pane.x + 10,
+        row: pane.y + 2,
+        at_ms: 1_000,
+    });
+    let after = text(&render(&app, w, h, ColorDepth::Ansi16, &UNICODE));
+    assert_eq!(app.selected, sel, "the list did not move");
+    assert!(app.details_offset() >= 1);
+    assert!(after.contains("↑"), "the rule says there is more above:\n{after}");
+    let lines = |t: &str| -> Vec<String> {
+        t.lines()
+            .skip(pane.y as usize + 1)
+            .take(pane.height as usize - 1)
+            .map(str::to_string)
+            .collect()
+    };
+    let (b, a) = (lines(&before), lines(&after));
+    let off = app.details_offset();
+    assert_eq!(a[0], b[off], "the details moved up by the scroll offset");
+    snap(
+        "details_scrolled_200_32",
+        &app,
+        w,
+        h,
+        ColorDepth::Ansi16,
+        &UNICODE,
+    );
+}

@@ -68,6 +68,8 @@ pub const ACTIONS: &[&str] = &[
     "pivot",
     "timeline-mode",
     "stream",
+    "details:down",
+    "details:up",
 ];
 
 /// Accepted synonyms → canonical action.
@@ -148,6 +150,11 @@ const DEFAULT_GLOBAL: &[(&str, &str)] = &[
     ("end", "move:bottom"),
     ("pageup", "move:page-up"),
     ("pagedown", "move:page-down"),
+    // pager habits (less, vim, man): every preset pages with these too
+    ("ctrl-d", "move:page-down"),
+    ("ctrl-u", "move:page-up"),
+    ("J", "details:down"),
+    ("K", "details:up"),
     ("1", "view:home"),
     ("2", "view:processes"),
     ("3", "view:models"),
@@ -212,8 +219,6 @@ pub fn preset(name: &str) -> Option<Keymap> {
                 &mut global,
                 &[
                     ("g g", "move:top"),
-                    ("ctrl-d", "move:page-down"),
-                    ("ctrl-u", "move:page-up"),
                     ("ctrl-f", "move:page-down"),
                     ("ctrl-b", "move:page-up"),
                 ],
@@ -736,6 +741,22 @@ mod tests {
         for (_, k, a) in km.bindings() {
             assert!(canonical_action(&a).is_some(), "{k}: {a}");
             assert_eq!(normalize_key(&k).unwrap(), k, "preset keys are canonical");
+        }
+    }
+
+    /// Pager habits work in every preset: ctrl-d / ctrl-u page, J / K scroll the details pane.
+    #[test]
+    fn every_preset_has_pager_keys_and_details_scroll() {
+        for name in PRESETS {
+            let km = preset(name).unwrap();
+            for (k, a) in [
+                ("ctrl-d", "move:page-down"),
+                ("ctrl-u", "move:page-up"),
+                ("J", "details:down"),
+                ("K", "details:up"),
+            ] {
+                assert_eq!(km.action("global", k), Some(a), "{name}: {k}");
+            }
         }
     }
 

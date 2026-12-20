@@ -202,12 +202,13 @@ $ oomtop doctor                   # what was measured, what wasn't, and why
 | | |
 |---|---|
 | **F-keys** (htop) | `F1` Help · `F2` Setup · `F3` Search · `F4` Filter · `F5` Tree · `F6` SortBy · `F7` Why · `F8` Reclaim · `F9` Stop · `F10` Quit |
-| Move | `↑↓` / `jk` · `enter` expand · `g`/`G` top/bottom |
+| Move | `↑↓` / `jk` · `enter` expand · `g`/`G` top/bottom · `PgUp`/`PgDn` or `Ctrl-U`/`Ctrl-D` page · `J`/`K` or the wheel over it scrolls the details pane |
 | Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network |
 | Look around | `b` group by owner → project → kind → sandbox → cohort · `v` timeline: list → lifelines → strata · `s` streamgraph baseline |
 | Find | `/` filter (`mem>2G kind:daemon idle>30m`, `age>1d duty<1% rent>10 stale`, `gpu hogs`, `claude`) · `:` command · `Ctrl-K` palette |
 | Act (always confirms) | `x` stop · `z` suspend (CPU relief only; frees no memory) |
 | Make it yours | `p` pin · `m` mute · `n` rename · `i` why ranked here · `w` watch · `c` compare · `,` settings |
+| Leave | `esc` back (closes what is open, then the previous view; never quits) · `q` quit · `Ctrl-Z` to the shell, `fg` returns |
 
 <sub>On macOS the F-keys may control brightness/volume. Use <code>fn</code>+F-key, or the letter keys.</sub>
 

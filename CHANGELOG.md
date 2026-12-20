@@ -11,6 +11,22 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+### Added
+
+- TUI: the details pane scrolls on its own, like a split pane. The mouse wheel over it moves the details and
+  leaves the list where it is; `K`/`J` do the same from the keyboard. When the details do not fit, its rule
+  says so (`↑ 2 more · ↓ 3 more`); before, the last lines (ports, actions) were cut off on a short terminal.
+  Another row's details start at the top.
+- TUI: `Ctrl-Z` hands the terminal back to the shell and `fg` returns, like vim or less. Before, raw mode
+  swallowed it. A pending confirmation is cancelled, so a `y` after `fg` never answers a prompt from before.
+- Keys: `Ctrl-D`/`Ctrl-U` page down/up in every preset (only the vim preset had them).
+
+### Changed
+
+- TUI: the details overlay and the help screen page like `less`: `j`/`k`, `space`, `Ctrl-D`/`Ctrl-U`,
+  `PgUp`/`PgDn`, `g`/`G`, `Home`/`End` and the wheel. In the details overlay, `j`/`k` now scroll it instead of
+  moving the selection behind it.
+
 ## [0.2.4] - 2026-12-06
 
 ### Changed

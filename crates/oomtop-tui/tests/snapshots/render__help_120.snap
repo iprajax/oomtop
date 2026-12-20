@@ -1,5 +1,6 @@
 ---
 source: crates/oomtop-tui/tests/render.rs
+assertion_line: 194
 expression: styled(&buf)
 ---
   E0[|||||              21.5%]  E3[                    2.0%]  P6[||||||||||         42.4%]  P9[|||                11.8%]
@@ -22,7 +23,7 @@ aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
 aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
  oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
 bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........eeeeeeeeee..eeeeeeeee
-─ You╭ Help · j/k scroll · any key closes ────────────────────────────────────────────────────────────────────────╮─────
+─ You╭ Help · j/k space g/G scroll · any other key closes ────────────────────────────────────────────────────────╮─────
 ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
  sd-s│Getting around                                                                                              │
 .....bbbbbbbbbbbbbbb..............................................................................................b
@@ -42,9 +43,9 @@ bbb..bbbbbbbbbbbbbbbbbbbbbbbbb..................................................
 bbbiibbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................biiiii
    Cl│  G / end               bottom (timeline: live)                                                             │
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   Ch│  pageup                page up (timeline: -1 min)                                                          │
+   Ch│  pageup / ctrl-u       page up (timeline: -1 min)                                                          │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
-   ch│  pagedown              page down (timeline: +1 min)                                                        │mable
+   ch│  pagedown / ctrl-d     page down (timeline: +1 min)                                                        │mable
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
    Cl│  enter / right / l     expand members / open details (timeline: scrub later)                               │
 bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa

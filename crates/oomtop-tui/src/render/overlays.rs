@@ -84,8 +84,18 @@ pub(crate) fn details(c: &Ctx, buf: &mut Buffer, area: Rect) {
     let inner_w = w.saturating_sub(2).max(1) as usize;
     let rows: usize = lines.iter().map(|l| l.width().div_ceil(inner_w).max(1)).sum();
     let h = (rows as u16 + 2).min(area.height);
-    let inner = boxed(c, buf, area, "Details · esc close", w, h);
-    paragraph(c, buf, inner, lines, 0);
+    // Taller than the body: it scrolls like a pager (keys and wheel), clamped on the wrapped height.
+    let max = rows.saturating_sub(h.saturating_sub(2) as usize);
+    c.app.details_max_scroll.set(max);
+    let off = c.app.details_offset();
+    let title = if max > 0 {
+        let hint = super::views::scroll_hint(c, off, max - off, "j/k scroll");
+        format!("Details · {hint} · esc close")
+    } else {
+        "Details · esc close".to_string()
+    };
+    let inner = boxed(c, buf, area, &title, w, h);
+    paragraph(c, buf, inner, lines, off as u16);
 }
 
 pub(crate) fn why_rank(c: &Ctx, buf: &mut Buffer, area: Rect) {
@@ -511,7 +521,14 @@ pub(crate) fn help(c: &Ctx, buf: &mut Buffer, area: Rect) {
     }
     let w = area.width.saturating_sub(2).min(110);
     let h = area.height;
-    let inner = boxed(c, buf, area, "Help · j/k scroll · any key closes", w, h);
+    let inner = boxed(
+        c,
+        buf,
+        area,
+        "Help · j/k space g/G scroll · any other key closes",
+        w,
+        h,
+    );
     // Clamp on the wrapped height (a narrow terminal wraps most of these lines), and tell the app, so the
     // scroll position never runs past the end and the last rows are always reachable.
     let max_scroll = wrapped_rows(&lines, inner.width).saturating_sub(inner.height as usize);
