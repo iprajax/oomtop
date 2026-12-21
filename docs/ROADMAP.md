@@ -8,7 +8,7 @@ process in [GOVERNANCE.md](../GOVERNANCE.md#rfc-lite-changing-specmd-or-uxmd).
 
 Last reviewed: 2026-12-21.
 
-## Where we are: 0.2.4+ (pre-1.0)
+## Where we are: 0.3.0 (pre-1.0)
 
 Milestones **M0 to M8 are implemented across macOS, Linux and Windows**: true memory (`phys_footprint`, Linux
 `smaps_rollup` PSS/SwapPss, Windows `WorkingSetPrivateSize` + Commit Charge + DXGI/NVML), attribution (including

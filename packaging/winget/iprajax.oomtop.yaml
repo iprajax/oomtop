@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
 PackageIdentifier: iprajax.oomtop
-PackageVersion: 0.2.4
+PackageVersion: 0.3.0
 PackageLocale: en-US
 Publisher: oomtop contributors
 PublisherUrl: https://github.com/iprajax/oomtop
@@ -17,15 +17,15 @@ Installers:
     InstallerType: zip
     NestedInstallerType: portable
     NestedInstallerFiles:
-      - RelativeFilePath: oomtop-0.2.4-x86_64-pc-windows-msvc\oomtop.exe
+      - RelativeFilePath: oomtop-0.3.0-x86_64-pc-windows-msvc\oomtop.exe
         PortableCommandAlias: oomtop
-    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-x86_64-pc-windows-msvc.zip
+    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.3.0/oomtop-0.3.0-x86_64-pc-windows-msvc.zip
   - Architecture: arm64
     InstallerType: zip
     NestedInstallerType: portable
     NestedInstallerFiles:
-      - RelativeFilePath: oomtop-0.2.4-aarch64-pc-windows-msvc\oomtop.exe
+      - RelativeFilePath: oomtop-0.3.0-aarch64-pc-windows-msvc\oomtop.exe
         PortableCommandAlias: oomtop
-    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-aarch64-pc-windows-msvc.zip
+    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.3.0/oomtop-0.3.0-aarch64-pc-windows-msvc.zip
 ManifestType: singleton
 ManifestVersion: 1.6.0

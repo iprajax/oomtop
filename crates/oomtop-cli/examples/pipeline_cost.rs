@@ -11,12 +11,18 @@ use oomtop_collect::{Sampler, SamplerOptions};
 use oomtop_config::Config;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
 fn cpu_ms() -> f64 {
     // SAFETY: getrusage fills a plain-data struct for RUSAGE_SELF.
     let mut ru: libc::rusage = unsafe { std::mem::zeroed() };
     unsafe { libc::getrusage(libc::RUSAGE_SELF, &mut ru) };
     let tv = |t: libc::timeval| t.tv_sec as f64 * 1000.0 + t.tv_usec as f64 / 1000.0;
     tv(ru.ru_utime) + tv(ru.ru_stime)
+}
+
+#[cfg(not(unix))]
+fn cpu_ms() -> f64 {
+    0.0
 }
 
 fn main() {

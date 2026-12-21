@@ -20,7 +20,7 @@ Then run `oomtop doctor` to see which sources this machine can measure, and why 
 
 ## Channels and status
 
-Status as of v0.2.4 (tagged and released on GitHub 2026-12-06). **live**: works today. **with the GitHub
+Status as of v0.3.0 (tagged and released on GitHub 2026-12-21). **live**: works today. **with the GitHub
 Release**: needs only the files attached to the release on the
 [releases page](https://github.com/iprajax/oomtop/releases), which `release.yml` uploads for the tag. **needs
 owner account**: also needs a one-time registry login or secret, so it is live only once the maintainer has set

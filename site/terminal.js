@@ -440,7 +440,7 @@
       out = "Reserved " + rG.toFixed(1) + " GiB for claude-code-agent (id: " + id + ", TTL 10m).\n" +
         "Usable headroom for other agents is now " + fmtGiB(afterMem.headroom) + ".";
     } else if (clean.indexOf("doctor") === 0) {
-      out = "oomtop 0.2.4 — doctor (interactive browser preview)\n" +
+      out = "oomtop 0.3.0 — doctor (interactive browser preview)\n" +
         "  ok   host.memory     true physical footprint / PSS / WorkingSetPrivateSize\n" +
         "  ok   host.gpu        Metal budget · NVIDIA NVML · Linux DRM · Windows DXGI 1.4\n" +
         "  ok   host.net        per-process listening ports & loopback client × server matrix\n" +

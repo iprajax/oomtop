@@ -56,7 +56,7 @@
     if (!eventName) return;
     var payload = {
       app: "oomtop",
-      app_version: "0.2.4",
+      app_version: "0.3.0",
       view_mode: currentMode,
       spa_route: currentMode === "terminal" ? "#terminal" : "landing",
       device_layout: deviceLayout(),

@@ -2,6 +2,7 @@
 
 use clap::CommandFactory;
 use std::path::PathBuf;
+#[cfg(unix)]
 use std::process::Command;
 
 fn root() -> PathBuf {

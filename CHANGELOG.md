@@ -11,6 +11,8 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-21
+
 ### Added
 
 - TUI clickable column sort headers & direction indicators (`▲` / `▼` in Unicode, `^` / `v` in `--ascii`):
@@ -376,7 +378,8 @@ First public release: milestones M0 to M8 of [SPEC.md](https://github.com/ipraja
   hashed, and never stored or exported. No telemetry; network calls go only to local adapter endpoints.
 - Process identity (`pid` + start time) is re-verified immediately before any signal.
 
-[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.2.4...HEAD
+[Unreleased]: https://github.com/iprajax/oomtop/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/iprajax/oomtop/compare/v0.2.4...v0.3.0
 [0.2.4]: https://github.com/iprajax/oomtop/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/iprajax/oomtop/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/iprajax/oomtop/compare/v0.2.1...v0.2.2
