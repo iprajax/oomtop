@@ -1,6 +1,6 @@
 # oomtop — UX specification
 
-Companion to [SPEC.md](SPEC.md). Status: draft v0.2 · 2026-09-29
+Companion to [SPEC.md](SPEC.md). Status: draft v0.3.0 · 2026-12-21
 
 **v0.2 changes:** key map de-conflicted (`x` stop, `1–6` views, `i` why-here, `?` help only) · mode triggers per OS
 and an OOM ETA in the headline · row reorders are no longer animated (extra frames conflicted with the perf budget;
@@ -20,7 +20,7 @@ gauges, limits by urgency, VM slack, stale containers and namespace sets. **Rows
 are no longer animated" — the owner asked for object constancy on re-sort; the budget concern is met because the
 frames are bounded (≈ 9 frames, then the loop is back to sample-driven redraws) and the glide is off under
 reduced motion (`marks` / `none`), over SSH and on `TERM=dumb`.
-**v0.2.5 (2026-12-21) — Smart Clean, Tools Hub & Clickable Typed Column Sorting:** two new views, `9` Clean
+**v0.3.0 (2026-12-21) — Smart Clean, Tools Hub & Clickable Typed Column Sorting:** two new views, `9` Clean
 (interactive `[✓]`/`[ ]` CCleaner-style sweep across orphaned/idle RAM groups, regenerable AI/dev disk caches
 and idle VMs, with `c` clean all, `a` Safe → All → None cycling, and `A` safe/aggressive scope) and `0` Tools
 (unified in-TUI hub so every CLI subcommand — Startup Manager, Smart Model Slimmer, VM & Browser/Electron

@@ -22,4 +22,4 @@ caches the binary.
 | `OOMTOP_FLAVOR` | Linux: `gnu` (glibc ≥ 2.28, NVIDIA via NVML) or `musl` (static, no NVML) |
 | `OOMTOP_CACHE_DIR` | cache location used when the package directory is read-only |
 
-Docs, other install methods and source: <https://github.com/iprajax/oomtop>. MIT licensed.
+Website: <https://prajax.com/oomtop/> · Live browser terminal: <https://prajax.com/oomtop/#terminal> · Docs, other install methods and source: <https://github.com/iprajax/oomtop>. MIT licensed.

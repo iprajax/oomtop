@@ -12,8 +12,8 @@ $ yay -S oomtop-bin          # or: paru -S oomtop-bin
 `SHA256SUMS` and writes `PKGBUILD` + `.SRCINFO`:
 
 ```console
-$ gh release download v0.1.0 -R iprajax/oomtop -p SHA256SUMS -D dist
-$ uv run packaging/aur/render.py --version 0.1.0 --sums dist/SHA256SUMS --out dist/aur/oomtop-bin
+$ gh release download v0.3.0 -R iprajax/oomtop -p SHA256SUMS -D dist
+$ uv run packaging/aur/render.py --version 0.3.0 --sums dist/SHA256SUMS --out dist/aur/oomtop-bin
 ```
 
 `.github/workflows/publish.yml` does this on every published release and pushes to

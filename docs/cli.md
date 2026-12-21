@@ -31,13 +31,24 @@
 ### `oomtop` — the TUI
 
 Ranked groups (agent sessions, apps, model servers, sandboxes, build daemons), true-memory bar, swap trend and
-forecast, pressure, thermal/throttle badge. Views `1`–`9`, `0` (`1 Home`, `2 Processes`, `3 Models`, `4 Sandboxes`,
-`5 Reclaim`, `6 Timeline`, `7 Map`, `8 Network`, `9 Clean` interactive checkbox RAM/disk/VM cleaner with `c` clean-all
-and `a` Safe/All/None cycling, and `0 Tools` in-TUI hub for Startup Manager, Model Slimmer, VM & Browser/Electron
-helper breakdown, Post-Mortem Flight Recorder, Memory Reservations, Pressure Guard, Stale, Ports and Doctor),
-clickable table column headers with `▲` / `▼` (`^` / `v` in `--ascii`) data-type sorting (`:sort <col> [asc|desc]`),
-`.` hide/show system processes, `/` filter, `:` or `Ctrl-K` command palette, `x` stop/unload, `z` suspend, `?` help,
-`,` settings.
+forecast, pressure, thermal/throttle badge.
+
+- **10 built-in views (`1`–`9` & `0`)**: `1 Home`, `2 Processes`, `3 Models`, `4 Sandboxes`, `5 Reclaim`,
+  `6 Timeline` (`v` cycles List → Lifelines → Strata streamgraph; `s` toggles baseline), `7 Map` (2D Braille
+  treemap with nested member boxes and staleness hatching), `8 Network` (ports, exposure findings, client × server
+  matrix, and D3-style Braille force-directed connection graph), `9 Clean` (interactive `[✓]`/`[ ]` checkbox RAM +
+  disk cache + idle VM cleaner: `Space` toggle, `c` clean all, `a` cycle Safe → All → None, `A` toggle Safe vs
+  Aggressive scope, `Enter`/`x` confirm & clean, `r` rescan), and `0 Tools` (zero-subcommand in-TUI hub for
+  Startup Bloat Manager, Smart Model Slimmer, VM & Browser/Electron `[Sub-Role]` breakdown, 15m Post-Mortem OOM
+  Flight Recorder, Cross-Agent Memory Reservations, Pressure Guard, Stale & Leftovers, Ports, and Doctor).
+- **Clickable `▲` / `▼` typed column sorting**: click any table column header across `1 Home`, `2 Processes`,
+  `3 Models`, `4 Sandboxes`, `8 Network`, and `9 Clean` (or run `:sort <col> [asc|desc]` / `:sort default` / `F6`)
+  to sort by its true data type (bytes, CPU %, duty %, idle rent, staleness score, age, counts, PIDs, port numbers
+  vs case-insensitive strings, with missing/`n/a` values always sorted last) and click again to flip `▲`/`▼`
+  (`^`/`v` in `--ascii`).
+- **Quick controls**: `.` hide/show system processes, `b` group by owner/project/kind/sandbox/cohort, `/` filter,
+  `:` or `Ctrl-K` command palette, `x` stop/unload, `z` suspend, `J`/`K` (or mouse wheel) scroll split details
+  pane, `Esc` back to previous view, `Ctrl-Z` background to shell, `?` help, `,` settings.
 See [UX.md](../UX.md) §7 for keys; `oomtop keys list` for the effective bindings.
 
 ### `oomtop headroom [--need SIZE | --model PATH] [--gpu SIZE] [--json]`
@@ -89,7 +100,7 @@ or writes the state store.
 Never targeted: oomtop itself, its terminal/shell ancestry, the calling agent's session, protected names
 (`protected.names`), system groups, and anything owned by another user. Suspend is not reclaim.
 
-### `oomtop clean [--dry-run] [--ram] [--disk] [--aggressive] [--containers] [--yes] [--wait 5s] [--json]`
+### `oomtop clean [--dry-run | --analyze] [--ram] [--disk] [--aggressive] [--containers] [--yes] [--wait 5s] [--json]`
 
 CCleaner-style "Smart Clean" (Analyze → Confirm → Clean) across live RAM and unwanted developer / AI disk caches.
 

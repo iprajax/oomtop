@@ -44,10 +44,10 @@ as is.
 ## Cut a release
 
 ```console
-$ git tag -a v0.1.0 -m "oomtop 0.1.0" && git push origin v0.1.0     # release.yml runs
+$ git tag -a v0.3.0 -m "oomtop 0.3.0" && git push origin v0.3.0     # release.yml runs
 $ gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
 $ gh repo create iprajax/homebrew-oomtop --public                    # once
-$ tools/release/update-tap.sh 0.1.0                                  # unless HOMEBREW_TAP_TOKEN is set
+$ tools/release/update-tap.sh 0.3.0                                  # unless HOMEBREW_TAP_TOKEN is set
 $ brew install iprajax/oomtop/oomtop && brew test oomtop
 ```
 
@@ -56,10 +56,10 @@ $ brew install iprajax/oomtop/oomtop && brew test oomtop
 ```console
 $ sh -n packaging/install.sh                                      # syntax
 $ OOMTOP_BASE_URL=file:///path/to/fake-release sh packaging/install.sh --version 9.9.9 --to /tmp/oomtop-bin
-$ tools/release/package.sh --version 0.1.0 --target universal-apple-darwin --bin /path/to/oomtop --out dist
-$ uv run packaging/homebrew/render.py --version 0.1.0 --sums SHA256SUMS --template packaging/homebrew/oomtop.rb.tmpl \
+$ tools/release/package.sh --version 0.3.0 --target universal-apple-darwin --bin /path/to/oomtop --out dist
+$ uv run packaging/homebrew/render.py --version 0.3.0 --sums SHA256SUMS --template packaging/homebrew/oomtop.rb.tmpl \
     [--url-base file:///abs/dist]                                 # file:// = local brew install test
-$ tools/release/update-tap.sh 0.1.0 --sums dist/SHA256SUMS --url-base file://$PWD/dist --dry-run
+$ tools/release/update-tap.sh 0.3.0 --sums dist/SHA256SUMS --url-base file://$PWD/dist --dry-run
 $ actionlint .github/workflows/release.yml
 ```
 

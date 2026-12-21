@@ -2,7 +2,7 @@
 
 > **Know before you run out of memory.** See what's using it, what you can safely stop, and whether the next model will fit.
 
-Status: draft v0.2.5 · 2026-12-21 · Linux + macOS + Windows
+Status: draft v0.3.0 · 2026-12-21 · Linux + macOS + Windows
 
 ### What changed in v0.2 (and why)
 - **OOM forecast is now a first-class feature** (§8.3) — the tagline promised it; v0.1 had no section for it.

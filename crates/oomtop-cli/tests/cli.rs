@@ -1192,6 +1192,7 @@ fn macos_allocator_purges_freed_pages_immediately() {
 }
 
 /// A panicking test still kills and reaps its child (the guard used by the serve / MCP / pty tests).
+#[cfg(unix)]
 #[test]
 fn reaped_children_die_with_a_panicking_test() {
     let child = Command::new("sleep").arg("600").spawn().unwrap();
