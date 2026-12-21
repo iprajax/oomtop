@@ -1209,7 +1209,9 @@
     render();
   }
 
-  if (window.oomtop && window.oomtop.snapshot) {
+  if (window.__OOMTOP_SNAPSHOT__) {
+    initWithData(window.__OOMTOP_SNAPSHOT__);
+  } else if (window.oomtop && window.oomtop.snapshot) {
     window.oomtop.snapshot.then(initWithData).catch(function () { render(); });
   } else {
     fetch("data/snapshot.json").then(function (r) { return r.json(); }).then(initWithData).catch(function () { render(); });

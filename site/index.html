@@ -31,9 +31,9 @@
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap">
-<link rel="preload" href="data/snapshot.json" as="fetch" type="application/json" crossorigin>
-<link rel="preload" href="media/hero.jpg" as="image" fetchpriority="high">
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap"></noscript>
 <link rel="stylesheet" href="styles.css">
 <script>
   // theme before first paint (manual override only; default follows prefers-color-scheme)
@@ -172,7 +172,7 @@
     <figure class="win win-hero" id="hero-win">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <video class="demo" autoplay muted loop playsinline preload="auto" width="1640" height="960" poster="media/hero.jpg" src="media/hero.mp4" data-src="media/hero.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/hero.webp" data-src="media/hero.mp4" role="img"
           aria-label="The oomtop terminal UI: per-core meters tagged E and P, a memory bar split into apps, GPU, compressed, wired and cache, the one-line verdict “All good, 9.2 GiB free”, processes grouped by owner, and a “Why is this here?” panel on a Claude Code session."></video>
       </div>
     </figure>
@@ -383,7 +383,7 @@
     <figure class="win win-lg">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/tui-replay.jpg" data-src="media/tui-replay.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" data-poster="media/tui-replay.webp" data-src="media/tui-replay.mp4" role="img"
           aria-label="oomtop grouping processes by owner with clickable column sort headers, GradleDaemon and KotlinCompileDaemon marked reclaimable, Claude Code and Codex sessions attributed, plus Reclaim, Sandboxes, Models, 9 Clean and 0 Tools tabs."></video>
       </div>
     </figure>
@@ -442,7 +442,7 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
       <div class="win-body" style="--ar: 1400 / 370; --mt: -2.286%;">
-        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" poster="media/headroom.jpg" data-src="media/headroom.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" data-poster="media/headroom.webp" data-src="media/headroom.mp4" role="img"
           aria-label="oomtop headroom --need 13G answers No with exit 4; 8G answers Yes after reclaiming the two daemons with exit 3; 2G answers Yes and the script goes on to load the model."></video>
       </div>
     </figure>
@@ -464,7 +464,7 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>zsh</span></div>
       <div class="win-body" style="--ar: 1400 / 270; --mt: -2.286%;">
-        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" poster="media/reclaim.jpg" data-src="media/reclaim.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="560" data-poster="media/reclaim.webp" data-src="media/reclaim.mp4" role="img"
           aria-label="oomtop reclaim --dry-run lists GradleDaemon at about 3.0 GiB and KotlinCompileDaemon at about 2.7 GiB, total about 5.8 GiB; oomtop why reports that nothing looks wrong."></video>
       </div>
     </figure>
@@ -496,7 +496,7 @@
     <figure class="win win-lg">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop — 9 Clean &amp; 0 Tools</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/clean.jpg" data-src="media/clean.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" data-poster="media/clean.webp" data-src="media/clean.mp4" role="img"
           aria-label="Inside oomtop: switching to 9 Clean for interactive RAM, orphan, disk-cache and idle-VM checkboxes sorted by RECOVER ▼, then 0 Tools to access Startup Manager, Model Slimmer, VMs &amp; Browsers, Flight Recorder, Reservations and Pressure Guard without subcommands."></video>
       </div>
     </figure>
@@ -536,7 +536,7 @@
     <figure class="win win-md">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop mcp</span></div>
       <div class="win-body" style="--ar: 1400 / 290; --mt: -2.286%;">
-        <video class="demo" muted loop playsinline preload="none" width="1400" height="640" poster="media/mcp.jpg" data-src="media/mcp.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="640" data-poster="media/mcp.webp" data-src="media/mcp.mp4" role="img"
           aria-label="An MCP client calls can_fit for 13 GB and gets a structured answer: no, short by 1.8 GiB even after reclaiming 5.8 GiB. Then suggest_reclaim lists GradleDaemon and KotlinCompileDaemon."></video>
       </div>
     </figure>
@@ -566,7 +566,7 @@
     <figure class="win win-lg">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop --theme ember</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
-        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/themes.jpg" data-src="media/themes.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" data-poster="media/themes.webp" data-src="media/themes.mp4" role="img"
           aria-label="oomtop theme list, then the TUI in the ember theme with an amber accent, then in the monochrome none theme."></video>
       </div>
     </figure>
@@ -584,7 +584,7 @@
     <figure class="win win-doc reveal">
       <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop doctor</span></div>
       <div class="win-body" style="--ar: 1400 / 770; --mt: -2.286%;">
-        <video class="demo" muted loop playsinline preload="none" width="1400" height="900" poster="media/doctor.jpg" data-src="media/doctor.mp4" role="img"
+        <video class="demo" muted loop playsinline preload="none" width="1400" height="900" data-poster="media/doctor.webp" data-src="media/doctor.mp4" role="img"
           aria-label="oomtop doctor lists each data source, such as macos.host ok and macos.procs partial, with the reason, followed by the detected terminal capabilities."></video>
       </div>
     </figure>
@@ -833,6 +833,7 @@ cargo build --release -p oomtop-cli
   </div>
 </footer>
 
+<script src="data/snapshot.js" defer></script>
 <script src="app.js" defer></script>
 <script src="terminal.js" defer></script>
 <script type="module" src="scene.js"></script>

@@ -17,11 +17,14 @@ async function boot() {
     if (!("IntersectionObserver" in window) || params.has("step") || params.has("og")) return res();
     const io = new IntersectionObserver((es) => {
       if (es.some((e) => e.isIntersecting)) { io.disconnect(); res(); }
-    }, { rootMargin: "100% 0px" });
+    }, { rootMargin: "200px 0px" });
     io.observe(sec);
   });
   try {
-    const [d3, d] = await Promise.all([import("./vendor/d3.min.js"), window.oomtop.snapshot]);
+    const d3Url = new URL("./vendor/d3.min.js", import.meta.url);
+    const selfVer = new URL(import.meta.url).searchParams.get("v");
+    if (selfVer) d3Url.searchParams.set("v", selfVer);
+    const [d3, d] = await Promise.all([import(d3Url.href), window.oomtop.snapshot]);
     start(d3, d);
   } catch (e) {
     console.warn("oomtop: machine drawing unavailable", e);

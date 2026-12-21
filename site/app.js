@@ -114,6 +114,8 @@
       if (window.oomtopTerminal && typeof window.oomtopTerminal.openWith === "function") {
         window.oomtopTerminal.openWith(termOpts || {});
       }
+    } else if (typeof startVideoObserver === "function") {
+      startVideoObserver();
     }
 
     if (prev !== target || via === "init_terminal") {
@@ -144,15 +146,19 @@
     else if (!isTerm && currentMode === "terminal") setMode("landing", "popstate");
   });
 
-  /* ── snapshot fetch & timing ── */
+  /* ── snapshot load (pre-bundled edge-cached snapshot.js first; JSON fallback) ── */
   var snapT0 = (window.performance && performance.now) ? performance.now() : Date.now();
-  var snapshot = fetch("data/snapshot.json").then(function (r) {
-    if (!r.ok) throw new Error("snapshot " + r.status);
-    return r.json();
-  }).then(function (d) {
+  var snapshot = (window.__OOMTOP_SNAPSHOT__
+    ? Promise.resolve(window.__OOMTOP_SNAPSHOT__)
+    : fetch("data/snapshot.json").then(function (r) {
+        if (!r.ok) throw new Error("snapshot " + r.status);
+        return r.json();
+      })
+  ).then(function (d) {
     var dt = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - snapT0);
     track("snapshot_loaded", {
       fetch_ms: dt,
+      source: window.__OOMTOP_SNAPSHOT__ ? "snapshot_js_cached" : "snapshot_json_fetch",
       groups_count: (d.groups && d.groups.length) || 0,
       headroom_mib: d.headroom ? Math.round(d.headroom.bytes / MiB) : 0,
       reclaimable_mib: (d.headroom && d.headroom.reclaim)
@@ -687,20 +693,36 @@
     });
   }
 
-  /* ── demo recordings + video_engagement telemetry ── */
+  /* ── egress-frugal demo recordings + video_engagement telemetry ── */
   var vids = Array.prototype.slice.call(document.querySelectorAll("video.demo[data-src]"));
-  var videoStats = new WeakMap();
+  var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  var saveData = !!(conn && (conn.saveData || /(^|-)2g$/i.test(conn.effectiveType || "")));
+  var vioStarted = false;
+  var dwellTimers = new WeakMap();
+
   function videoIdFor(v) {
-    var src = v.getAttribute("data-src") || v.getAttribute("src") || "";
+    var src = (v.getAttribute("data-src") || v.getAttribute("src") || "").split("?")[0];
     return src.replace(/^media\//, "").replace(/\.[a-z0-9]+$/i, "") || "demo";
   }
-  function load(v) { if (!v.src) { v.src = v.dataset.src; v.load(); } }
-  function play(v) { if (reduce.matches) return; load(v); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  function loadPoster(v) {
+    if (!v.poster && v.dataset.poster) v.poster = v.dataset.poster;
+  }
+  function load(v) { loadPoster(v); if (!v.src) { v.src = v.dataset.src; v.load(); } }
+  function play(v, force) {
+    loadPoster(v);
+    if (!force && (reduce.matches || saveData || currentMode === "terminal")) return;
+    load(v);
+    var p = v.play();
+    if (p && p.catch) p.catch(function () {});
+  }
 
   vids.forEach(function (v) {
     var vid = videoIdFor(v);
     var st = { started: false, playAt: 0, totalMs: 0, reportedWatch: false };
-    videoStats.set(v, st);
+    v.addEventListener("click", function () {
+      if (v.paused) play(v, true);
+      else v.pause();
+    });
     v.addEventListener("play", function () {
       st.playAt = Date.now();
       if (!st.started) {
@@ -720,15 +742,38 @@
     });
   });
 
-  if ("IntersectionObserver" in window) {
-    var vio = new IntersectionObserver(function (es) {
-      es.forEach(function (e) { if (e.isIntersecting) play(e.target); else if (!e.target.paused) e.target.pause(); });
-    }, { rootMargin: "200px 0px", threshold: 0.01 });
-    vids.forEach(function (v) { vio.observe(v); });
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) vids.forEach(function (v) { if (!v.paused) v.pause(); });
-    });
-  } else vids.forEach(play);
+  function startVideoObserver() {
+    if (vioStarted || currentMode === "terminal") return;
+    vioStarted = true;
+    if ("IntersectionObserver" in window) {
+      var pio = new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          if (e.isIntersecting) { loadPoster(e.target); pio.unobserve(e.target); }
+        });
+      }, { rootMargin: "360px 0px" });
+      vids.forEach(function (v) { if (v.dataset.poster) pio.observe(v); });
+
+      var vio = new IntersectionObserver(function (es) {
+        es.forEach(function (e) {
+          var v = e.target;
+          clearTimeout(dwellTimers.get(v));
+          if (e.isIntersecting) {
+            // Wait 160ms before fetching MP4 so fast flick-scrolls don't waste egress on mid-page videos
+            dwellTimers.set(v, setTimeout(function () { play(v, false); }, 160));
+          } else if (!v.paused) {
+            v.pause();
+          }
+        });
+      }, { rootMargin: "40px 0px", threshold: 0.12 });
+      vids.forEach(function (v) { vio.observe(v); });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) vids.forEach(function (v) { if (!v.paused) v.pause(); });
+      });
+    } else {
+      vids.forEach(function (v) { play(v, false); });
+    }
+  }
+  if (currentMode !== "terminal") startVideoObserver();
 
   /* ── scroll depth, section_view, section_dwell, active time_on_app & visibility telemetry ── */
   var scrollMilestones = [10, 25, 50, 75, 90, 100];

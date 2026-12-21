@@ -36,14 +36,28 @@ jobs:
           mkdir -p _site
           cp -R site/. _site/
           rm -rf _site/media && mkdir -p _site/media      # a local media/ symlink is never shipped
-          cp docs/media/*.mp4 docs/media/*.jpg _site/media/   # the GIFs are for the README only
+          cp docs/media/*.mp4 docs/media/*.jpg docs/media/*.webp _site/media/   # the GIFs are for the README only
           rm -f _site/.gitignore _site/data/make-snapshot.sh
           touch _site/.nojekyll
+          # stamp content-hash ?v=<sha8> onto static asset URLs so browser/CDN caches update immediately on deploy
+          python3 -c '
+          import hashlib, pathlib, re
+          root = pathlib.Path("_site")
+          html = (root / "index.html").read_text(encoding="utf-8")
+          def stamp(m):
+              attr, rel = m.group(1), m.group(2).split("?")[0]
+              p = root / rel
+              if not p.is_file(): return m.group(0)
+              h = hashlib.sha256(p.read_bytes()).hexdigest()[:8]
+              return f"{attr}=\"{rel}?v={h}\""
+          html = re.sub(r"(href|src|poster|data-src)=\"((?:styles\.css|app\.js|terminal\.js|scene\.js|favicon\.svg|data/snapshot\.js|media/[^\"]+?)(?:\?v=[0-9a-f]+)?)\"", stamp, html)
+          (root / "index.html").write_text(html, encoding="utf-8")
+          '
           # fail fast if something the page references is missing
-          for f in index.html styles.css app.js terminal.js scene.js vendor/d3.min.js favicon.svg og.png data/snapshot.json \
-                   media/hero.mp4 media/hero.jpg media/tui-replay.mp4 media/tui-replay.jpg media/clean.mp4 media/clean.jpg \
-                   media/headroom.mp4 media/headroom.jpg media/reclaim.mp4 media/reclaim.jpg \
-                   media/mcp.mp4 media/mcp.jpg media/doctor.mp4 media/doctor.jpg media/themes.mp4 media/themes.jpg; do
+          for f in index.html styles.css app.js terminal.js scene.js vendor/d3.min.js favicon.svg og.png data/snapshot.json data/snapshot.js \
+                   media/hero.mp4 media/hero.webp media/tui-replay.mp4 media/tui-replay.webp media/clean.mp4 media/clean.webp \
+                   media/headroom.mp4 media/headroom.webp media/reclaim.mp4 media/reclaim.webp \
+                   media/mcp.mp4 media/mcp.webp media/doctor.mp4 media/doctor.webp media/themes.mp4 media/themes.webp; do
             test -s "_site/$f" || { echo "::error::missing _site/$f"; exit 1; }
           done
           python3 -c "import json; d=json.load(open('_site/data/snapshot.json')); assert d['groups'] and d['headroom']['bytes'] > 0"

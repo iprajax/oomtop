@@ -52,4 +52,5 @@ jq -n --slurpfile s "$tmp/snap.json" --slurpfile r "$tmp/reclaim.json" --slurpfi
     ] | sort_by(-.footprint)
   }' > "$root/site/data/snapshot.json"
 
-echo "wrote site/data/snapshot.json ($(jq '.groups|length' "$root/site/data/snapshot.json") groups)"
+printf 'window.__OOMTOP_SNAPSHOT__=%s;\n' "$(jq -c . "$root/site/data/snapshot.json")" > "$root/site/data/snapshot.js"
+echo "wrote site/data/snapshot.json and site/data/snapshot.js ($(jq '.groups|length' "$root/site/data/snapshot.json") groups)"
