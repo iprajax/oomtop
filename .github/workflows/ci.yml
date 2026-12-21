@@ -45,14 +45,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        if: matrix.os != 'windows-latest'
-      - uses: actions/checkout@v4
-        if: matrix.os == 'windows-latest'
-        with:
-          sparse-checkout: |
-            /*
-            !/fixtures/linux/tree-amd/
-          sparse-checkout-cone-mode: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -125,14 +117,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        if: matrix.os != 'windows-latest'
-      - uses: actions/checkout@v4
-        if: matrix.os == 'windows-latest'
-        with:
-          sparse-checkout: |
-            /*
-            !/fixtures/linux/tree-amd/
-          sparse-checkout-cone-mode: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p oomtop-cli --locked

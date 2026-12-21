@@ -1,4 +1,7 @@
-# Applied by the tests to a temp copy: `link <path> <target>` | `chmod000 <path>`
+# Applied by the tests to a temp copy: `link <path> <target>` | `mv <from> <to>` | `chmod000 <path>`
+# (`intel-rapl_0` avoids `:` in git paths so Windows NTFS checkouts succeed)
+mv sys/class/powercap/intel-rapl_0 sys/class/powercap/intel-rapl:0
+mv sys/class/powercap/intel-rapl_0_0 sys/class/powercap/intel-rapl:0:0
 link proc/1/exe /usr/lib/systemd/systemd
 link proc/1/cwd /home/dev/project
 link proc/1/fd/0 /dev/null

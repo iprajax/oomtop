@@ -43,6 +43,9 @@ fn materialize() -> tempfile::TempDir {
                 std::fs::create_dir_all(p.parent().unwrap()).unwrap();
                 std::os::unix::fs::symlink(target, &p).unwrap();
             }
+            ["mv", from, to] => {
+                std::fs::rename(dir.path().join(from), dir.path().join(to)).unwrap();
+            }
             ["chmod000", path] => {
                 use std::os::unix::fs::PermissionsExt;
                 std::fs::set_permissions(dir.path().join(path), std::fs::Permissions::from_mode(0o000))
