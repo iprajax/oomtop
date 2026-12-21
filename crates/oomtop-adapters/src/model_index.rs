@@ -515,14 +515,17 @@ pub fn hf_repo_weight_bytes(env: &HostEnv, repo: &str) -> Option<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use oomtop_core::{LoadedModel, ModelServer, ProcId, Process};
 
+    #[cfg(unix)]
     fn sparse(p: &Path, len: u64) {
         std::fs::create_dir_all(p.parent().unwrap()).unwrap();
         let f = std::fs::File::create(p).unwrap();
         f.set_len(len).unwrap();
     }
 
+    #[cfg(unix)]
     fn write_at(p: &Path, off: u64, data: &[u8]) {
         use std::io::Write;
         let mut f = std::fs::OpenOptions::new().write(true).open(p).unwrap();

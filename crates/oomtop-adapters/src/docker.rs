@@ -785,6 +785,7 @@ fn title(runtime: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use oomtop_core::{Group, Member, Process};
 
     const CONTAINERS: &str = r#"[
