@@ -86,7 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 150 # ten new crates can spend an hour waiting on the new-crate rate limit
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.meta.outputs.tag }}
       - uses: dtolnay/rust-toolchain@stable
@@ -156,10 +156,10 @@ jobs:
       PRERELEASE: ${{ needs.meta.outputs.prerelease }}
       DRY: ${{ needs.meta.outputs.dry_run }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.meta.outputs.tag }}
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           registry-url: https://registry.npmjs.org
@@ -196,10 +196,10 @@ jobs:
       contents: read
       id-token: write # PyPI trusted publishing
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.meta.outputs.tag }}
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: download release archives
         env:
           GH_TOKEN: ${{ github.token }}
@@ -232,10 +232,10 @@ jobs:
     if: needs.meta.outputs.has_aur == 'true' && needs.meta.outputs.prerelease != 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.meta.outputs.tag }}
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
       - name: render PKGBUILD + .SRCINFO from SHA256SUMS
         env:
           GH_TOKEN: ${{ github.token }}
@@ -282,7 +282,7 @@ jobs:
         shell: bash
         working-directory: packaging/npm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ needs.meta.outputs.tag }}
       - name: set version in server.json
