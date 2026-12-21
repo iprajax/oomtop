@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.singleton.1.6.0.schema.json
+PackageIdentifier: iprajax.oomtop
+PackageVersion: 0.2.4
+PackageLocale: en-US
+Publisher: oomtop contributors
+PublisherUrl: https://github.com/iprajax/oomtop
+PackageName: oomtop
+PackageUrl: https://github.com/iprajax/oomtop
+License: MIT
+LicenseUrl: https://github.com/iprajax/oomtop/blob/main/LICENSE
+ShortDescription: Know before you run out of memory — true memory accounting, attribution and headroom for local AI work.
+Moniker: oomtop
+Commands:
+  - oomtop
+Installers:
+  - Architecture: x64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: oomtop-0.2.4-x86_64-pc-windows-msvc\oomtop.exe
+        PortableCommandAlias: oomtop
+    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-x86_64-pc-windows-msvc.zip
+  - Architecture: arm64
+    InstallerType: zip
+    NestedInstallerType: portable
+    NestedInstallerFiles:
+      - RelativeFilePath: oomtop-0.2.4-aarch64-pc-windows-msvc\oomtop.exe
+        PortableCommandAlias: oomtop
+    InstallerUrl: https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-aarch64-pc-windows-msvc.zip
+ManifestType: singleton
+ManifestVersion: 1.6.0

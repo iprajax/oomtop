@@ -6,46 +6,46 @@ expression: styled(&buf)
 .aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  could free 3.0 GiB.  [r]
 .aaaaaaaaaaaaaaaaaaaaaaaa
- oomtop  [1 Home] 2 Procs 3 Models 4 Boxes 5 Reclaim 6 Time 7 Map 8 Net  ? help         ▲ Pressure
-aaaaaaaa.aaaaaaaa.aaaaaaa.aaaaaaaa.aaaaaaa.aaaaaaaaa.aaaaaa.aaaaa.aaaaabbbbbbbb
+ oomtop  *1 Home  2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help
+aaaaaaaa.bbbbbbbb.aaaaaa.aaaaaaa.aaaaa.aaaaaa.aaaaaa.aaaaa.aaaaa.aaaaaaa.aaaaaaacccccccc
+ mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+cccccccccccccc
  ▲ Leftovers: chrome-headless-shell from Claude Code · 7c11 450M · r reclaims
 
-─ Ranked ───────────────────────────────────────── sorted by memory · / filter · : command · i why ─
-..bbbbbbb.........................................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-   NAME                                          MEM      GPU TREND        STATE                MEM%
-...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+─ Ranked ─────────────────────────────────────── sorted by memory ▼ · / filter · : command · i why ─
+..ccccccc.......................................cccccccccccccccccccccccccccccccccccccccccccccccccccc
+   NAME                                        MEM ▼      GPU TREND        STATE                MEM%
+...ccccccccccccccccccccccccccccccccccccccc.aaaaaaaaa.cccccccc.cccccccccccc.ccccccccccccccc.ccccccccc
  ▸ sd-server · qwen-image-studio (2)            9.9G      n/a ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼  generating 3/6        41%
-cccdddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+bbbdddddddddddddddddddddddddddddddddddddddeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
    KotlinCompileDaemon                          3.0G      n/a ⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷  idle 6h35m            12%
-aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb................................bbbbbbbbbbbbbbbb
+aaaccccccccccccccccccccccccccccccccccccccc................................cccccccccccccccc
    Google Chrome (14)                           2.9G      n/a ⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶                        12%
-aaa.......................................................................bbbbbbbbbbbbbbbb
+aaa.......................................................................cccccccccccccccc
    GradleDaemon 9.8                             2.9G      n/a ⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦  idle 3h40m            12%
-aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb................................bbbbbbbbbbbbbbbb
+aaaccccccccccccccccccccccccccccccccccccccc................................cccccccccccccccc
    Claude desktop VM                           ≥1.5G      n/a ⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼                         6%
-aaafffffffffffffffffffffffffffffffffffffff................................bbbbbbbbbbbbbbbb
+aaafffffffffffffffffffffffffffffffffffffff................................cccccccccccccccc
    ChatGPT / Codex (6)                          1.0G      n/a ⣦⣰⣄⣶⣄⣦⣼⣦⣷⣤⣷                         4%
-aaa.......................................................................bbbbbbbbbbbbbbbb
+aaa.......................................................................cccccccccccccccc
    chrome-headless-shell                        450M      n/a ⣄⣦⣰⣦⣰⣤⣷⣼⣦⣼⣦  ▲ orphan               2%
 aaa
    Claude                                       420M      n/a ⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼                         2%
-aaa.......................................................................bbbbbbbbbbbbbbbb
+aaa.......................................................................cccccccccccccccc
    WindowServer                                 410M      n/a ⣦⣰⣦⣰⣄⣶⣼⣦⣼⣦⣷                         2%
-aaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb................................bbbbbbbbbbbbbbbb
+aaaccccccccccccccccccccccccccccccccccccccc................................cccccccccccccccc
    Claude Code · d4e5 (2)                       383M      n/a ⣄⣶⣄⣦⣰⣦⣷⣤⣷⣼⣦                         2%
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................bbbbbbbbbbbbbbbb
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................cccccccccccccccc
    Claude Code · a90b (2)                       372M      n/a ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼                         2%
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................bbbbbbbbbbbbbbbb
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................cccccccccccccccc
    Claude Code · 7c11 (2)                       361M      n/a ⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷                         1%
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................bbbbbbbbbbbbbbbb
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................cccccccccccccccc
    Claude Code · 3f2a (2)                       350M      n/a ⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶                         1%
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................bbbbbbbbbbbbbbbb
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa................................cccccccccccccccc
    clang                                        120M      n/a ⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦                         0%
-aaa.......................................................................bbbbbbbbbbbbbbbb
+aaa.......................................................................cccccccccccccccc
    oomtop (this)                               22.0M      n/a ⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼                         0%
-aaa.......................................................................bbbbbbbbbbbbbbbb
-
-
+aaa.......................................................................cccccccccccccccc
 
 
 
@@ -55,17 +55,17 @@ aaa.......................................................................bbbbbb
 
 
 ─ Timeline ─────────────────────────────────────────────────────────────────── 6 for the full view ─
-..bbbbbbbbb...................................................................bbbbbbbbbbbbbbbbbbbbbb
+..ccccccccc...................................................................cccccccccccccccccccccc
  AVAIL  ⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤      3.1G
-bbbbbbbb
+cccccccc
  SWAP   ⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤      6.1G
-bbbbbbbbfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+ccccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
  CPU    ⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤       18%
-bbbbbbbb
+cccccccc
 --- legend
 a = bold
-b = dim
-c = bold reverse
+b = bold reverse
+c = dim
 d = bold italic reverse
 e = reverse
 f = italic

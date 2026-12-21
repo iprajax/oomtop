@@ -260,8 +260,48 @@ pub fn read_power(h: &mut MacHostRaw) {
     }
 }
 
-/// `IOAccelerator` → `PerformanceStatistics` (host GPU memory in use, utilization) + model/core count.
+/// Queries `MTLCreateSystemDefaultDevice().recommendedMaxWorkingSetSize` once via `dlopen` on
+/// `Metal.framework` so `gpu_budget` is exact when `sysctl iogpu.wired_limit_mb == 0`.
+fn metal_recommended_working_set() -> Option<u64> {
+    static CACHED: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *CACHED.get_or_init(|| {
+        with_pool(|| unsafe {
+            let path = CString::new("/System/Library/Frameworks/Metal.framework/Metal").ok()?;
+            let lib = libc::dlopen(path.as_ptr(), libc::RTLD_LAZY | libc::RTLD_LOCAL);
+            if lib.is_null() {
+                return None;
+            }
+            let sym = CString::new("MTLCreateSystemDefaultDevice").ok()?;
+            let fp = libc::dlsym(lib, sym.as_ptr());
+            if fp.is_null() {
+                return None;
+            }
+            type CreateFn = unsafe extern "C" fn() -> *mut c_void;
+            let create: CreateFn = std::mem::transmute(fp);
+            let dev = create();
+            if dev.is_null() {
+                return None;
+            }
+            type MsgU64 = unsafe extern "C" fn(*mut c_void, *mut c_void) -> u64;
+            type MsgVoid = unsafe extern "C" fn(*mut c_void, *mut c_void);
+            let sel_ws = CString::new("recommendedMaxWorkingSetSize").ok()?;
+            let sel_rel = CString::new("release").ok()?;
+            let send_u64: MsgU64 = std::mem::transmute(objc_msgSend as *const ());
+            let send_void: MsgVoid = std::mem::transmute(objc_msgSend as *const ());
+            let bytes = send_u64(dev, sel_registerName(sel_ws.as_ptr()));
+            send_void(dev, sel_registerName(sel_rel.as_ptr()));
+            (bytes > 0 && bytes <= i64::MAX as u64).then_some(bytes)
+        })
+    })
+}
+
+/// `IOAccelerator` → `PerformanceStatistics` (host GPU memory in use, utilization) + model/core count +
+/// Metal `recommendedMaxWorkingSetSize`.
 pub fn read_ioaccel(h: &mut MacHostRaw) {
+    if let Some(ws) = metal_recommended_working_set() {
+        h.sysctl
+            .insert("metal.recommended_working_set_bytes".into(), ws as i64);
+    }
     let svcs = cf::services("IOAccelerator", false);
     let Some(svc) = svcs.first() else {
         unavailable(h, keys::PART_IOACCEL, "no IOAccelerator service");

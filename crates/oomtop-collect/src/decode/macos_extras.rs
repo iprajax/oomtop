@@ -22,9 +22,7 @@
 
 use crate::decode::PartialSnapshot;
 use crate::raw::MacHostRaw;
-use oomtop_core::{
-    ClusterFreq, GpuVendor, Measured, OomKill, OomKiller, SourceStatus, Thermal, ThermalPressure,
-};
+use oomtop_core::{ClusterFreq, Measured, OomKill, OomKiller, SourceStatus, Thermal, ThermalPressure};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -126,25 +124,23 @@ fn int(h: &MacHostRaw, k: &str) -> Option<i64> {
     h.sysctl.get(k).copied()
 }
 
-/// Fanless Apple laptops by `hw.model` (MacBook Air since M1). `None` = unknown model.
+/// Fanless Apple laptops by `hw.model` (MacBook Air since M1; legacy 12" MacBook). `None` = unknown model.
 pub fn fanless_model(model: &str) -> Option<bool> {
-    const FANLESS: &[&str] = &[
-        "MacBookAir10,1", // M1
-        "Mac14,2",        // M2 13"
-        "Mac14,15",       // M2 15"
-        "Mac15,12",       // M3 13"
-        "Mac15,13",       // M3 15"
-        "Mac16,12",       // M4 13"
-        "Mac16,13",       // M4 15"
-        "Mac17,3",        // M5 13" (J813, verified on the dev machine)
-    ];
-    const FANNED_PREFIXES: &[&str] = &["MacBookPro", "Macmini", "MacPro", "iMac"];
-    if FANLESS.contains(&model) {
-        Some(true)
-    } else if FANNED_PREFIXES.iter().any(|p| model.starts_with(p)) {
-        Some(false)
-    } else {
-        None
+    if model == "MacBookAir10,1"
+        || model.starts_with("MacBook8,")
+        || model.starts_with("MacBook9,")
+        || model.starts_with("MacBook10,")
+    {
+        return Some(true);
+    }
+    if model.starts_with("MacBookAir") {
+        // Intel MacBook Airs had a small fan; M1+ MacBookAir10,1 and Mac14..17 Airs are fanless.
+        return Some(false);
+    }
+    match oomtop_core::machine::mac_family(model)? {
+        "MacBook Air" => Some(true),
+        "MacBook Pro" | "Mac mini" | "Mac Studio" | "Mac Pro" | "iMac" | "iMac Pro" => Some(false),
+        _ => None,
     }
 }
 
@@ -552,14 +548,16 @@ pub fn apply_extras(part: &mut PartialSnapshot, x: Extras) {
         host.fanless = x.fanless.or(host.fanless);
     }
     if let Some(accs) = part.accelerators.as_mut() {
-        if let Some(a) = accs.iter_mut().find(|a| a.vendor == GpuVendor::Apple) {
+        if let Some(a) = accs.first_mut() {
             let g = x.gpu;
             if let Some(n) = g.name {
                 a.name = n;
             }
             a.util_pct = g.util_pct;
             a.mem_used = g.mem_used;
-            a.mem_total = Measured::unavailable("unified memory", "shares host RAM; see gpu_budget");
+            if a.unified {
+                a.mem_total = Measured::unavailable("unified memory", "shares host RAM; see gpu_budget");
+            }
             a.power_w = g.power_w;
             a.clock_mhz = g.clock_mhz;
             a.max_clock_mhz = g.max_clock_mhz;

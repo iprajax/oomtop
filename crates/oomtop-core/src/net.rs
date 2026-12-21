@@ -1305,6 +1305,13 @@ fn analyze_net(s: &Snapshot, mut net: Net) -> Net {
 
     // ---- findings ----
     let label_of = |l: &Listener| l.group_label.clone().unwrap_or_else(|| l.process.clone());
+    let subject_of = |role: ServerRole, label: &str| {
+        if label.eq_ignore_ascii_case(role.as_str()) {
+            article(role.as_str())
+        } else {
+            format!("{} {label}", article(role.as_str()))
+        }
+    };
     for l in &listeners {
         let exposed_role = matches!(
             l.role,
@@ -1330,8 +1337,8 @@ fn analyze_net(s: &Snapshot, mut net: Net) -> Net {
                 proto: l.proto,
                 port: Some(l.port),
                 sentence: format!(
-                    "{} {label} listens on all interfaces ({addr} port {}): any machine on your networks can reach it.",
-                    article(l.role.as_str()),
+                    "{} listens on all interfaces ({addr} port {}): any machine on your networks can reach it.",
+                    subject_of(l.role, &label),
                     l.port
                 ),
                 fix: Some(fix),
@@ -1355,8 +1362,8 @@ fn analyze_net(s: &Snapshot, mut net: Net) -> Net {
                 proto: l.proto,
                 port: Some(l.port),
                 sentence: format!(
-                    "{} {label} has listened on port {} for {} and has no client connected now.",
-                    article(l.role.as_str()),
+                    "{} has listened on port {} for {} and has no client connected now.",
+                    subject_of(l.role, &label),
                     l.port,
                     human_age(l.age_s.value.unwrap_or(0))
                 ),

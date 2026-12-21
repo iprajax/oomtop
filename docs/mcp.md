@@ -59,6 +59,7 @@ All tools return `structuredContent` (with an `outputSchema`) plus a JSON text c
 | `explain_slowdown` | — | ranked causes (swap storm, memory pressure, thermal throttling, low power…) with evidence |
 | `suggest_reclaim` | — | idle build daemons, orphans and idle model servers with estimated gains; **no side effects** |
 | `reclaim` | `group_ids` | only with `--allow-actions`; see below |
+| `reserve_memory` | `size`/`bytes`, `gpu_size`/`gpu_bytes`, `ttl_s`?, `owner`?, `note`?, `release`?, `list`? | only with `--allow-actions`; acquires, lists or releases short-lived cross-agent memory leases |
 
 `can_fit` is advisory: another process can take the memory between the answer and the load. Answers carry
 `as_of_ms`, `valid_for_s` (10) and `expires_at_ms`; call again right before loading. The calling agent's own

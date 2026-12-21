@@ -9,27 +9,27 @@ expression: styled(&buf)
   E2[|||                                     6.7%]  E5[                                        0.7%]  P8[|||||||||||||||||||||||||||||||||||||||93.1%]
 .aaabcccdddddddddddddddddddddddddddddddddddddaaaab.aaabddddddddddddddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffffffffffffffaaaaab
  Mem[||||||||||||||||||||||#######################################******============....20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab......................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddddggggggggggggaaaaaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab......................gggggggggggggggggggggggggggggggggggggggddddddhhhhhhhhhhhhaaaaaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||   6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||||||||||||||||||||||||||                                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu/metal 9.9G *compressed 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaaaaaaaa.....daaaaaaaaaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣀⣤⣤⣤⣶⣶⣶⣿⣿  ▲ +360M/min  forecast stable   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjeeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
-aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  1 Home 2 Processes 3 Models 1 [4 Sandboxes] 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network ▲1  ? help                   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.bbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbb.bbbbbbbbb.eeaaaaaaaa...................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
+aaaaa..........gggggggggggggggggggggg
+ oomtop  1 Home 2 Processes 3 Models 1 *4 Sandboxes  1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network ▲1 9 Clean 0 Tools  ? help   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+gggggggg.bbbbbb.bbbbbbbbbbb.bbbbbbbb.a.kkkkkkkkkkkkk.a.bbbbbbbbb.gggg.bbbbbbbbbb.bbbbb.bbbbbbbbb.ee.bbbbbbb.bbbbbbbaaaaaaaa...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
 ─ Sandboxes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 1 sandbox ─
 ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaa
    KIND           RUNTIME                   LABEL                                                                                                           HOST   CONFIG    GUEST STARTED BY
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+...aaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaa.aaaaaaaa.aaaaaaaa.aaaaaaaaaaaaaaaaaaaaa
  ▸ vm             virtualization.framework  Claude desktop VM                                                                                              ≥1.5G     4.0G      n/a Claude
-jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkk
+kkkllllllllllllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnllllllllllllllllllllll
 
 
 
@@ -55,17 +55,17 @@ ddaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
      ├ default                                         1.4G
 ...dddd
      │ └ web-7f9c           [|||||||||||||||||·······| 69% of 2.0G]
-...dddddd...................d.................dddddddb............d
+...dddddd...................d.................dddddddg............d
      │   ├ app              [|||||||||||||||||||||···| 86% of 1.5G  ~4 min]
-...dddddddd.................deeeeeeeeeeeeeeeeeeeeedddb............eeeeeeeed
+...dddddddd.................deeeeeeeeeeeeeeeeeeeeedddg............eeeeeeeed
      │   └ nginx            [||||····················| 18% of 512M]
-...dddddddd.................d....ddddddddddddddddddddb............d
+...dddddddd.................d....ddddddddddddddddddddg............d
      └ cache                                           256M
 ...dddd
        └ redis-0            [||||||||||||||||||||||||| 100% of 256M]
-...dddddd...................dffffffffffffffffffffffffb.............d
+...dddddd...................dffffffffffffffffffffffffg.............d
          └ redis            [||||||||||||||||||||||||| 100% of 256M]
-...dddddddd.................dffffffffffffffffffffffffb.............d
+...dddddddd.................dffffffffffffffffffffffffg.............d
    context docker-desktop: loopback https, not callable: cluster CA file could not be read
 dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
    context staging: not a local cluster: never contacted
@@ -104,15 +104,16 @@ ddaaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = dim reverse
-l = italic reverse
-m = reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = dim reverse
+m = italic reverse
+n = reverse

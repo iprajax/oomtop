@@ -9,53 +9,53 @@ expression: styled(&buf)
   E2[||                            6.7%]  E5[                              0.7%]  P8[|||||||||||||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddddddddddddaaaab.aaabddddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffffaaaaab
  Mem[|||||||||||||||||||##############################*****=========20.5G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab...................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddgggggggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab...................ggggggggggggggggggggggggggggggdddddhhhhhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[                                                                   0B/7.0G]  Load average: 3.20 2.74 2.41
-.aaabdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||||||||||||||                          58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Running at 45% speed — thermal pressure heavy, on battery (29%). Plug in or pause heavy work.
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
-aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
+aaaaa..........gggggggggggggggggggggg
  MEM |apps 6.0G #gpu/metal 9.9G *compressed 1.6G =wired 3.0G .cache 3.8G free 9.0G avail 14.0G
-aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaaaaaaaa.....daaaaaaaaaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 0B / 7.0G  ⠀⠀⠀⠀⠀⠀⠀⠀⠀⠀  ● -60.0M/min  forecast stable   headroom 1.2G
-aaaaaaiiiiiiiii............ccccccccccccccaaaaaaaaaaaaaaaaa
- oomtop  [1 Home] 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 6 Timeline 7 Map 8 Network  ? help         mode throttle  ● Normal  45% speed  ■ hot  bat 29%
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbbbbbbbb.bbbbb.bbbbbbbbbaaaaaaaa.........aaaaaaaaaaaaa..cccccccc..eeeeeeeee..fffff
+aaaaaajjjjjjjjj............ccccccccccccccaaaaaaaaaaaaaaaaa
+ oomtop  *1 Home  2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 6 Timeline 7 Map 8 Network 9 Clean 0 Tools  ? help  mode throttle  ● Normal  45% speed  ■ hot
+gggggggg.kkkkkkkk.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbbbbbbbb.bbbbb.bbbbbbbbb.bbbbbbb.bbbbbbbaaaaaaaa..aaaaaaaaaaaaa..cccccccc..eeeeeeeee..fffff
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  idle    Claude Code ×4  1.4G
 
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                              KIND    STATE               MEM  TREND           CPU  TAG            BECAUSE ▼
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaaaaaaaa.aaaaaa..aaaaaaaaaaaaa..gggggggggggggggggggggggggggggggggggggg
  ▸ sd-server · qwen-image-studio (2)                 model                      9.9G  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    85%                 because: holds 41% of RAM
-jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmlllllllllllllllllllllllllllllllllllllllllllllllllllllll
+kkklllllllllllllllllllllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
    Claude Code · 3f2a (2)                            agent                      350M  ⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼⣶     4%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Google Chrome (14)                                app                        2.9G  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     6%                 because: holds 12% of RAM
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    clang                                             other                      120M  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    30%
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude desktop VM                                 sandbox                   ≥1.5G  ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶     2%  sandbox        because: sandbox · started by Claude
-bbbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaa..............................iiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaa..............................jjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    ChatGPT / Codex (6)                               app                        1.0G  ⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦     2%
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude                                            app                        420M  ⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼     1%
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · d4e5 (2)                            agent                      383M  ⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼⣦     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · a90b (2)                            agent                      372M  ⣦⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    WindowServer                                      system                     410M  ⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦⣷     6%  protected
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · 7c11 (2)                            agent                      361M  ⣄⣦⣰⣦⣰⣤⣶⣼⣦⣼⣦⣷     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    oomtop (this)                                     other                     22.0M  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     1%  this
-bbb.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-
-
+ggg.................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
@@ -76,15 +76,16 @@ aaaaaaaaaaaaaaaaaaaaaaaaaa
 .bbb........bbb...........bbb.......bbb........bbb.........bbb...........bbb
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = bold italic reverse
-l = dim reverse
-m = reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = bold italic reverse
+m = dim reverse
+n = reverse

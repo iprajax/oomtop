@@ -62,7 +62,7 @@ Wide layout (≥ 140 columns):
 │ Tight on memory — 1.2 GB headroom. sd-server holds 9.9 GB; 2 idle build daemons could free 5.9 GB.  [r]  │
 │ MEM |apps 11.2 #gpu/metal 9.9 *compressed 1.6 =wired 3.0 .cache 3.8 free 0.1 avail 3.1                   │
 │ SWAP 6.1 / 7.0 GB  ▲ 87% full  ▁▂▃▅▆▇  ▲ +420 MB/min   headroom 1.2G   PSI mem 31%                       │
-│ oomtop  [1 Home] 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline    ▲ Pressure  72% speed  bat 29% │
+│ oomtop  *1 Home 2 Processes 3 Models 4 Sandboxes 5 Reclaim 6 Timeline     ▲ Pressure  72% speed  bat 29% │
 ├─ Your things ────────────────────────────────────────────────────────────────────────────────────────────┤
 │ ★ sd-server · qwen-image-studio   9.9 GB  generating 3/6 · 8.1 s/step     ★ Claude Code ×4   1.4 GB      │
 ├─ Ranked ───────────────────────────────────────────────────────────────── /  filter · : command · i why ─┤
@@ -88,7 +88,7 @@ two to four in standard ones (more when there are many cores), one aggregate `CP
 before per-core data exists; terminals under 16 rows get a single `CPU[…] Mem[…] Swp[…]` row. `appearance.header`
 without `"meters"` brings back the v0.2 header (segmented `MEM ▕…▏` bar, CPU/GPU mini-bars).
 
-**Tab row** (htop's "Main" row): views `[1 Home] 2 Processes … 7 Map 8 Network` on the left, machine name and
+**Tab row** (htop's "Main" row): views `*1 Home 2 Processes … 7 Map 8 Network` on the left (tabs in the key color, the open one starred and inverted), machine name and
 state badges on the right; a
 `by owner` badge while a grouping (`b`) is active. **The only bar** (0.2.3): each tab carries a badge when its
 view holds something worth opening — `3 Models 1`, `4 Sandboxes 9`, `5 Reclaim 3.0G` (≥ 100 MB that can be
@@ -119,6 +119,10 @@ for a labelled tile share one bucket that says none of them matters alone: "269 
 (the total when narrow; "N more" or "+N" when "N smaller" would be clipped). A caption row under
 the map says what is selected and why it matters (top staleness evidence or the "because"). The selection is the
 app's: `x` / `z` / `r` act on it with the usual confirmation; clicking a rectangle selects it (again: zoom).
+Inside a group's tile, under its name and size, its processes are nested boxes drawn in Braille (2 × 4 dots a
+cell, so Terminal.app, tmux and SSH all show them): area = the process's memory, same-named processes share
+one box (`Google Chrome Helper (Renderer) ×13`), the name and size are printed when they fit, at most 12
+boxes (the rest share one, `+N`), hatching shows through. Not drawn with `--ascii`.
 
 **8 Network.** Findings first, exposed listeners before idle ones (sentence + fix when wide); with none, the
 answer `oomtop ports` gives ("no dev server, model server or container is reachable from your network; 3 other
@@ -127,8 +131,13 @@ servers, servers with a role, your processes, apps, the system, unix sockets las
 (PORT, PROTO, OWNER, SCOPE — `▲ all interfaces` is a warning in words —, CLIENTS, AGE, ROLE); tunnels; and a
 "Who talks to whom" client × server matrix (beside the ports from 160 columns, below them otherwise). `enter`
 moves the arrows into the matrix and back; the selected cell is named in words ("Claude Code → sd-server: 1
-connection (tcp port 7860)"); a click selects a cell. When no socket data was collected the view says so and
-points at `oomtop doctor` — nothing is guessed.
+connection (tcp port 7860)"); a click selects a cell. A "Graph" panel draws the same network as nodes and
+links in Braille (under the matrix from 160 columns, beside it from 100): each group that listens or connects is
+a circle whose area is its memory, a line is a live connection (double from 3 connections, `×n` at its middle),
+and a dashed line from a `▲ network` node marks a port reachable from the network. The layout is a force layout
+(D3-style: repulsion, links, gravity) from a fixed start, so the same network draws the same picture on every
+refresh. The selected port's owner is filled and marked `▸`. When no socket data was collected the view says so
+and points at `oomtop doctor` — nothing is guessed.
 
 **4 Sandboxes** keeps its list and adds an isolation panel: a cluster tree (cluster → node → namespace → pod →
 container) with usage/limit gauges and the forecast ETA, kube contexts that were not read and why ("no
@@ -327,7 +336,8 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 |---|---|
 | Move | `↑↓` / `jk` move · `enter` / `→` / `l` expand · `←` / `h` collapse · `g`/`G` top/bottom · `PgUp`/`PgDn`, `Ctrl-U`/`Ctrl-D` page (every preset; vim adds `Ctrl-B`/`Ctrl-F`) |
 | Details | The details pane scrolls on its own, like a split pane: the mouse wheel over it moves the details and never the list, `K`/`J` from the keyboard; its rule says `↑ N more · ↓ N more` when it does not fit, and another row's details start at the top. The details overlay (`enter` in narrower layouts) is a pager: `jk`, `space`, `Ctrl-D`/`Ctrl-U`, `g`/`G`, the wheel anywhere; `esc` closes. Help pages the same way; any other key closes it |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next |
+| Hide system | `.` hides system groups and protected processes (kernel_task, WindowServer, launchd, …) from Home, Map and Processes and saves it (`general.show_system`); the list rule says "12 system hidden (4.2G, . shows)"; a filter or a pin still shows them; `.` again brings them back |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next · `↑` from the first row (or off the Map's top edge) moves onto the tabs (`◂7 Map▸`): `←`/`→` switch views there, `↓`/`enter`/`esc` return |
 | Time and place | `b` group by owner → project → kind → sandbox → cohort → off · `v` timeline mode (list → lifelines → strata) · `s` strata streamgraph on/off · Map: arrows between rectangles, `enter` zoom, `esc` out · Network: `enter` matrix ↔ ports · Strata: `←`/`→` brush, `<`/`>` brush width |
 | Find | `/` filter · `:` command · `Ctrl-K` palette |
 | Act (always confirm) | `x` stop · `z` suspend/resume (CPU relief only) |

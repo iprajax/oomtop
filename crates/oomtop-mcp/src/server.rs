@@ -387,6 +387,23 @@ impl Server {
                 reject_unknown(args, &["group_ids"])?;
                 self.reclaim(id, args, peer)
             }
+            tools::RESERVE_MEMORY if self.opts.allow_actions => {
+                reject_unknown(
+                    args,
+                    &[
+                        "bytes",
+                        "size",
+                        "gpu_bytes",
+                        "gpu_size",
+                        "ttl_s",
+                        "owner",
+                        "note",
+                        "release",
+                        "list",
+                    ],
+                )?;
+                self.reserve_memory(args)
+            }
             other => Err(ToolFailure::Protocol(
                 INVALID_PARAMS,
                 format!("Unknown tool: {other}"),
@@ -454,7 +471,130 @@ impl Server {
     }
 
     fn headroom(&self, s: &Snapshot) -> Headroom {
-        compute(s, &self.opts.provider.headroom_config())
+        let mut h = compute(s, &self.opts.provider.headroom_config());
+        let leases = self.opts.provider.active_reservations(s.taken_at_ms);
+        oomtop_core::can_fit::apply_reservations(&mut h, &leases, s.taken_at_ms);
+        h
+    }
+
+    fn reserve_memory(&mut self, args: &Map<String, Value>) -> ToolResult {
+        if let Some(rel) = args.get("release").and_then(Value::as_str) {
+            let count = self
+                .opts
+                .provider
+                .release_reservation(rel)
+                .map_err(ToolFailure::Error)?;
+            let s = export_snapshot(&self.sample());
+            let h = self.headroom(&s);
+            let active = self.opts.provider.active_reservations(s.taken_at_ms);
+            let summary = format!(
+                "Released {count} reservation(s) matching {:?}; {} active remaining.",
+                redact_text(rel),
+                active.len()
+            );
+            return Ok(json!({
+                "schema_version": s.schema_version,
+                "as_of_ms": s.taken_at_ms,
+                "summary": summary,
+                "action": "released",
+                "reservation": Value::Null,
+                "released_count": count,
+                "active": active,
+                "headroom_after": h.headroom,
+            }));
+        }
+
+        let list_only = args.get("list").and_then(Value::as_bool).unwrap_or(false);
+        let bytes = match (args.get("bytes"), args.get("size")) {
+            (Some(v), _) if !v.is_null() => Some(
+                v.as_u64()
+                    .ok_or_else(|| ToolFailure::Error("bytes must be a non-negative integer".into()))?,
+            ),
+            (_, Some(v)) if !v.is_null() => {
+                let s = v
+                    .as_str()
+                    .ok_or_else(|| ToolFailure::Error("size must be a string".into()))?;
+                Some(parse_bytes(s).map_err(|e| ToolFailure::Error(format!("size {s:?}: {e}")))?)
+            }
+            _ => None,
+        };
+        let gpu_bytes = match (args.get("gpu_bytes"), args.get("gpu_size")) {
+            (Some(v), _) if !v.is_null() => Some(
+                v.as_u64()
+                    .ok_or_else(|| ToolFailure::Error("gpu_bytes must be a non-negative integer".into()))?,
+            ),
+            (_, Some(v)) if !v.is_null() => {
+                let s = v
+                    .as_str()
+                    .ok_or_else(|| ToolFailure::Error("gpu_size must be a string".into()))?;
+                Some(parse_bytes(s).map_err(|e| ToolFailure::Error(format!("gpu_size {s:?}: {e}")))?)
+            }
+            _ => None,
+        };
+
+        if list_only || (bytes.is_none() && gpu_bytes.is_none()) {
+            let s = export_snapshot(&self.sample());
+            let h = self.headroom(&s);
+            let active = self.opts.provider.active_reservations(s.taken_at_ms);
+            let summary = format!("{} active memory reservation(s).", active.len());
+            return Ok(json!({
+                "schema_version": s.schema_version,
+                "as_of_ms": s.taken_at_ms,
+                "summary": summary,
+                "action": "listed",
+                "reservation": Value::Null,
+                "released_count": 0,
+                "active": active,
+                "headroom_after": h.headroom,
+            }));
+        }
+
+        let b = bytes.unwrap_or(0);
+        let gb = gpu_bytes.unwrap_or(0);
+        if b == 0 && gb == 0 {
+            return Err(ToolFailure::Error(
+                "reserve_memory requires bytes/size or gpu_bytes/gpu_size > 0".into(),
+            ));
+        }
+        let ttl_s = match args.get("ttl_s") {
+            None | Some(Value::Null) => 60,
+            Some(v) => v
+                .as_u64()
+                .filter(|&t| (5..=3600).contains(&t))
+                .ok_or_else(|| ToolFailure::Error("ttl_s must be an integer 5..=3600".into()))?,
+        };
+        let owner = args
+            .get("owner")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| self.session.client_name.clone())
+            .unwrap_or_else(|| "mcp-agent".into());
+        let note = args.get("note").and_then(Value::as_str).unwrap_or("");
+        let lease = self
+            .opts
+            .provider
+            .reserve_memory(&owner, b, gb, ttl_s, note)
+            .map_err(ToolFailure::Error)?;
+        let s = export_snapshot(&self.sample());
+        let h = self.headroom(&s);
+        let active = self.opts.provider.active_reservations(s.taken_at_ms);
+        let summary = format!(
+            "Reserved {} for {} (id {}, TTL {}s).",
+            amount(self.opts.units, b.max(gb)),
+            lease.owner,
+            lease.id,
+            ttl_s
+        );
+        Ok(json!({
+            "schema_version": s.schema_version,
+            "as_of_ms": s.taken_at_ms,
+            "summary": summary,
+            "action": "reserved",
+            "reservation": lease,
+            "released_count": 0,
+            "active": active,
+            "headroom_after": h.headroom,
+        }))
     }
 
     // -----------------------------------------------------------------------------------------------------
@@ -524,9 +664,9 @@ impl Server {
                 }
             }
         };
-        let gpu_resident = match args.get("gpu_resident") {
-            None | Some(Value::Null) => false,
-            Some(v) => v.as_bool().ok_or("gpu_resident must be a boolean")?,
+        let explicit_gpu = match args.get("gpu_resident") {
+            None | Some(Value::Null) => None,
+            Some(v) => Some(v.as_bool().ok_or("gpu_resident must be a boolean")?),
         };
         let label = match args.get("label") {
             None | Some(Value::Null) => None,
@@ -535,18 +675,28 @@ impl Server {
         let label = label.or_else(|| match source {
             "model_path" => args["model_path"]
                 .as_str()
-                .map(|p| redact_text(p.rsplit('/').next().unwrap_or(p))),
+                .map(|p| redact_text(p.rsplit(['/', '\\']).next().unwrap_or(p))),
             _ => None,
         });
-        let need = Need {
-            bytes,
-            gpu_bytes: gpu_resident.then_some(bytes),
-            label,
-        };
         let raw = self.sample();
         let caller = self.exported_caller_groups(&raw);
         let s = export_snapshot(&raw);
         let h = self.headroom(&s);
+        // For `model_path`, default `gpu_resident` to auto (like `oomtop headroom --model --offload auto`)
+        // so Metal / VRAM budgets are checked automatically when an accelerator is present.
+        let gpu_resident = explicit_gpu.unwrap_or_else(|| {
+            source == "model_path" && (h.unified_memory || h.gpu.iter().any(|g| g.headroom.is_some()))
+        });
+        let host_bytes = if source == "model_path" && gpu_resident && !h.unified_memory {
+            (bytes / 10).max(512 * 1024 * 1024).min(bytes)
+        } else {
+            bytes
+        };
+        let need = Need {
+            bytes: host_bytes,
+            gpu_bytes: gpu_resident.then_some(bytes),
+            label,
+        };
         let cands = self.candidates(&s, &caller);
         let mut a = can_fit(&need, &h, &cands);
         let u = self.opts.units;

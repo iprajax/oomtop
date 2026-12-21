@@ -43,6 +43,8 @@ pub enum HitTarget {
     Chip(String),
     /// A function-key bar item: runs the keymap action.
     Action(String),
+    /// A clickable table column header: sorts by that column's data type and toggles asc/desc on repeat clicks.
+    SortColumn(String),
 }
 
 /// Screen regions from the last frame.

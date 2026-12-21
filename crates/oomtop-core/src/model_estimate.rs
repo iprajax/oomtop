@@ -552,6 +552,8 @@ impl LlmDims {
     }
 
     /// From a Hugging Face `config.json` (also looks inside `text_config` for multimodal models).
+    /// Supports standard MHA/GQA, DeepSeek/Kimi Multi-Head Latent Attention (`kv_lora_rank` +
+    /// `qk_rope_head_dim`), and hybrid SSM/Mamba/Gated-DeltaNet `layer_types` configs.
     pub fn from_hf_config(json: &str) -> Option<LlmDims> {
         let root: serde_json::Value = serde_json::from_str(json).ok()?;
         let cfg = root
@@ -562,6 +564,50 @@ impl LlmDims {
         let n_layers = get("num_hidden_layers")
             .or_else(|| get("n_layer"))
             .filter(|l| *l > 0 && *l <= MAX_LAYERS)?;
+        let context_length = get("max_position_embeddings").or_else(|| get("n_positions"));
+
+        // Hybrid attention + SSM/Mamba/DeltaNet models (`layer_types` / `layers_block_type`):
+        // non-attention layers carry fixed-size recurrent state rather than per-token KV cache.
+        let attn_layers = cfg
+            .get("layer_types")
+            .or_else(|| cfg.get("layers_block_type"))
+            .and_then(|v| v.as_array())
+            .filter(|arr| !arr.is_empty())
+            .map(|arr| {
+                arr.iter()
+                    .filter(|t| {
+                        let s = t.as_str().unwrap_or("attention").to_ascii_lowercase();
+                        !matches!(
+                            s.as_str(),
+                            "mamba"
+                                | "mamba2"
+                                | "ssm"
+                                | "linear_attention"
+                                | "gated_deltanet"
+                                | "deltanet"
+                                | "conv"
+                                | "shortconv"
+                        )
+                    })
+                    .count() as u64
+            })
+            .filter(|&c| c > 0 && c <= n_layers)
+            .unwrap_or(n_layers);
+
+        // Multi-Head Latent Attention (DeepSeek-V2/V3/R1, Kimi): compressed KV latent vector per token per
+        // layer has size `kv_lora_rank + qk_rope_head_dim` (1 effective latent KV head).
+        if let Some(lora_rank) = get("kv_lora_rank").filter(|&r| r > 0) {
+            let rope_dim = get("qk_rope_head_dim").unwrap_or(64);
+            return Some(LlmDims {
+                n_layers,
+                kv_heads_sum: attn_layers,
+                n_kv_heads: 1,
+                key_length: lora_rank,
+                value_length: rope_dim,
+                context_length,
+            });
+        }
+
         let heads = get("num_attention_heads")
             .or_else(|| get("n_head"))
             .filter(|h| *h > 0)?;
@@ -570,13 +616,14 @@ impl LlmDims {
         let head_dim = get("head_dim")
             .or_else(|| hidden.map(|h| h / heads))
             .filter(|d| *d > 0)?;
+        let value_dim = get("v_head_dim").filter(|&d| d > 0).unwrap_or(head_dim);
         Some(LlmDims {
             n_layers,
-            kv_heads_sum: n_layers.saturating_mul(kv),
+            kv_heads_sum: attn_layers.saturating_mul(kv),
             n_kv_heads: kv,
             key_length: head_dim,
-            value_length: head_dim,
-            context_length: get("max_position_embeddings").or_else(|| get("n_positions")),
+            value_length: value_dim,
+            context_length,
         })
     }
 

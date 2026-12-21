@@ -20,8 +20,8 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa
+ oomtop  *1 Home  2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+bbbbbbbb.eeeeeeee.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ..aaaaaaaaaaaa
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -30,6 +30,8 @@ bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbb
 
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ..aaaaaaa................................................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                                    KIND    STATE               MEM  TREND     CPU  TAG
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaa.aaaaaa..aaaaaaaaaaaaa
  ▸ sd-server · qwen-image-studio (2)                       model   generating 3/6     9.9G  ⣰⣦⣰⣄⣷⣼    85%
 eeefffffffffffffffffffffffffffffffffffffffffffffffffffffffgggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhggggggggggggggg
    KotlinCompileDaemon                                     daemon  idle 6h35m         3.0G  ⣶⣄⣦⣸⣦⣷     0%  ● reclaimable
@@ -60,8 +62,6 @@ bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    oomtop (this)                                           other                     22.0M  ⣰⣄⣷⣼⣦⣼     1%  this
 bbb.......................................................aaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-
-
 
 
 

@@ -61,6 +61,15 @@ match.script = ["**/@google/gemini-cli/**", "**/gemini-cli/bundle/gemini.js"]
 match.env = ["GEMINI_CLI"]
 
 [[group]]
+id = "builtin:antigravity"
+kind = "agent_session"
+label = "Antigravity"
+match.exe = ["agy", "antigravity-cli", "**/antigravity-cli/**"]
+match.script = ["**/antigravity-cli/**"]
+match.env = ["ANTIGRAVITY_CLI", "ANTIGRAVITY_SESSION_ID"]
+session_key = "env:ANTIGRAVITY_SESSION_ID"
+
+[[group]]
 id = "builtin:aider"
 kind = "agent_session"
 label = "Aider"
@@ -296,6 +305,20 @@ label = "VMware VM"
 match.exe = ["vmware-vmx"]
 
 [[group]]
+id = "builtin:wsl-vm"
+kind = "sandbox"
+label = "WSL2 VM"
+match.exe = ["vmmemWSL", "vmmem"]
+match.name = ["vmmemWSL", "vmmem"]
+
+[[group]]
+id = "builtin:hyperv-vm"
+kind = "sandbox"
+label = "Hyper-V VM"
+match.exe = ["vmwp"]
+match.name = ["vmwp", "vmwp.exe"]
+
+[[group]]
 id = "builtin:bubblewrap"
 kind = "sandbox"
 label = "bubblewrap sandbox"
@@ -448,7 +471,14 @@ exclude.exe = ["**/*.app/**"]
 id = "builtin:chrome"
 kind = "app"
 label = "Google Chrome"
-match.exe = ["/opt/google/chrome/chrome", "/opt/google/chrome*/chrome"]
+match.exe = ["/opt/google/chrome/chrome", "/opt/google/chrome*/chrome", "**/Google/Chrome/Application/chrome.exe"]
+
+[[group]]
+id = "builtin:edge"
+kind = "app"
+label = "Microsoft Edge"
+match.exe = ["msedge", "**/Microsoft/Edge/Application/msedge.exe"]
+exclude.exe = ["**/*.app/**"]
 
 [[group]]
 id = "builtin:chromium"
@@ -461,19 +491,19 @@ exclude.exe = ["**/*.app/**"]
 id = "builtin:vscode"
 kind = "app"
 label = "VS Code"
-match.exe = ["/usr/share/code/code", "/usr/share/code-insiders/code-insiders", "**/VSCode-linux-*/code", "/opt/visual-studio-code/code", "**/snap/code/*/usr/share/code/code"]
+match.exe = ["/usr/share/code/code", "/usr/share/code-insiders/code-insiders", "**/VSCode-linux-*/code", "/opt/visual-studio-code/code", "**/snap/code/*/usr/share/code/code", "**/Microsoft VS Code/Code.exe", "**/Microsoft VS Code Insiders/Code - Insiders.exe"]
 
 [[group]]
 id = "builtin:cursor"
 kind = "app"
 label = "Cursor"
-match.exe = ["/opt/cursor/cursor", "/usr/share/cursor/cursor", "**/Cursor-*.AppImage", "**/squashfs-root/cursor"]
+match.exe = ["/opt/cursor/cursor", "/usr/share/cursor/cursor", "**/Cursor-*.AppImage", "**/squashfs-root/cursor", "**/Programs/cursor/Cursor.exe", "**/Cursor/Cursor.exe"]
 
 [[group]]
 id = "builtin:slack"
 kind = "app"
 label = "Slack"
-match.exe = ["/usr/lib/slack/slack", "/usr/share/slack/slack", "**/snap/slack/*/usr/lib/slack/slack"]
+match.exe = ["/usr/lib/slack/slack", "/usr/share/slack/slack", "**/snap/slack/*/usr/lib/slack/slack", "**/slack/app-*/slack.exe"]
 
 [[group]]
 id = "builtin:jetbrains"
@@ -548,4 +578,26 @@ id = "builtin:desktop-shell"
 kind = "system"
 label = "desktop shell"
 match.name = ["gnome-shell", "kwin_wayland", "kwin_x11", "plasmashell", "mutter", "sway", "Hyprland", "weston", "niri", "labwc", "cosmic-comp"]
+protected = true
+
+[[group]]
+id = "builtin:windows-kernel"
+kind = "system"
+label = "Windows kernel & memory"
+match.name = ["System", "Registry", "MemCompression", "Memory Compression", "Secure System"]
+protected = true
+
+[[group]]
+id = "builtin:windows-core"
+kind = "system"
+label = "Windows core services"
+match.name = ["smss", "csrss", "wininit", "services", "lsass", "lsm", "svchost", "winlogon", "fontdrvhost", "dwm", "sihost", "ctfmon"]
+protected = true
+
+[[group]]
+id = "builtin:windows-shell"
+kind = "system"
+label = "Windows Explorer"
+match.name = ["explorer"]
+match.exe = ["**/Windows/explorer.exe"]
 protected = true

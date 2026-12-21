@@ -6,7 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 readme = "../../README.md"
 documentation = "https://docs.rs/oomtop-adapters"
@@ -21,8 +20,10 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 rustls = { workspace = true }
 base64 = { workspace = true }
-libc = { workspace = true }
 sha2 = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = { workspace = true }
 
 [dev-dependencies]
 tiny_http = { workspace = true }

@@ -21,19 +21,23 @@
 pub mod decode;
 pub mod gpu;
 pub mod host;
+#[cfg(unix)]
 pub mod net;
 pub mod ns;
+#[cfg(unix)]
 pub mod nvml;
 pub mod oom;
 pub mod parse;
+#[cfg(unix)]
 pub mod procs;
 pub mod smaps;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
 pub use decode::{decode_full, enrich, replay_full};
 pub use host::LinuxHostSource;
+#[cfg(unix)]
 pub use procs::LinuxProcSource;
 
 use crate::raw::LinuxFilesRaw;
@@ -64,6 +68,7 @@ pub mod keys {
 }
 
 /// `sysconf(_SC_CLK_TCK)`, 100 when unknown.
+#[cfg(unix)]
 pub fn clk_tck() -> u64 {
     // SAFETY: sysconf is always safe to call.
     let v = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
@@ -72,6 +77,11 @@ pub fn clk_tck() -> u64 {
     } else {
         100
     }
+}
+
+#[cfg(not(unix))]
+pub fn clk_tck() -> u64 {
+    100
 }
 
 static SYSTEM_BTIME: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
@@ -115,6 +125,7 @@ pub fn rotate_from(pids: &mut [u32], resume_at: Option<u32>) {
 }
 
 /// `sysconf(_SC_PAGESIZE)`, 4096 when unknown.
+#[cfg(unix)]
 pub fn page_size() -> u64 {
     // SAFETY: sysconf is always safe to call.
     let v = unsafe { libc::sysconf(libc::_SC_PAGESIZE) };
@@ -123,6 +134,11 @@ pub fn page_size() -> u64 {
     } else {
         4096
     }
+}
+
+#[cfg(not(unix))]
+pub fn page_size() -> u64 {
+    4096
 }
 
 /// Where the Sources read from.
@@ -200,13 +216,19 @@ pub fn io_reason(e: &std::io::Error) -> String {
     match e.kind() {
         std::io::ErrorKind::PermissionDenied => "permission denied".into(),
         std::io::ErrorKind::NotFound => "not found".into(),
-        _ => match e.raw_os_error() {
-            Some(libc::ENODATA) => "no data".into(),
-            Some(libc::EINVAL) => "invalid argument".into(),
-            Some(libc::EIO) => "i/o error".into(),
-            Some(libc::ESRCH) => "no such process".into(),
-            _ => e.to_string(),
-        },
+        _ => {
+            #[cfg(unix)]
+            {
+                match e.raw_os_error() {
+                    Some(libc::ENODATA) => return "no data".into(),
+                    Some(libc::EINVAL) => return "invalid argument".into(),
+                    Some(libc::EIO) => return "i/o error".into(),
+                    Some(libc::ESRCH) => return "no such process".into(),
+                    _ => {}
+                }
+            }
+            e.to_string()
+        }
     }
 }
 
@@ -296,6 +318,7 @@ impl<'a> Reader<'a> {
     }
 
     /// readlink `/proc/<rel>` stored as the target.
+    #[cfg_attr(not(unix), allow(dead_code))]
     pub fn proc_link(&mut self, rel: &str) -> Option<String> {
         let t = std::fs::read_link(self.roots.proc_path(rel)).ok()?;
         let t = t.to_string_lossy().into_owned();

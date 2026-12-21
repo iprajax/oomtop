@@ -9,21 +9,21 @@ expression: styled(&buf)
   E2[|||                                     6.7%]  E5[                                        0.7%]  P8[|||||||||||||||||||||||||||||||||||||||93.1%]
 .aaabcccdddddddddddddddddddddddddddddddddddddaaaab.aaabddddddddddddddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffffffffffffffaaaaab
  Mem[||||||||||||||||||||||#######################################******============....20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab......................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddddggggggggggggaaaaaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab......................gggggggggggggggggggggggggggggggggggggggddddddhhhhhhhhhhhhaaaaaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||   6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||||||||||||||||||||||||||                                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu/metal 9.9G *compressed 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaaaaaaaa.....daaaaaaaaaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣀⣤⣤⣤⣶⣶⣶⣿⣿  ▲ +360M/min  forecast stable   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjeeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
-aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  [1 Home] 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network ▲1  ? help                   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbb.bbbbbbbbb.eeaaaaaaaa...................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
+aaaaa..........gggggggggggggggggggggg
+ oomtop  *1 Home  2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network ▲1 9 Clean 0 Tools  ? help   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+gggggggg.kkkkkkkk.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.gggg.bbbbbbbbbb.bbbbb.bbbbbbbbb.ee.bbbbbbb.bbbbbbbaaaaaaaa...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×3  1.1G
@@ -32,38 +32,38 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-   NAME                                                     KIND    STATE               MEM  HISTORY         CPU   AGE   DUTY    RENT  STALE   TAG            BECAUSE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                                     KIND    STATE               MEM  HISTORY         CPU   AGE   DUTY    RENT  STALE   TAG            BECAUSE ▼
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaaaaaaaa.aaaaaa.aaaaa.aaaaaa.aaaaaaa..aaaaaa..aaaaaaaaaaaaa..gggggggggggggggggggggggggggggggggggggggggg
  ▸ sd-server · qwen-image-studio (2)                        model   generating 3/6     9.9G  ▆▆▆▇▆▆▇▇▇▇▓▓    85%    1d    76%                                 because: holds 41% of RAM
-jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmjjjjjjjjjjjjmmmmmmmllllllmmmmmmmmmmmmmmmlllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
+kkkllllllllllllllllllllllllllllllllllllllllllllllllllllllllmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnkkkkkkkkkkkknnnnnnnmmmmmmnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
    KotlinCompileDaemon                                      daemon  idle 6h35m         3.0G  ▅▆▇▇▅▆▇▇▆▇▓▓     0%    5d  <0.1%    19.8  ░ 0.37  ● reclaimable  because: idle cost · pressure
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    GradleDaemon 9.8                                         daemon  idle 3h40m         2.9G  ▆▆▇▆▇▇▇▇▓▓▓▇     0%    3d  <0.1%    10.6          ● reclaimable  because: idle cost · pressure
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Google Chrome (14)                                       app                        2.9G  ▅▆▆▇▆▆▆▇▇▇▇▓     6%    4d    49%                                 because: holds 12% of RAM
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · d4e5 (2)                                   agent                      383M  ▇▅▅▆▇▆▆▇▓▇▇▓     0%   40m   8.0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude desktop VM                                        sandbox                   ≥1.5G  ▅▆▇▅▅▆▇▆▆▇▓▇     2%    2d   1.2%                  sandbox        because: sandbox · started by Claude
-bbbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaajjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    clang                                                    other                      120M  ▅▆▆▇▆▆▆▇▇▇▇▓    30%    4m    85%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    ChatGPT / Codex (6)                                      app                        1.0G  ▆▇▆▆▇▇▇▇▓▓▓▓     2%    6h   4.8%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    chrome-headless-shell                                    other   ▲ orphan           450M  ▇▆▅▆▇▇▆▇▓▓▇▓     0%    9h  <0.1%     0.3  ▒ 0.60  ● reclaimable  because: orphan · idle cost
-bbb........................................................aaaaaaaaeeeeeeeeeeeeeee...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaeeeeeeeeeeeeeee...........gggggggggggg.......aaaaaa...............aaaaaaaacccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude                                                   app                        420M  ▆▇▆▆▆▇▇▇▇▓▇▓     1%    2d   1.2%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · 3f2a (2)                                   agent                      350M  ▅▆▇▇▅▆▇▇▆▇▓▓     4%    2h   5.0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    ssh                                                      other   idle 3h            9.0M  ▅▆▇▅▅▆▇▆▆▇▓▇     0%    3h  <0.1%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · a90b (2)                                   agent                      372M  ▆▆▆▇▆▆▇▇▇▇▓▓     0%   20h   0.6%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    WindowServer                                             system                     410M  ▆▆▇▆▇▆▇▇▓▇▓▓     6%   58d   6.0%                  protected
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    oomtop (this)                                            other                     22.0M  ▆▆▇▆▇▇▇▇▓▓▓▇     1%    1m   0.9%                  this
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa...........bbbbbbbbbbbb.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa...........gggggggggggg.......aaaaaa...............aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
@@ -104,15 +104,16 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 .bbb........bbb...........bbb.......bbb........bbb.........bbb...........bbb
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = bold italic reverse
-l = dim reverse
-m = reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = bold italic reverse
+m = dim reverse
+n = reverse

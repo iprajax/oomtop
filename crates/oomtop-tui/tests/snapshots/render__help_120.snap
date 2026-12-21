@@ -1,6 +1,5 @@
 ---
 source: crates/oomtop-tui/tests/render.rs
-assertion_line: 194
 expression: styled(&buf)
 ---
   E0[|||||              21.5%]  E3[                    2.0%]  P6[||||||||||         42.4%]  P9[|||                11.8%]
@@ -10,81 +9,82 @@ expression: styled(&buf)
   E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........eeeeeeeeee..eeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  *1 Home  2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+gggggggg.kkkkkkkk.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.gggg.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa....eeeeeeeeee
 ─ You╭ Help · j/k space g/G scroll · any other key closes ────────────────────────────────────────────────────────╮─────
-ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
+ddaaaggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggddddd
  sd-s│Getting around                                                                                              │
-.....bbbbbbbbbbbbbbb..............................................................................................b
- ▲ Le│  1–8 · click a tab     switch view; a tab's badge says what is inside (5 Reclaim 3.0G, 8 Network ▲1)       │
-eeeeebbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................beeeee
-─ Ran│  esc                   back: closes what is open, then returns to the previous view, like a browser        │why ─
-ddaaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+.....ggggggggggggggg..............................................................................................g
+ ▲ Le│  1–9, 0 · click a tab  switch view; 9 Clean sweeps RAM/disk/VMs, 0 Tools opens Startup, Slimmer, Guard,    │
+eeeeegbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................geeeee
+─ Ran│Doctor…                                                                                                     │why ─
+ddaaag............................................................................................................gaaaaa
+   NA│  esc                   back: closes what is open, then returns to the previous view, like a browser        │
+...aagbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
  ▸ sd│                                                                                                            │
-jjjkkb............................................................................................................blllll
+kkkllg............................................................................................................gmmmmm
    Ko│Keys (from your keymap)                                                                                     │mable
-bbbaabbbbbbbbbbbbbbbbbbbbbbbb.....................................................................................bccccc
+gggaagggggggggggggggggggggggg.....................................................................................gccccc
    Gr│  up / k                move up                                                                             │mable
-bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
+gggaagbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gccccc
    Go│  down / j              move down                                                                           │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Cl│  g / home              top (timeline: oldest)                                                              │
-bbbiibbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................biiiii
+gggjjgbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gjjjjj
    Cl│  G / end               bottom (timeline: live)                                                             │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggggggbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Ch│  pageup / ctrl-u       page up (timeline: -1 min)                                                          │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    ch│  pagedown / ctrl-d     page down (timeline: +1 min)                                                        │mable
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................bccccc
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gccccc
    Cl│  enter / right / l     expand members / open details (timeline: scrub later)                               │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Cl│  left / h              collapse / close (timeline: scrub earlier)                                          │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggggggbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    cl│  1                     Home: your things + ranked groups                                                   │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Cl│  2                     Processes                                                                           │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggggggbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Wi│  3                     Models                                                                              │d
-bbbaabbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+gggaagbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    Cl│  4                     Sandboxes                                                                           │
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggggggbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
    oo│  5 / F8                Reclaim candidates                                                                  │
-bbb..bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................baaaaa
+ggg..gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................gaaaaa
      │  6 / t                 Timeline (last 10 min; v: lifelines, strata)                                        │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+.....gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................g
      │  7                     Map: treemap of groups (area = memory)                                              │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+.....gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................g
      │  8                     Network: ports, tunnels, who talks to whom                                          │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  tab                   next view                                                                           │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  backtab               previous view                                                                       │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
-     │  / / F4                filter (mem>2G kind:daemon …)                                                       │
-.....bbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................b
+.....gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................g
+     │  9                     Clean: interactive RAM, disk cache & idle VM cleaner                                │
+.....gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................g
+     │  0                     Tools: Startup, Model Slimmer, Flight Recorder, Reservations, Guard, Doctor         │
+.....gbbbbbbbbbbbbbbbbbbbbbbbb....................................................................................g
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+.....gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = bold italic reverse
-l = dim reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = bold italic reverse
+m = dim reverse

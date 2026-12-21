@@ -262,8 +262,55 @@ jobs:
           path: dist/*
           if-no-files-found: error
 
+  windows:
+    needs: meta
+    name: windows ${{ matrix.target }}
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-pc-windows-msvc, native: true }
+          - { target: aarch64-pc-windows-msvc, native: false }
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+      - name: source date (reproducible archive timestamps, tools/release/package.sh)
+        shell: bash
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: build
+        run: cargo build --release --locked -p oomtop-cli --target ${{ matrix.target }}
+      - name: smoke test
+        if: matrix.native
+        shell: bash
+        run: |
+          set -euo pipefail
+          b="target/${{ matrix.target }}/release/$BIN.exe"
+          "$b" --version
+          "$b" doctor --no-probe --offline
+          "$b" json --compact --offline > /dev/null
+      - name: package
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh tools/release/package.sh --version "${{ needs.meta.outputs.version }}" \
+            --target "${{ matrix.target }}" --bin "target/${{ matrix.target }}/release/$BIN.exe" --out dist
+          python -m zipfile -l dist/*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.target }}
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: [meta, linux, macos]
+    needs: [meta, linux, macos, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write # create the release and upload assets
@@ -282,7 +329,9 @@ jobs:
           path: dist
           merge-multiple: true
       - name: installer
-        run: cp packaging/install.sh dist/install.sh
+        run: |
+          cp packaging/install.sh dist/install.sh
+          cp packaging/install.ps1 dist/install.ps1
       - name: Homebrew formula
         shell: bash
         run: |
@@ -307,8 +356,9 @@ jobs:
             "oomtop-$v-universal-apple-darwin.tar.gz" \
             "oomtop-$v-x86_64-unknown-linux-gnu.tar.gz" "oomtop-$v-aarch64-unknown-linux-gnu.tar.gz" \
             "oomtop-$v-x86_64-unknown-linux-musl.tar.gz" "oomtop-$v-aarch64-unknown-linux-musl.tar.gz" \
+            "oomtop-$v-x86_64-pc-windows-msvc.zip" "oomtop-$v-aarch64-pc-windows-msvc.zip" \
             "oomtop_$v-1_amd64.deb" "oomtop_$v-1_arm64.deb" "oomtop-$v-1.x86_64.rpm" "oomtop-$v-1.aarch64.rpm" \
-            install.sh oomtop.rb SHA256SUMS; do
+            install.sh install.ps1 oomtop.rb SHA256SUMS; do
             test -s "dist/$f" || { echo "::error::missing release asset $f"; ls -l dist; exit 1; }
           done
           ls -l dist

@@ -1,5 +1,6 @@
 ---
 source: crates/oomtop-tui/tests/render.rs
+assertion_line: 194
 expression: styled(&buf)
 ---
 ─ Settings ────────────────────────────────────────────────────────────────────────── a view over your config files · changes preview live ─
@@ -54,16 +55,16 @@ bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
                  general.refresh_ms               3000                 config.toml:5
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-                 general.watch_poll_ms            0                    default
+                 general.show_system           ‹› true                 default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-                 headroom.margin_override                              default
+                 general.watch_poll_ms            0                    default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
  appearance.theme — terminal (default) | mono | ember | mint | sand | coral | high-contrast | colorblind | none | <user theme>
 
  save target user: /home/me/.config/oomtop/config.toml  · 1 unsaved change
 bbbbbbbbbbbbbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbbbbbbbbbbbbbbbbb
  ←/→ change · enter edit/apply for session · s save · tab save target · e open file · t theme · esc revert
-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc
+jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
 
 
 --- legend
@@ -76,3 +77,4 @@ f = reverse
 g = fg:DarkGray reverse
 h = bold reverse
 i = underline
+j = fg:Cyan bold

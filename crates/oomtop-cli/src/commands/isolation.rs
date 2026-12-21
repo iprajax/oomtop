@@ -259,8 +259,9 @@ pub fn sandboxes(ctx: &Ctx, json: bool) -> Result<i32> {
         }
     }
     if !iso.stale_containers.is_empty() {
+        const MAX_SHOWN_STALE: usize = 10;
         o.push_str("Stale containers\n");
-        for c in &iso.stale_containers {
+        for c in iso.stale_containers.iter().take(MAX_SHOWN_STALE) {
             let disk = match c.disk.value {
                 Some(d) => format!(" · writable layer {}", ctx.fmt(d)),
                 None => String::new(),
@@ -268,6 +269,12 @@ pub fn sandboxes(ctx: &Ctx, json: bool) -> Result<i32> {
             o.push_str(&format!(
                 "  {} ({}, {}) · {}{disk}\n",
                 c.name, c.image, c.engine, c.reason
+            ));
+        }
+        if iso.stale_containers.len() > MAX_SHOWN_STALE {
+            o.push_str(&format!(
+                "  … {} more exited containers (0 RAM; see `oomtop sandboxes --json`)\n",
+                iso.stale_containers.len() - MAX_SHOWN_STALE
             ));
         }
     }
@@ -310,8 +317,19 @@ struct NsReport<'a> {
     status: Option<&'a SourceStatus>,
 }
 
-const NO_NS: &str = "Namespaces are a Linux kernel feature; macOS has none. Containers, VMs and Seatbelt \
-                     sandboxes on this Mac are listed by `oomtop sandboxes`.";
+fn no_ns(os: OsKind) -> &'static str {
+    match os {
+        OsKind::Macos => {
+            "Namespaces are a Linux kernel feature; macOS has none. Containers, VMs and process sandboxes on this machine are listed by `oomtop sandboxes`."
+        }
+        OsKind::Windows => {
+            "Namespaces are a Linux kernel feature; Windows has none. Containers, VMs and process sandboxes on this machine are listed by `oomtop sandboxes`."
+        }
+        _ => {
+            "Namespaces are a Linux kernel feature; this OS has none. Containers, VMs and process sandboxes on this machine are listed by `oomtop sandboxes`."
+        }
+    }
+}
 
 pub fn ns(ctx: &Ctx, json: bool) -> Result<i32> {
     let s = snapshot(ctx)?;
@@ -322,14 +340,14 @@ pub fn ns(ctx: &Ctx, json: bool) -> Result<i32> {
             schema_version: oomtop_core::SCHEMA_VERSION,
             taken_at_ms: s.taken_at_ms,
             supported: linux,
-            reason: (!linux).then_some(NO_NS),
+            reason: (!linux).then(|| no_ns(s.host.os)),
             namespaces: r,
             status: s.source_status.get("linux.ns"),
         })?);
         return Ok(0);
     }
     if !linux {
-        out(&format!("{NO_NS}\n"));
+        out(&format!("{}\n", no_ns(s.host.os)));
         return Ok(0);
     }
     let mut o = String::new();

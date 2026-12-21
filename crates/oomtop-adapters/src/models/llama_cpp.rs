@@ -75,6 +75,15 @@ pub fn device_from_argv(argv: &[String]) -> Device {
     }
 }
 
+/// Host-aware variant of [`device_from_argv`]: llama.cpp enables Metal GPU offload (`-ngl auto`) by default
+/// on Apple Silicon when `-ngl` is omitted.
+pub(crate) fn device_for_host(argv: &[String], unified_apple_gpu: bool) -> Device {
+    match device_from_argv(argv) {
+        Device::Unknown if unified_apple_gpu => Device::Gpu,
+        d => d,
+    }
+}
+
 /// Total context the server allocated KV for: `-c` when given, else per-slot `n_ctx` × slots.
 fn total_ctx(p: &Process, props: &Props) -> Option<u64> {
     arg_value(&p.cmdline, &["-c", "--ctx-size"])
@@ -137,6 +146,7 @@ pub(crate) fn enrich(
     ep: &str,
     dl: Deadline,
     caches: &mut Caches,
+    env: &crate::env::HostEnv,
 ) -> Result<(), AdapterError> {
     let props_r = get(&format!("{ep}/props"), dl.left()?)?;
     if props_r.status == 401 || props_r.status == 403 {
@@ -173,7 +183,7 @@ pub(crate) fn enrich(
                 (None, Some(_)) => Measured::unavailable("llama.cpp", "GGUF header unreadable"),
                 _ => Measured::unavailable("llama.cpp", "context unknown"),
             },
-            device: device_from_argv(&p.cmdline),
+            device: device_for_host(&p.cmdline, env.is_macos),
         };
         // Replace the argv entry for the same file, keep other argv files (draft model, mmproj).
         ms.models.retain(|m| {

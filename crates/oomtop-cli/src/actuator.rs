@@ -76,9 +76,27 @@ impl Actuator for SignalActuator {
                         ActionKind::Terminate => send(t.root, Signal::Term)
                             .map(|_| "sent SIGTERM".into())
                             .map_err(|e| e.to_string()),
-                        ActionKind::Kill if plan.confirmed_kill => send(t.root, Signal::Kill)
-                            .map(|_| "sent SIGKILL".into())
-                            .map_err(|e| e.to_string()),
+                        ActionKind::Kill if plan.confirmed_kill => {
+                            let root_res = send(t.root, Signal::Kill);
+                            let mut killed_members = 0usize;
+                            for &m in &t.members {
+                                if send(m, Signal::Kill).is_ok() {
+                                    killed_members += 1;
+                                }
+                            }
+                            match (root_res, killed_members) {
+                                (Ok(()), 0) => Ok("sent SIGKILL".into()),
+                                (Ok(()), n) => Ok(format!(
+                                    "sent SIGKILL (root + {n} worker{})",
+                                    if n == 1 { "" } else { "s" }
+                                )),
+                                (Err(_), n) if n > 0 => Ok(format!(
+                                    "root exited; sent SIGKILL to {n} surviving worker{}",
+                                    if n == 1 { "" } else { "s" }
+                                )),
+                                (Err(e), _) => Err(e.to_string()),
+                            }
+                        }
                         ActionKind::Kill => Err("SIGKILL needs a second confirmation".into()),
                         ActionKind::Suspend => send(t.root, Signal::Stop)
                             .map(|_| "suspended (SIGSTOP); frees no memory".into())

@@ -22,8 +22,10 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net  ? help    ▲ Pressure
-.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa
+ *1 Home  2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help
+.eeeeeeee.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbbbaaaaaaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────
 ..aaaaaaaaaaaa
  sd-server · qwen-image-studio  9.9G  generating 3/6    Claude Code ×4  1.4G
@@ -58,10 +60,8 @@ bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    WindowServer                               410M  ⣦⣸⣦⣰⣦⣷     6%  protected
 bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   Claude Code · 7c11 (2)                     361M  ⣶⣄⣦⣸⣦⣷     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   oomtop (this)                             22.0M  ⣰⣄⣷⣼⣦⣼     1%  this
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   … 2 more
+aaaaaaaaaaa
 --- legend
 a = dim
 b = bold

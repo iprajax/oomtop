@@ -89,6 +89,7 @@ pub enum SourceStatus {
 pub enum OsKind {
     Macos,
     Linux,
+    Windows,
     #[default]
     Other,
 }

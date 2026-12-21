@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -56,6 +56,7 @@ jobs:
       - name: oomtop --version
         run: cargo run -q -p oomtop-cli --locked -- --version
       - name: keymap presets have no conflicts
+        shell: bash
         run: |
           for p in default vim emacs htop; do
             cargo run -q -p oomtop-cli --locked -- keys list --conflicts --preset "$p"
@@ -65,7 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           # every theme `theme list` knows (a fresh runner has no user themes, so these are the built-ins)
-          themes=$(cargo run -q -p oomtop-cli --locked -- theme list | awk '{print $1}')
+          themes=$(cargo run -q -p oomtop-cli --locked -- theme list | awk '{sub(/\r$/, ""); print $1}')
           test -n "$themes"
           for t in $themes; do
             cargo run -q -p oomtop-cli --locked -- theme check "$t"
@@ -74,19 +75,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          bin=target/debug/oomtop
-          $bin doctor --no-probe
-          $bin json --compact --offline | python3 -c 'import json,sys; s=json.load(sys.stdin); assert s["schema_version"]==1 and s["processes"], "empty snapshot"'
+          if [ "$RUNNER_OS" = "Windows" ]; then bin=target/debug/oomtop.exe; PY=python; else bin=target/debug/oomtop; PY=python3; fi
+          "$bin" doctor --no-probe
+          "$bin" json --compact --offline | "$PY" -c 'import json,sys; s=json.load(sys.stdin); assert s["schema_version"]==1 and s["processes"], "empty snapshot"'
           # a measurable answer (0 yes · 3 after reclaim · 4 no on a runner below its margin); never 1 or 2
-          set +e; $bin headroom --need 1K --offline; code=$?; set -e
+          set +e; "$bin" headroom --need 1K --offline; code=$?; set -e
           case "$code" in 0|3|4) ;; *) echo "headroom --need 1K exited $code"; exit 1 ;; esac
       - name: ground truth (parsers + informational live comparison, SPEC §17)
         shell: bash
         run: |
           set -euo pipefail
-          python3 tools/groundtruth/groundtruth.py --selftest
-          # live deltas on this runner (informational: CI hosts are noisy; the ≤ 5 % gate runs on real machines)
-          python3 tools/groundtruth/groundtruth.py --oomtop target/debug/oomtop --top 15 || true
+          if [ "$RUNNER_OS" = "Windows" ]; then PY=python; else PY=python3; fi
+          "$PY" tools/groundtruth/groundtruth.py --selftest
+          # live deltas on Unix runners (informational: CI hosts are noisy; the ≤ 5 % gate runs on real machines)
+          if [ "$RUNNER_OS" != "Windows" ]; then
+            "$PY" tools/groundtruth/groundtruth.py --oomtop target/debug/oomtop --top 15 || true
+          fi
 
   msrv:
     name: MSRV (rust-version from Cargo.toml)

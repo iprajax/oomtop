@@ -10,11 +10,13 @@
 //! samples and emits the recent ones (`@oom/kills`), naming the victim when a top `oom_score` candidate
 //! vanished in the same interval.
 
+#[cfg(unix)]
+use super::nvml;
 use super::oom::{
     EARLYOOM_COMM, EARLYOOM_DEFAULTS, OOMD_COMM, OOMD_CONF_FILES, OOMD_DROPIN_DIRS, OOMD_UNITS, UNIT_DIRS,
 };
 use super::parse::{cgroup_ancestors, cgroup_v2_path, parse_space_kv};
-use super::{clk_tck, keys, natural_key, nvml, page_size, LinuxRoots, Reader};
+use super::{clk_tck, keys, natural_key, page_size, LinuxRoots, Reader};
 use crate::decode::linux::parse_stat;
 use crate::raw::{names, LinuxFilesRaw, RawPayload, RawSample};
 use crate::{now_ms, Source, SourceError};
@@ -301,6 +303,7 @@ impl LinuxHostSource {
         let mut r = Reader::new(&mut raw, &roots, start, budget);
         r.proc_quiet("sys/kernel/osrelease");
         r.proc_quiet("sys/kernel/hostname");
+        r.proc_quiet("cpuinfo");
         let nvidia = r.proc_quiet("driver/nvidia/version").is_some();
         let own_cg = r.proc_quiet("self/cgroup").and_then(|t| cgroup_v2_path(&t));
 
@@ -756,6 +759,7 @@ impl Source for LinuxHostSource {
             .retain(|k, _| k.starts_with("pressure/") || k.starts_with('/'));
 
         // NVML (dlopen) only where the NVIDIA kernel driver is loaded.
+        #[cfg(unix)]
         if self.nvml && self.slow.nvidia_driver {
             match nvml::query_host(now) {
                 Ok(h) => {
@@ -767,6 +771,13 @@ impl Source for LinuxHostSource {
                 }
             }
         } else if self.slow.nvidia_driver {
+            raw.files.insert(
+                keys::status("nvml"),
+                "unavailable: NVML disabled for this root".into(),
+            );
+        }
+        #[cfg(not(unix))]
+        if self.slow.nvidia_driver {
             raw.files.insert(
                 keys::status("nvml"),
                 "unavailable: NVML disabled for this root".into(),

@@ -491,6 +491,13 @@ pub fn redact_raw(raw: &mut RawSample) {
                 }
             }
         }
+        RawPayload::WindowsNet(w) => {
+            for s in &mut w.sockets {
+                if let Ok(ip) = s.faddr.parse::<IpAddr>() {
+                    s.faddr = swap(ip).to_string();
+                }
+            }
+        }
         RawPayload::LinuxNet(l) => {
             let be = l.big_endian;
             for (name, text) in l.tables.iter_mut() {

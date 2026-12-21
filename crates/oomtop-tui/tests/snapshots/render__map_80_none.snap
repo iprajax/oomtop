@@ -22,41 +22,41 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time [7 Map] 8 Net ▲1  ? help
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbbbb.bbbbb...aaaaaaaa
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa
+ 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time *7 Map  8 Net ▲1 9 Clean 0 Tools
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.eeeeeee.bbbbb....bbbbbbb.bbbbbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbbbaaaaaaaaaaaaa
 ─ Map ──────────────────────────────── area = memory · ▒ stale · ↺ reclaimable ─
 ..aaaa................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ╭────────────────────────────────┬───────────────────┬────────────────┬────────╮
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 │▸ sd-server · qwen-image-studio │↺ KotlinCompileDae…│↺ GradleDaemon …│Claude …│
-beeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.bbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbb
+bfffffffffffffffffffffffffffffff.bbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbb
 │9.9G                            │3.0G reclaimable ░░│2.9G reclaimable│≥1.5G   │
 b................................bbbbbbbbbbbbbbbbbbaa.bbbbbbbbbbbbbbbb
-│                                │░░░░░░░░░░░░░░░░░░░│                │        │
+│⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲ │░░░░░░░░░░░░░░░░░░░│                │        │
 b................................baaaaaaaaaaaaaaaaaaa
-│                                │░░░░░░░░░░░░░░░░░░░│                │        │
+│⢸sd-server 9.7G               ⢸ │░░░░░░░░░░░░░░░░░░░│                │        │
+b.aaaaaaaaaaaaaa.................baaaaaaaaaaaaaaaaaaa
+│⢸                             ⢸ │░░░░░░░░░░░░░░░░░░░│                │        │
 b................................baaaaaaaaaaaaaaaaaaa
-│                                │░░░░░░░░░░░░░░░░░░░│                │        │
+│⢸                             ⢸ │░░░░░░░░░░░░░░░░░░░│                │        │
 b................................baaaaaaaaaaaaaaaaaaa
-│                                │░░░░░░░░░░░░░░░░░░░│                │        │
+│⢸                             ⢸ │░░░░░░░░░░░░░░░░░░░│                │        │
 b................................baaaaaaaaaaaaaaaaaaa
-│                                │░░░░░░░░░░░░░░░░░░░│                │        │
-b................................baaaaaaaaaaaaaaaaaaa
-│                                ├───────────────────┼──────┬─────────┼────────┤
+│⢸                             ⢸ ├───────────────────┼──────┬─────────┼────────┤
 b................................b
-│                                │Google Chrome      │ChatG…│5 smaller│Claude  │
+│⢸                             ⢸ │Google Chrome      │ChatG…│5 smaller│Claude  │
 b................................b...........................aaaaaaaaa
-│                                │2.9G               │1.0G  │873M     ├────────┤
+│⢸                             ⢸ │2.9G               │1.0G  │873M     ├────────┤
 b................................b
-│                                │                   │      │         │WindowS…│
+│⢸                             ⢸ │⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡆⢰⠒⠒⡆│      │         │WindowS…│
 b................................b
-│                                │                   │      │         │410M    │
-b................................b
-│                                │                   │      ├─────────┼────────┤
-b................................b
-│                                │                   │      │↺ chrome…│Claude …│
+│⢸                             ⢸ │⢸Google Chrom…⡇⢸  ⡇│      │         │410M    │
+b................................b.aaaaaaaaaaaaa
+│⢸                             ⢸ │⢸2.3G         ⡇⢸  ⡇│      ├─────────┼────────┤
+b................................b.aaaa
+│⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠼ │⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇⠸⠤⠤⠇│      │↺ chrome…│Claude …│
 b................................b...........................bbbbbbbbb
 ╰────────────────────────────────┴───────────────────┴──────┴─────────┴────────╯
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
@@ -67,4 +67,5 @@ a = dim
 b = bold
 c = dim italic
 d = italic
-e = reverse
+e = bold reverse
+f = reverse

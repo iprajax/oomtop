@@ -141,6 +141,8 @@ fn base_snapshot() -> Snapshot {
                 OsKind::Macos
             } else if cfg!(target_os = "linux") {
                 OsKind::Linux
+            } else if cfg!(target_os = "windows") {
+                OsKind::Windows
             } else {
                 OsKind::Other
             },
@@ -203,6 +205,17 @@ impl Sampler {
                 Box::new(crate::linux::net::LinuxNetSource::default()),
                 Tier::Procs,
             ));
+        }
+        #[cfg(target_os = "windows")]
+        {
+            sources.push((Box::new(crate::windows::WindowsHostSource::new()), Tier::Host));
+            sources.push((
+                Box::new(crate::windows::WindowsProcSource::new(
+                    opts.marker_allowlist.clone(),
+                )),
+                Tier::Procs,
+            ));
+            sources.push((Box::new(crate::windows::WindowsNetSource::new()), Tier::Procs));
         }
         Sampler::new(sources, opts.cadence, opts.budget)
     }

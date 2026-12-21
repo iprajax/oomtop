@@ -29,6 +29,8 @@ pub const DEFAULT_MARKER_ALLOWLIST: &[&str] = &[
     "CURSOR_AGENT",
     "CURSOR_TRACE_ID",
     "GEMINI_CLI",
+    "ANTIGRAVITY_CLI",
+    "ANTIGRAVITY_SESSION_ID",
     "GOOSE_SESSION_ID",
     "AIDER_SESSION",
     "OOMTOP_SESSION",
@@ -70,6 +72,8 @@ fn agent_for_key(key: &str) -> Option<&'static str> {
         Some("cursor")
     } else if key.starts_with("GEMINI") {
         Some("gemini")
+    } else if key.starts_with("ANTIGRAVITY") {
+        Some("antigravity")
     } else if key.starts_with("GOOSE") {
         Some("goose")
     } else if key.starts_with("AIDER") {

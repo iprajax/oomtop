@@ -9,6 +9,7 @@ pub const DOCS: &[(&str, &str)] = &[
     ("general.live_reload", "reload config, themes, keymap and layouts on save (debounced 200 ms)"),
     ("general.watch_poll_ms", "0 = native file events; > 0 = poll every N ms (network filesystems; values under 100 are raised to 100)"),
     ("general.other_users", "show other users' processes (false = only yours; host totals stay whole-machine)"),
+    ("general.show_system", "show system groups and protected processes in the lists; false hides them (. toggles and saves it)"),
     ("thresholds.idle_cpu_pct", "per-core CPU % below which a process counts as inactive"),
     ("thresholds.idle_after_s", "seconds without CPU/disk activity before a process is idle"),
     ("thresholds.orphan_age_s", "minimum age in seconds before a leftover counts as an orphan"),

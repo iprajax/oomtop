@@ -15,6 +15,7 @@ pub enum Signal {
     Cont,
 }
 
+#[cfg(unix)]
 impl Signal {
     fn raw(self) -> libc::c_int {
         match self {
@@ -59,7 +60,11 @@ pub fn process_start_time_ms(pid: u32) -> Option<u64> {
             crate::linux::clk_tck(),
         ))
     }
-    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[cfg(target_os = "windows")]
+    {
+        crate::windows::process_start_time_ms(pid)
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
     {
         let _ = pid;
         None
@@ -71,7 +76,8 @@ pub fn is_alive(id: ProcId) -> bool {
     process_start_time_ms(id.pid) == Some(id.start_time)
 }
 
-/// Re-verifies identity, then sends the signal. Refuses pid ≤ 1 and oomtop's own pid.
+/// Re-verifies identity, then sends the signal. Refuses pid ≤ 1 (and pid 4 on Windows) and oomtop's own pid.
+#[cfg(unix)]
 pub fn send(id: ProcId, sig: Signal) -> Result<(), SignalError> {
     if id.pid <= 1 || id.pid == std::process::id() || id.pid > i32::MAX as u32 {
         return Err(SignalError::Refused(id.pid));
@@ -98,6 +104,25 @@ pub fn send(id: ProcId, sig: Signal) -> Result<(), SignalError> {
         Some(libc::EPERM) => SignalError::Permission(id.pid),
         _ => SignalError::Os(e.to_string()),
     })
+}
+
+/// TOCTOU-free Windows process actuation: opens a Win32 process `HANDLE`, verifies `CreationTime` directly
+/// on that kernel object, and executes `WM_CLOSE`/terminate (`Term`), `TerminateProcess` (`Kill`), or
+/// `NtSuspendProcess` / `NtResumeProcess` (`Stop` / `Cont`).
+#[cfg(windows)]
+pub fn send(id: ProcId, sig: Signal) -> Result<(), SignalError> {
+    if id.pid <= 4 || id.pid == std::process::id() {
+        return Err(SignalError::Refused(id.pid));
+    }
+    crate::windows::send_signal(id, sig)
+}
+
+#[cfg(not(any(unix, windows)))]
+pub fn send(id: ProcId, _sig: Signal) -> Result<(), SignalError> {
+    Err(SignalError::Os(format!(
+        "process signalling is not supported on this OS (pid {})",
+        id.pid
+    )))
 }
 
 #[cfg(all(test, any(target_os = "macos", target_os = "linux")))]

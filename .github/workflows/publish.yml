@@ -204,7 +204,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.meta.outputs.tag }}
-        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'oomtop-*.tar.gz' -p SHA256SUMS -D dist
+        run: gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'oomtop-*.tar.gz' -p 'oomtop-*.zip' -p SHA256SUMS -D dist
       - name: build wheels (each archive verified against SHA256SUMS)
         env:
           V: ${{ needs.meta.outputs.version }}

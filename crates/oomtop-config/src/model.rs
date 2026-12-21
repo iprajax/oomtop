@@ -22,6 +22,9 @@ pub struct General {
     /// Show other users' processes (like htop). `false` keeps only this user's processes; host totals stay
     /// whole-machine.
     pub other_users: bool,
+    /// Show system groups and protected processes (kernel_task, WindowServer, launchd, …) in the lists.
+    /// `false` hides them, like htop's `K` for kernel threads; host totals stay whole-machine. `.` toggles.
+    pub show_system: bool,
 }
 
 impl Default for General {
@@ -34,6 +37,7 @@ impl Default for General {
             live_reload: true,
             watch_poll_ms: 0,
             other_users: true,
+            show_system: true,
         }
     }
 }

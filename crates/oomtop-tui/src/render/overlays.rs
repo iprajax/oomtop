@@ -418,8 +418,8 @@ pub(crate) fn help(c: &Ctx, buf: &mut Buffer, area: Rect) {
     lines.push(Line::from(sp("Getting around", c.t("text.headline"))));
     for (keys, desc) in [
         (
-            "1–8 · click a tab",
-            "switch view; a tab's badge says what is inside (5 Reclaim 3.0G, 8 Network ▲1)",
+            "1–9, 0 · click a tab",
+            "switch view; 9 Clean sweeps RAM/disk/VMs, 0 Tools opens Startup, Slimmer, Guard, Doctor…",
         ),
         (
             "esc",

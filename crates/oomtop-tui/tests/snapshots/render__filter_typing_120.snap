@@ -9,19 +9,19 @@ expression: styled(&buf)
   E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........eeeeeeeeee..eeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  *1 Home  2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+gggggggg.kkkkkkkk.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.gggg.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa....eeeeeeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -30,12 +30,12 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                                    KIND    STATE               MEM  TREND     CPU  TAG
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaa.aaaaaa..aaaaaaaaaaaaa
  ▸ KotlinCompileDaemon                                     daemon  idle 6h35m         3.0G  ⣶⣄⣦⣸⣦⣷     0%  ● reclaimable
-jjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkllllllllllllllllllllllllmmmmmmmmmmmmmmm
+kkkllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnn
    GradleDaemon 9.8                                        daemon  idle 3h40m         2.9G  ⣄⣦⣸⣦⣷⣤     0%  ● reclaimable
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................ccccccccccccccc
-
-
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................ccccccccccccccc
 
 
 
@@ -73,18 +73,19 @@ bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
  /kind:daemon▏   enter apply · esc cancel · e.g. mem>2G kind:daemon idle>30m
-bbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+bbggggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = dim reverse
-l = reverse
-m = fg:Green reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = dim reverse
+m = reverse
+n = fg:Green reverse

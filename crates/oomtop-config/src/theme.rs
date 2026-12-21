@@ -431,7 +431,7 @@ fn put(t: &mut BTreeMap<String, Style>, k: &str, s: Style) {
 
 /// The default theme: ANSI 16 + default fg/bg, transparent; accent = bold default fg; ok/warn/crit =
 /// green/yellow/red and used for state only (categories such as swap, GPU memory and model servers use
-/// attributes); no blue/magenta.
+/// attributes); keys are cyan; no blue/magenta.
 pub fn terminal_theme() -> Theme {
     let mut t = BTreeMap::new();
     let s = &mut t;
@@ -484,7 +484,9 @@ pub fn terminal_theme() -> Theme {
     put(s, "text.number", Style::default());
     put(s, "text.unit", Style::attrs(false, true, false));
     put(s, "text.label", Style::attrs(false, true, false));
-    put(s, "text.key", Style::attrs(true, false, false));
+    // Anything you can press (view tabs, `[x] stop`, `? help`) is cyan: it says "a key" at a glance and is
+    // none of the state colors. Not blue (theme::check).
+    put(s, "text.key", Style::fg("cyan").bold());
     put(s, "text.link", Style::default().underline());
     put(s, "text.headline", Style::attrs(true, false, false));
     Theme {

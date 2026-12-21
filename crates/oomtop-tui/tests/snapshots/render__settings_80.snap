@@ -1,5 +1,6 @@
 ---
 source: crates/oomtop-tui/tests/render.rs
+assertion_line: 194
 expression: styled(&buf)
 ---
 ─ Settings ────────────── a view over your config files · changes preview live ─
@@ -54,9 +55,9 @@ bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
                  general.refresh_ms               3000                 config.t…
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
-                 general.watch_poll_ms            0                    default
+                 general.show_system           ‹› true                 default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
-                 headroom.margin_override                              default
+                 general.watch_poll_ms            0                    default
 bbbbbbbbbbbbbbbbb..............................aaa....................bbbbbbbbbb
  appearance.theme — terminal (default) | mono | ember | mint | sand | coral | h…
 
@@ -74,4 +75,4 @@ d = reverse
 e = fg:DarkGray reverse
 f = bold reverse
 g = underline
-h = bold
+h = fg:Cyan bold

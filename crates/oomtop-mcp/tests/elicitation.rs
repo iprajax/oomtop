@@ -401,9 +401,11 @@ impl SnapshotProvider for ChildProvider {
     }
 }
 
-/// Sends SIGTERM with `kill(1)` to our own child only.
+/// Sends SIGTERM with `kill(1)` on Unix (or terminates the child handle on Windows) to our own child only.
 struct ChildKiller {
     child_pid: u32,
+    #[cfg(not(unix))]
+    child: Arc<Mutex<Child>>,
     seen: Arc<Mutex<Vec<ActionPlan>>>,
 }
 
@@ -414,11 +416,14 @@ impl Actuator for ChildKiller {
             .iter()
             .map(|t| {
                 assert_eq!(t.root.pid, self.child_pid, "only our own child may be signalled");
+                #[cfg(unix)]
                 let ok = Command::new("kill")
                     .args(["-TERM", &t.root.pid.to_string()])
                     .status()
                     .map(|s| s.success())
                     .unwrap_or(false);
+                #[cfg(not(unix))]
+                let ok = self.child.lock().unwrap().kill().is_ok();
                 ActionOutcome {
                     target: t.clone(),
                     ok,
@@ -436,7 +441,13 @@ impl Actuator for ChildKiller {
 
 #[test]
 fn accepted_reclaim_stops_a_real_child_process() {
+    #[cfg(unix)]
     let child = Command::new("sleep").arg("600").spawn().expect("spawn sleep");
+    #[cfg(not(unix))]
+    let child = Command::new("ping")
+        .args(["-n", "600", "127.0.0.1"])
+        .spawn()
+        .expect("spawn ping");
     let pid = child.id();
     let child = Arc::new(Mutex::new(child));
     // If an assertion fails, never leave our `sleep 600` behind (it is our own child; nothing else).
@@ -474,6 +485,8 @@ fn accepted_reclaim_stops_a_real_child_process() {
         }),
         actuator: Some(Box::new(ChildKiller {
             child_pid: pid,
+            #[cfg(not(unix))]
+            child: child.clone(),
             seen: seen.clone(),
         })),
         allow_actions: true,

@@ -1,11 +1,12 @@
 # Installing oomtop
 
-oomtop is one static binary for Linux (x86_64, aarch64) and macOS (universal, macOS 11+). Every channel below ships the
+oomtop is one binary for Linux (x86_64, aarch64), macOS (universal, macOS 11+) and Windows (x86_64, ARM64). Every channel below ships the
 same release binary, or builds it from the same tagged source. Pick whichever your machine already uses.
 
 ```console
 $ brew install iprajax/oomtop/oomtop                                                  # macOS, Linux
-$ curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh   # verifies SHA-256
+$ curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh   # macOS, Linux (SHA-256)
+$ powershell -c "irm https://github.com/iprajax/oomtop/releases/latest/download/install.ps1 | iex"   # Windows
 $ cargo binstall oomtop-cli        # prebuilt;  or: cargo install oomtop-cli --locked
 $ npx oomtop                       # or: npm i -g oomtop
 $ uvx oomtop                       # or: uv tool install oomtop / pipx install oomtop
@@ -19,8 +20,8 @@ Then run `oomtop doctor` to see which sources this machine can measure, and why 
 
 ## Channels and status
 
-Status as of v0.1.0 (tagged and released on GitHub 2026-10-02). **live**: works today. **with the GitHub
-Release**: needs only the files attached to the `v0.1.0` release on the
+Status as of v0.2.4 (tagged and released on GitHub 2026-12-06). **live**: works today. **with the GitHub
+Release**: needs only the files attached to the release on the
 [releases page](https://github.com/iprajax/oomtop/releases), which `release.yml` uploads for the tag. **needs
 owner account**: also needs a one-time registry login or secret, so it is live only once the maintainer has set
 that up (see [Maintainers](#maintainers-publishing-a-release)).
@@ -29,24 +30,26 @@ that up (see [Maintainers](#maintainers-publishing-a-release)).
 |---|---|---|---|
 | Source | `cargo build --release -p oomtop-cli` | build from the repo (Rust ≥ 1.89) | **live** |
 | Nix flake | `nix run github:iprajax/oomtop`, `nix profile install github:iprajax/oomtop` | builds the tagged source with `rustPlatform.buildRustPackage`; `nix develop` gives the dev shell | **live** once `flake.nix` is on `main` |
-| GitHub Releases | [releases page](https://github.com/iprajax/oomtop/releases) | `oomtop-<v>-<target>.tar.gz`, `.deb`, `.rpm`, `SHA256SUMS` | with the GitHub Release |
-| install script | `curl -fsSL …/install.sh \| sh` | picks gnu/musl, verifies SHA-256, installs to `~/.local/bin` (no sudo) | with the GitHub Release |
+| GitHub Releases | [releases page](https://github.com/iprajax/oomtop/releases) | `oomtop-<v>-<target>.tar.gz`, `.zip` (Windows), `.deb`, `.rpm`, `SHA256SUMS` | with the GitHub Release |
+| install script (Unix) | `curl -fsSL …/install.sh \| sh` | picks gnu/musl, verifies SHA-256, installs to `~/.local/bin` (no sudo) | with the GitHub Release |
+| install script (Windows) | `powershell -c "irm …/install.ps1 \| iex"` | picks x64/ARM64 `.zip`, verifies SHA-256, installs to `~/.local/bin` (no admin) | with the GitHub Release |
+| Scoop / WinGet | manifests in `packaging/scoop/oomtop.json` & `packaging/winget/` | Windows x64 + ARM64 `.zip` release archives | manifest templates ready |
 | Homebrew | `brew install iprajax/oomtop/oomtop` | release archive (tap `iprajax/homebrew-oomtop`) | with the GitHub Release + the tap holding the formula |
 | .deb / .rpm | `sudo apt install ./oomtop_<v>-1_amd64.deb`, `sudo dnf install ./oomtop-<v>-1.x86_64.rpm` (also `arm64` / `aarch64`) | glibc build | with the GitHub Release |
-| Docker / GHCR | `docker pull ghcr.io/iprajax/oomtop` | static musl image, linux/amd64 + linux/arm64, build provenance attested | with the GitHub Release (`docker.yml` pushes on the tag) |
+| Docker / GHCR | `docker pull ghcr.io/iprajax/oomtop` | Debian 12 distroless cc image (glibc, so NVIDIA NVML works with `--gpus all`), linux/amd64 + linux/arm64, build provenance attested | with the GitHub Release (`docker.yml` pushes on the tag) |
 | mise | `mise use -g github:iprajax/oomtop` (or `ubi:iprajax/oomtop`) | release archive | with the GitHub Release |
 | ubi | `ubi --project iprajax/oomtop --in ~/.local/bin` | release archive; add `--matching gnu` for the NVML build | with the GitHub Release |
 | eget | `eget iprajax/oomtop --to ~/.local/bin` | release archive; `--asset gnu` / `--asset musl` to choose | with the GitHub Release |
-| cargo-binstall | `cargo binstall oomtop-cli` | release archive (`[package.metadata.binstall]`), falls back to building | with the GitHub Release + crates.io |
+| cargo-binstall | `cargo binstall oomtop-cli` | release archive (`[package.metadata.binstall]`, `.tar.gz` on Unix, `.zip` on Windows), falls back to building | with the GitHub Release + crates.io |
 | crates.io | `cargo install oomtop-cli --locked` | builds from source | needs owner account |
-| npm | `npx oomtop`, `npm i -g oomtop` | downloads the release archive, verifies it against `SHA256SUMS` | needs owner account |
-| PyPI | `uvx oomtop`, `pipx install oomtop` | platform wheels carrying the release binary | needs owner account |
+| npm | `npx oomtop`, `npm i -g oomtop` | downloads the release `.tar.gz` / `.zip`, verifies it against `SHA256SUMS` | needs owner account |
+| PyPI | `uvx oomtop`, `pipx install oomtop` | platform wheels (Linux, macOS, Windows x64/ARM64) carrying the release binary | needs owner account |
 | AUR | `yay -S oomtop-bin` | glibc release binary | needs owner account |
 | MCP Registry | `io.github.iprajax/oomtop` | lists the npm + PyPI packages as `oomtop mcp` (stdio) | after npm + PyPI |
 | aqua | needs an entry in [aquaproj/aqua-registry](https://github.com/aquaproj/aqua-registry) | release archive | not started |
 
-Not planned for v1: Windows (no collector), Snap/Flatpak (sandboxing hides the host `/proc` and other processes'
-memory, which defeats the tool). Candidates after 1.0: homebrew-core, nixpkgs, Debian/Ubuntu and Fedora
+Not planned: Snap/Flatpak (sandboxing hides the host `/proc` and other processes' memory, which defeats the
+tool). Candidates after 1.0: homebrew-core, winget-pkgs, scoop main bucket, nixpkgs, Debian/Ubuntu and Fedora
 repositories, conda-forge.
 
 ### Which Linux build?
@@ -74,12 +77,16 @@ The container image carries a GitHub build-provenance attestation:
 
 ## Docker
 
-The image is a distroless static base (nonroot, no shell) plus the static musl binary. It runs `oomtop serve` by default; any non-interactive
-command works too.
+The image uses `gcr.io/distroless/cc-debian12:nonroot` (nonroot, no shell, minimal glibc runtime) so runtime
+`dlopen` of `libnvidia-ml.so.1` works automatically when launched with `--gpus all` (NVIDIA Container Toolkit). It
+runs `oomtop serve` by default; any non-interactive command works too.
 
 ```console
 # /metrics (Prometheus), /api/snapshot, /api/headroom, /api/why, /healthz on the host's loopback only
 $ docker run -d --name oomtop --pid=host -p 127.0.0.1:9469:9469 ghcr.io/iprajax/oomtop
+
+# with NVIDIA GPU telemetry (exposes libnvidia-ml.so.1 from the host driver)
+$ docker run -d --name oomtop --gpus all --pid=host -p 127.0.0.1:9469:9469 ghcr.io/iprajax/oomtop
 
 # one snapshot / a stream
 $ docker run --rm --pid=host ghcr.io/iprajax/oomtop json --compact

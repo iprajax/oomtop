@@ -81,14 +81,19 @@ impl Deadline {
 pub const BUSY_CPU_PCT: f64 = 10.0;
 
 pub(crate) fn basename(s: &str) -> &str {
-    s.rsplit('/').next().unwrap_or(s)
+    s.rsplit(['/', '\\']).next().unwrap_or(s)
 }
 
 fn exe_name(p: &Process) -> &str {
-    if p.exe.is_empty() {
+    let raw = if p.exe.is_empty() {
         p.cmdline.first().map(|a| basename(a)).unwrap_or("")
     } else {
         basename(&p.exe)
+    };
+    if raw.len() > 4 && raw[raw.len() - 4..].eq_ignore_ascii_case(".exe") {
+        &raw[..raw.len() - 4]
+    } else {
+        raw
     }
 }
 
@@ -609,7 +614,7 @@ fn enrich_kind(
 ) -> Result<(), AdapterError> {
     match kind {
         ModelServerKind::Ollama => ollama::enrich(ms, ep, dl, env),
-        ModelServerKind::LlamaCpp => llama_cpp::enrich(ms, p, ep, dl, caches),
+        ModelServerKind::LlamaCpp => llama_cpp::enrich(ms, p, ep, dl, caches, env),
         ModelServerKind::SdCpp => sd_cpp::enrich(ms, ep, dl),
         ModelServerKind::Vllm => vllm::enrich(ms, p, ep, dl, caches, env),
         ModelServerKind::LmStudio => lm_studio::enrich(ms, ep, dl),

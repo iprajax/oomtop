@@ -61,7 +61,7 @@ pub fn detect_from(env: &[(String, String)], mode: ColorMode) -> TermCaps {
         || get("WT_SESSION").is_some();
     let auto = if no_color || dumb {
         ColorDepth::None
-    } else if colorterm == "truecolor" || colorterm == "24bit" {
+    } else if colorterm == "truecolor" || colorterm == "24bit" || get("WT_SESSION").is_some() {
         ColorDepth::Truecolor
     } else if term.contains("256color") || term.contains("kitty") || term.contains("ghostty") {
         ColorDepth::Ansi256

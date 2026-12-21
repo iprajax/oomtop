@@ -9,21 +9,21 @@ expression: styled(&buf)
   E2[|||                                     6.7%]  E5[                                        0.7%]  P8[|||||||||||||||||||||||||||||||||||||||93.1%]
 .aaabcccdddddddddddddddddddddddddddddddddddddaaaab.aaabddddddddddddddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffffffffffffffaaaaab
  Mem[||||||||||||||||||||||#######################################******============....20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab......................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddddggggggggggggaaaaaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab......................gggggggggggggggggggggggggggggggggggggggddddddhhhhhhhhhhhhaaaaaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||   6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||||||||||||||||||||||||||                                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu/metal 9.9G *compressed 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaaaaaaaa.....daaaaaaaaaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣀⣤⣤⣤⣶⣶⣶⣿⣿  ▲ +360M/min  forecast stable   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjeeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
-aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  [1 Home] 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network  ? help                      mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbb.bbbbbbbbbaaaaaaaa......................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
+aaaaa..........gggggggggggggggggggggg
+ oomtop  *1 Home  2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network 9 Clean 0 Tools  ? help      mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+gggggggg.kkkkkkkk.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.gggg.bbbbbbbbbb.bbbbb.bbbbbbbbb.bbbbbbb.bbbbbbbaaaaaaaa......aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  ★ Google Chrome  2.9G    sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -32,59 +32,59 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                                     KIND    STATE               MEM  TREND           CPU  TAG            BECAUSE ▼
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaaaaaaaa.aaaaaa..aaaaaaaaaaaaa..ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
    sd-server · qwen-image-studio (2)                        model   generating 3/6     9.9G  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    85%                 because: holds 41% of RAM
-bbbjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaaaaaaaa.............................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggllllllllllllllllllllllllllllllllllllllllllllllllllllllllaaaaaaaa.............................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    KotlinCompileDaemon                                      daemon  idle 6h35m         3.0G  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     0%  ● reclaimable  because: idle cost · pressure
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    GradleDaemon 9.8                                         daemon  idle 3h40m         2.9G  ⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦     0%  ● reclaimable  because: idle cost · pressure
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  ▸ ★ Google Chrome (14)                                     app                        2.9G  ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶     6%                 because: pinned
-kkkllllllllllllllllllllllllllllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmllllllllllllllllllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm
+kkkmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
      ├ Google Chrome · pid 800                                                         620M                   3%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 813                                       191M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 817                                       191M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 821                                       191M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 812                                       184M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 816                                       184M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 820                                       184M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 811                                       177M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 815                                       177M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 819                                       177M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 810                                       170M                   2%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 814                                       170M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     ├ Google Chrome Helper (Renderer) · pid 818                                       170M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
-     └ Google Chrome Helper (Renderer) · pid 822                                       170M                   0%
-bbb................................................................aaaaaaaaaaaaaaa
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 813                            191M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 817                            191M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 821                            191M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 812                            184M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 816                            184M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 820                            184M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 811                            177M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 815                            177M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 819                            177M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 810                            170M                   2%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 814                            170M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     ├ Google Chrome Helper (Renderer) [Renderer] · pid 818                            170M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
+     └ Google Chrome Helper (Renderer) [Renderer] · pid 822                            170M                   0%
+ggg................................................................aaaaaaaaaaaaaaa
    Claude desktop VM                                        sandbox                   ≥1.5G  ⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼     2%  sandbox        because: sandbox · started by Claude
-bbbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaa..............................iiiiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaa..............................jjjjjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · d4e5 (2)                                   agent                      383M  ⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼⣶     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    ChatGPT / Codex (6)                                      app                        1.0G  ⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦⣷     2%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    chrome-headless-shell                                    other   ▲ orphan           450M  ⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼⣦     0%  ● reclaimable  because: orphan of Claude Code · 7c11 · idle cost
-bbb........................................................aaaaaaaaeeeeeeeeeeeeeee..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaeeeeeeeeeeeeeee..............................cccccccccccccccaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude                                                   app                        420M  ⣦⣰⣄⣶⣄⣦⣴⣦⣷⣤⣷⣼     1%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · a90b (2)                                   agent                      372M  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    clang                                                    other                      120M  ⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷⣦    30%
-bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-   Claude Code · 3f2a (2)                                   agent                      350M  ⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶     4%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-   … 3 more
+ggg........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   … 4 more
 aaaaaaaaaaa
 ─ Details ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
@@ -104,15 +104,16 @@ aaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold italic
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
 k = bold reverse
-l = reverse
-m = dim reverse
+l = bold italic
+m = reverse
+n = dim reverse

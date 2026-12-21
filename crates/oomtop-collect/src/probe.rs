@@ -45,7 +45,7 @@ pub enum AgentKind {
 }
 
 fn base(path: &str) -> &str {
-    path.rsplit('/').next().unwrap_or(path)
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
 }
 
 /// Whether a process is an agent session root we can find a transcript for (mirrors the
@@ -53,24 +53,35 @@ fn base(path: &str) -> &str {
 pub fn agent_kind(name: &str, exe: &str, argv: &[String]) -> Option<AgentKind> {
     let exe_base = base(exe);
     let script = argv.get(1).map(String::as_str).unwrap_or("");
+    let exe_norm = exe.replace('\\', "/");
+    let script_norm = script.replace('\\', "/");
     let claude_names = ["claude", "claude.exe"];
     if claude_names.contains(&name)
         || claude_names.contains(&exe_base)
-        || exe.contains("/@anthropic-ai/claude-code/")
-        || exe.contains("/.local/share/claude/versions/")
-        || script.contains("@anthropic-ai/claude-code")
-        || script.contains("claude-code/cli.")
+        || exe_norm.contains("/@anthropic-ai/claude-code/")
+        || exe_norm.contains("/.local/share/claude/versions/")
+        || script_norm.contains("@anthropic-ai/claude-code")
+        || script_norm.contains("claude-code/cli.")
     {
         return Some(AgentKind::ClaudeCode);
     }
-    let helper = ["codex-code-mode-host", "codex-linux-sandbox"].contains(&exe_base);
+    let helper = [
+        "codex-code-mode-host",
+        "codex-code-mode-host.exe",
+        "codex-linux-sandbox",
+    ]
+    .contains(&exe_base);
     if !helper
         && (exe_base == "codex"
+            || exe_base == "codex.exe"
             || name == "codex"
+            || name == "codex.exe"
             || (exe_base.starts_with("codex-")
-                && (exe_base.contains("darwin") || exe_base.contains("linux")))
-            || exe.contains("/@openai/codex/")
-            || script.contains("@openai/codex"))
+                && (exe_base.contains("darwin")
+                    || exe_base.contains("linux")
+                    || exe_base.contains("windows")))
+            || exe_norm.contains("/@openai/codex/")
+            || script_norm.contains("@openai/codex"))
     {
         return Some(AgentKind::Codex);
     }
@@ -148,16 +159,17 @@ fn mtime_ms(m: &std::fs::Metadata) -> Option<u64> {
 }
 
 impl FsProbe {
-    /// Transcript roots under `$HOME` (`~/.claude/projects`, `~/.codex/sessions`).
+    /// Transcript roots under `$HOME` or `$USERPROFILE` (`~/.claude/projects`, `~/.codex/sessions`).
     pub fn new() -> Self {
         let home = std::env::var_os("HOME")
+            .or_else(|| std::env::var_os("USERPROFILE"))
             .map(PathBuf::from)
             .filter(|h| h.is_absolute());
         let mut p = Self::with_roots(
-            home.as_ref().map(|h| h.join(".claude/projects")),
-            home.as_ref().map(|h| h.join(".codex/sessions")),
+            home.as_ref().map(|h| h.join(".claude").join("projects")),
+            home.as_ref().map(|h| h.join(".codex").join("sessions")),
         );
-        p.home = home.map(|h| h.to_string_lossy().trim_end_matches('/').to_string());
+        p.home = home.map(|h| h.to_string_lossy().trim_end_matches(['/', '\\']).to_string());
         p
     }
 
@@ -248,7 +260,12 @@ impl FsProbe {
         let mut found = None;
         for dir in Path::new(cwd).ancestors().take(MAX_GIT_DEPTH) {
             let s = dir.to_string_lossy();
-            if s == "/" || s.is_empty() || self.home.as_deref() == Some(s.trim_end_matches('/')) {
+            let trimmed = s.trim_end_matches(['/', '\\']);
+            if s == "/"
+                || trimmed.is_empty()
+                || (trimmed.len() == 2 && trimmed.ends_with(':'))
+                || self.home.as_deref() == Some(trimmed)
+            {
                 break;
             }
             if std::fs::symlink_metadata(dir.join(".git")).is_ok() {

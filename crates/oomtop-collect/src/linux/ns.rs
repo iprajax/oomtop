@@ -42,9 +42,11 @@ pub const CG_MAX_DISCOVER: usize = 512;
 /// cgroups whose usage is read every sample.
 pub const CG_MAX_WATCH: usize = 96;
 /// `memory.stat` lines kept.
+#[cfg_attr(not(unix), allow(dead_code))]
 const STAT_KEYS: [&str; 3] = ["anon", "file", "inactive_file"];
 const CG_ROOT: &str = "/sys/fs/cgroup";
 
+#[cfg_attr(not(unix), allow(dead_code))]
 #[derive(Debug, Clone, Default)]
 pub(crate) struct IsolationReader {
     ns: HashMap<ProcKey, (u64, String)>,
@@ -55,14 +57,17 @@ pub(crate) struct IsolationReader {
 }
 
 /// Container / kubelet cgroups get watched even without a limit (the cluster tree shows their memory).
+#[cfg_attr(not(unix), allow(dead_code))]
 fn is_container_cgroup(path: &str) -> bool {
     parse_kube_cgroup(path).is_some() || matches!(parse_cgroup(path), Some(CgroupScope::Container { .. }))
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 fn limited(v: &Option<String>) -> bool {
     v.as_deref().is_some_and(|t| parse_u64(t).is_some())
 }
 
+#[cfg_attr(not(unix), allow(dead_code))]
 impl IsolationReader {
     /// Namespaces of `readable` processes, then the cgroup pass. `cgroups` = each listed process's cgroup v2
     /// path (all processes: `/proc/<pid>/cgroup` is world-readable).

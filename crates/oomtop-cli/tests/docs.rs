@@ -62,6 +62,9 @@ fn readme_and_docs_link_targets_exist() {
         "tools/groundtruth/groundtruth.py",
         "tools/groundtruth/perf_budget.py",
         "packaging/install.sh",
+        "packaging/install.ps1",
+        "packaging/scoop/oomtop.json",
+        "packaging/winget/iprajax.oomtop.yaml",
         "packaging/homebrew/oomtop.rb.tmpl",
         "packaging/homebrew/render.py",
         ".github/workflows/ci.yml",
@@ -215,7 +218,12 @@ fn deb_depends_pin_the_glibc_baseline() {
 #[test]
 fn workflows_cover_the_spec_matrix_and_release_artifacts() {
     let ci = read(".github/workflows/ci.yml");
-    for os in ["ubuntu-latest", "ubuntu-24.04-arm", "macos-latest"] {
+    for os in [
+        "ubuntu-latest",
+        "ubuntu-24.04-arm",
+        "macos-latest",
+        "windows-latest",
+    ] {
         assert!(ci.contains(os), "ci matrix lacks {os}");
     }
     assert!(ci.contains("cargo fmt --all -- --check"));
@@ -229,6 +237,9 @@ fn workflows_cover_the_spec_matrix_and_release_artifacts() {
         "aarch64-unknown-linux-gnu.2.28",
         "x86_64-unknown-linux-musl",
         "aarch64-unknown-linux-musl",
+        "x86_64-pc-windows-msvc",
+        "aarch64-pc-windows-msvc",
+        "install.ps1",
         "cargo zigbuild",
         "lipo -create",
         "codesign",

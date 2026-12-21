@@ -9,70 +9,71 @@ expression: styled(&buf)
   E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
 .aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
  Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab........bbbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab........ggggggggggggggdaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
-.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
  GiB; 3 idle groups could free 3.0 GiB.  [r]
-.ggggggggggggggggggggggggggggggggggggggbbbbb
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....iaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- 1 Home [2 Proc] 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net  ? help    ▲ Pressure
-.bbbbbb.bbbbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa....eeeeeeeeee
-─ Processes ────────────────────────── 38 processes · sorted by footprint (F6) ─
-ddaaaaaaaaaaddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-       PID NAME         GROUP                     MEM      RES    CPU STATE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ 1 Home *2 Proc  3 Model 4 Box 5 Free 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help
+.bbbbbb.kkkkkkkk.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+gggggggggaaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+─ Processes ──────────────────────── 38 processes · sorted by footprint ▼ (F6) ─
+ddaaaaaaaaaaddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+       PID NAME         GROUP                   MEM ▼      RES    CPU STATE
+...aaaaaaa.aaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaa.gggggggg.aaaaaaaa.aaaaaa.aaaaaaaaa
  ▸    4242 sd-server    sd-server · qwen-im…     9.7G     1.1G    85% running
-jjjkkkkkkkkllllllllllllkkkkkkkkkkkkkkkkkkkkkmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkm
+kkkllllllllmmmmmmmmmmmmlllllllllllllllllllllnnnnnnnnnnnnnnnnnnnnnnnnnlllllllllln
       5200 java         KotlinCompileDaemon      3.0G     450M     0% sleeping
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       5100 java         GradleDaemon 9.8         2.9G     500M     0% sleeping
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       1350 com.apple.V… Claude desktop VM        1.5G     900M     2% running
-bbbaaaaaaaaiiiiiiiiiiiiaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaajjjjjjjjjjjjaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        800 Google Chro… Google Chrome            620M     400M     3% running
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       6100 chrome-head… chrome-headless-she…     450M     380M     0% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       1300 Claude       Claude                   420M     300M     1% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        300 WindowServer WindowServer             410M     300M     6% running
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       1500 ChatGPT      ChatGPT / Codex          400M     300M     1% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       2030 claude       Claude Code · d4e5       293M     200M     0% sleeping
-bbbaaaaaaaabbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaggggggggggggaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       2020 claude       Claude Code · a90b       282M     200M     0% sleeping
-bbbaaaaaaaabbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaggggggggggggaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       2010 claude       Claude Code · 7c11       271M     200M     0% sleeping
-bbbaaaaaaaabbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaggggggggggggaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       2000 claude       Claude Code · 3f2a       260M     200M     4% running
-bbbaaaaaaaabbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaggggggggggggaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        813 Google Chro… Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        817 Google Chro… Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        821 Google Chro… Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
-       812 Google Chro… Google Chrome            184M     120M     0% sleeping
-bbbaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa............aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = fg:Yellow bold
-h = dim italic
-i = italic
-j = bold reverse
-k = dim reverse
-l = bold italic reverse
-m = reverse
+g = bold
+h = fg:Yellow bold
+i = dim italic
+j = italic
+k = bold reverse
+l = dim reverse
+m = bold italic reverse
+n = reverse

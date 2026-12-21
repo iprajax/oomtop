@@ -435,11 +435,24 @@ impl Source for LinuxProcSource {
             }
             // decode_files rebuilds HostCpu from any sample with `stat`: keep load averages in it too.
             r.proc_quiet("loadavg");
-            // Hybrid x86 (Intel P/E) core lists for the per-core meters; absent elsewhere (kinds unknown).
-            r.abs("/sys/devices/cpu_core/cpus");
-            r.abs("/sys/devices/cpu_atom/cpus");
+            // Hybrid x86 (Intel P/E) core lists for the per-core meters; on ARM64 big.LITTLE / DynamIQ,
+            // fall back to per-CPU `cpu_capacity`.
+            let has_x86_hybrid =
+                r.abs("/sys/devices/cpu_core/cpus").is_some() | r.abs("/sys/devices/cpu_atom/cpus").is_some();
+            if !has_x86_hybrid {
+                for cpu_idx in 0..64u32 {
+                    let cap_path = format!("/sys/devices/system/cpu/cpu{cpu_idx}/cpu_capacity");
+                    if r.abs(&cap_path).is_none() {
+                        break;
+                    }
+                }
+            }
             for pid in pids.iter().copied() {
-                if r.spent(1.0) {
+                // Reserve the remaining 35 % of the budget for smaps_rollup (PSS/SwapPss), DRM fdinfo and
+                // mmapped model weights once at least 64 PIDs have been sampled, so busy hosts with
+                // thousands of processes never starve PSS and GPU accounting.
+                let basic_cap = if basics.len() >= 64 { 0.65 } else { 0.90 };
+                if r.spent(basic_cap) {
                     r.raw.truncated = true;
                     self.resume_at = Some(pid);
                     break;
@@ -484,8 +497,9 @@ impl Source for LinuxProcSource {
                 });
             }
         }
-        self.collect_markers(marker_jobs, || start.elapsed() >= budget, &mut raw);
-        attach_probes(&mut self.probe, &basics, &mut raw, now, start, budget);
+        let sub_deadline = budget.mul_f64(0.72);
+        self.collect_markers(marker_jobs, || start.elapsed() >= sub_deadline, &mut raw);
+        attach_probes(&mut self.probe, &basics, &mut raw, now, start, sub_deadline);
         let readable: Vec<&Basic> = basics.iter().filter(|b| b.readable).collect();
         let mut r = Reader::new(&mut raw, &roots, start, budget);
 
@@ -542,7 +556,7 @@ impl Source for LinuxProcSource {
             .collect();
         due.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         for (_, key) in due.into_iter().take(FD_SCANS_PER_SAMPLE) {
-            if r.spent(0.85) {
+            if r.spent(0.92) {
                 break;
             }
             match self.scan_fds(key.0, now) {
@@ -607,7 +621,7 @@ impl Source for LinuxProcSource {
             .collect();
         maps_due.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
         for (_, key) in maps_due.into_iter().take(MAPS_PER_SAMPLE) {
-            if r.spent(0.85) {
+            if r.spent(0.98) {
                 break;
             }
             // Parsed in flight: maps can be megabytes; only the model paths are kept.

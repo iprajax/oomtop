@@ -36,10 +36,15 @@ pub fn classify(p: &Process) -> Option<(SandboxKind, &'static str, bool)> {
     if is_virtualization_vm(p) {
         return Some((SandboxKind::Vm, "virtualization.framework", true));
     }
-    let exe = if p.exe.is_empty() {
+    let raw_exe = if p.exe.is_empty() {
         p.cmdline.first().map(|a| basename(a)).unwrap_or("")
     } else {
         basename(&p.exe)
+    };
+    let exe = if raw_exe.len() > 4 && raw_exe[raw_exe.len() - 4..].eq_ignore_ascii_case(".exe") {
+        &raw_exe[..raw_exe.len() - 4]
+    } else {
+        raw_exe
     };
     let has = |w: &str| p.cmdline.iter().any(|a| a == w);
     Some(match exe {
@@ -53,6 +58,8 @@ pub fn classify(p: &Process) -> Option<(SandboxKind, &'static str, bool)> {
         "VBoxHeadless" | "VirtualBoxVM" => (SandboxKind::Vm, "virtualbox", false),
         "prl_vm_app" => (SandboxKind::Vm, "parallels", false),
         "vmware-vmx" => (SandboxKind::Vm, "vmware", false),
+        "vmmemWSL" | "vmmem" => (SandboxKind::Vm, "wsl2", false),
+        "vmwp" => (SandboxKind::Vm, "hyper-v", false),
         "OrbStack Helper" if has("vmgr") => (SandboxKind::Vm, "orbstack", false),
         "conmon" => (SandboxKind::Container, "podman", false),
         "bwrap" => (SandboxKind::ProcessSandbox, "bubblewrap", false),
@@ -68,6 +75,7 @@ pub fn classify(p: &Process) -> Option<(SandboxKind, &'static str, bool)> {
 }
 
 /// Parses a size with a binary suffix (`K`, `M`, `G`, `T`, optional `iB`/`B`); bare numbers use `default_unit`.
+/// Rejects values that would overflow `u64` (never saturates to `16777216 TiB`).
 pub fn parse_size(s: &str, default_unit: u64) -> Option<u64> {
     let s = s.trim().trim_matches('"');
     let split = s
@@ -88,7 +96,8 @@ pub fn parse_size(s: &str, default_unit: u64) -> Option<u64> {
         "t" => 1024 * 1024 * MIB,
         _ => return None,
     };
-    (n >= 0.0).then_some((n * mult as f64) as u64)
+    let prod = n * mult as f64;
+    (n >= 0.0 && prod.is_finite() && prod < (1u64 << 60) as f64).then_some(prod as u64)
 }
 
 /// Value of `key=` inside a comma-separated option list (`size=4G,slots=2`), or the leading bare value.
@@ -156,6 +165,8 @@ fn runtime_title(runtime: &str) -> &'static str {
         "virtualbox" => "VirtualBox",
         "parallels" => "Parallels",
         "vmware" => "VMware",
+        "wsl2" => "WSL2",
+        "hyper-v" => "Hyper-V",
         "orbstack" => "OrbStack",
         "containerd" | "podman" => "container",
         _ => "sandbox",
@@ -349,22 +360,21 @@ pub fn detect_seatbelt(
 }
 
 /// Whether a live process runs under a Seatbelt profile (`sandbox_check(pid, NULL, 0)`, the check behind
-/// Activity Monitor's "Sandbox" column). `sandbox_check` also answers 1 for a pid that no longer exists, so a
-/// positive answer counts only if the pid still has `id`'s start time afterwards. `None` = unknown.
+/// Activity Monitor's "Sandbox" column), resolved at runtime via `dlsym` so a future macOS release hiding
+/// the private symbol degrades cleanly instead of failing dyld at launch. `sandbox_check` also answers 1
+/// for a pid that no longer exists, so a positive answer counts only if the pid still has `id`'s start time
+/// afterwards. `None` = unknown.
 #[cfg(target_os = "macos")]
 pub fn seatbelt_check(id: ProcId) -> Option<bool> {
-    extern "C" {
-        // libsystem_sandbox (re-exported by libSystem); not in the public headers.
-        fn sandbox_check(
-            pid: libc::pid_t,
-            operation: *const libc::c_char,
-            filter: libc::c_int,
-            ...
-        ) -> libc::c_int;
-    }
+    type SandboxCheckFn = unsafe extern "C" fn(libc::pid_t, *const libc::c_char, libc::c_int) -> libc::c_int;
+    static FN: std::sync::OnceLock<Option<SandboxCheckFn>> = std::sync::OnceLock::new();
+    let check = (*FN.get_or_init(|| unsafe {
+        let p = libc::dlsym(libc::RTLD_DEFAULT, c"sandbox_check".as_ptr());
+        (!p.is_null()).then(|| std::mem::transmute::<*mut libc::c_void, SandboxCheckFn>(p))
+    }))?;
     let pid = libc::pid_t::try_from(id.pid).ok().filter(|&p| p > 0)?;
-    // SAFETY: NULL operation + SANDBOX_FILTER_NONE (0) takes no further arguments.
-    let r = unsafe { sandbox_check(pid, std::ptr::null(), 0) };
+    // SAFETY: NULL operation + SANDBOX_FILTER_NONE (0) takes no extra variadic arguments.
+    let r = unsafe { check(pid, std::ptr::null(), 0) };
     match r {
         0 => Some(false),
         1 => (mac_start_time_ms(id.pid)? == id.start_time).then_some(true),
@@ -408,8 +418,8 @@ pub fn parse_firecracker_machine(v: &serde_json::Value) -> (Option<u64>, Option<
     )
 }
 
-/// `(mem, cpus)` from a Lima `lima.yaml` (`memory: "4GiB"`, `cpus: 4`) or Colima `colima.yaml`
-/// (`memory: 2` GiB, `cpu: 2`). Top-level keys only; no YAML library needed.
+/// `(mem, cpus)` from a Lima `lima.yaml` (`memory: "4GiB"` or bare bytes `memory: 17179869184` as written
+/// by Rancher Desktop) or Colima `colima.yaml` (`memory: 2` GiB, `cpu: 2`). Top-level keys only.
 pub fn parse_vm_yaml(text: &str) -> (Option<u64>, Option<f64>) {
     let mut mem = None;
     let mut cpus = None;
@@ -425,7 +435,15 @@ pub fn parse_vm_yaml(text: &str) -> (Option<u64>, Option<f64>) {
             continue;
         }
         match k.trim() {
-            "memory" => mem = parse_size(v, 1024 * MIB),
+            "memory" => {
+                // Bare integer >= 1 MiB (e.g. Rancher Desktop's `memory: 17179869184`) is already in bytes;
+                // small bare numbers (`memory: 2` in `colima.yaml`) are GiB.
+                let default_unit = match v.parse::<f64>() {
+                    Ok(n) if n >= 1_048_576.0 => 1,
+                    _ => 1024 * MIB,
+                };
+                mem = parse_size(v, default_unit);
+            }
             "cpus" | "cpu" => cpus = v.parse::<f64>().ok(),
             _ => {}
         }
@@ -604,7 +622,8 @@ pub(crate) fn enrich_live_within(
                 }
             }
             "lima" => {
-                if let Some(text) = lima_dir(p, env).and_then(|d| read_small(&d.join("lima.yaml"))) {
+                let dir = lima_dir(p, env);
+                if let Some(text) = dir.as_ref().and_then(|d| read_small(&d.join("lima.yaml"))) {
                     let (mem, cpus) = parse_vm_yaml(&text);
                     if let Some(m) = mem {
                         sb.configured_mem = Measured::exact(m, "lima.yaml memory");
@@ -612,8 +631,18 @@ pub(crate) fn enrich_live_within(
                     }
                     sb.limits.cpus = cpus.or(sb.limits.cpus);
                 }
-                // Colima wraps Lima: `colima` / `colima-<profile>` instances.
-                if let Some(name) = p.cmdline.last().filter(|n| n.starts_with("colima")) {
+                // Rancher Desktop embeds Lima under `.../rancher-desktop/lima/0`: promote to
+                // `rancher-desktop` so `docker.rs` merges container stats into this VM instead of creating a
+                // second duplicate `Rancher Desktop VM` entry.
+                if dir.as_ref().is_some_and(|d| {
+                    d.to_string_lossy()
+                        .to_ascii_lowercase()
+                        .contains("rancher-desktop")
+                }) {
+                    sb.label = "Rancher Desktop VM".into();
+                    sb.runtime = "rancher-desktop".into();
+                } else if let Some(name) = p.cmdline.last().filter(|n| n.starts_with("colima")) {
+                    // Colima wraps Lima: `colima` / `colima-<profile>` instances.
                     let profile = name.strip_prefix("colima-").unwrap_or("default");
                     sb.label = format!("Colima {profile}");
                     sb.runtime = "colima".into();
@@ -628,6 +657,23 @@ pub(crate) fn enrich_live_within(
                                 sb.limits.mem_max = Some(m);
                             }
                             sb.limits.cpus = cpus.or(sb.limits.cpus);
+                        }
+                    }
+                }
+            }
+            "wsl2" => {
+                if let Some(text) = env.home_join(".wslconfig").and_then(|c| read_small(&c)) {
+                    for line in text.lines() {
+                        let l = line.split('#').next().unwrap_or("").trim();
+                        if let Some((k, v)) = l.split_once('=') {
+                            if k.trim().eq_ignore_ascii_case("memory") {
+                                if let Some(m) = parse_size(v.trim(), 1) {
+                                    sb.configured_mem = Measured::exact(m, ".wslconfig memory");
+                                    sb.limits.mem_max = Some(m);
+                                }
+                            } else if k.trim().eq_ignore_ascii_case("processors") {
+                                sb.limits.cpus = v.trim().parse::<f64>().ok();
+                            }
                         }
                     }
                 }

@@ -22,8 +22,8 @@ aaaa..aaaaa.....baaaaaaaaaa......aaaaaaaaaaa.....caaaaaa.....aaaaaaa.....aaaaa..
 aaaaaaddddddddddd.....................................aaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
 aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  [1 Home] 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network  ? help                      mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbb.bbbbbbbbbaaaaaaaa......................aaaaaaaaaaaaa..........................................aaaaaaaaaaaaaaaaa
+ oomtop  *1 Home  2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline 7 Map 8 Network 9 Clean 0 Tools  ? help      mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+bbbbbbbb.eeeeeeee.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbb.bbbbbbbbb.bbbbbbb.bbbbbbbaaaaaaaa......aaaaaaaaaaaaa..........................................aaaaaaaaaaaaaaaaa
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 ..aaaaaaaaaaaa
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -32,6 +32,8 @@ bbbbbbbb.bbbbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb
 
 ─ Ranked ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── / filter · : command · i why ─
 ..aaaaaaa................................................................................................................................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+   NAME                                                     KIND    STATE               MEM  TREND           CPU  TAG            BECAUSE ▼
+...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaa.aaaaaaaaaaaaaa.aaaaaaaa..aaaaaaaaaaaa.aaaaaa..aaaaaaaaaaaaa..bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
  ▸ sd-server · qwen-image-studio (2)                        model   generating 3/6     9.9G  ⣦⣰⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼    85%                 because: holds 41% of RAM
 eeeffffffffffffffffffffffffffffffffffffffffffffffffffffffffgggggggghhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhgggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
    KotlinCompileDaemon                                      daemon  idle 6h35m         3.0G  ⣄⣦⣄⣦⣰⣤⣷⣄⣶⣼⣦⣷     0%  ● reclaimable  because: idle cost · pressure
@@ -62,8 +64,6 @@ bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    oomtop (this)                                            other                     22.0M  ⣤⣰⣄⣦⣼⣦⣰⣦⣷⣼⣶⣼     1%  this
 bbb........................................................aaaaaaaaaaaaaaaaaaaaaaa..............................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-
-
 
 
 

@@ -22,10 +22,10 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map [8 Net] ▲1  ? help
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbbb...aaaaaaaa
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa
+ 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map *8 Net  ▲1 9 Clean 0 Tools
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.eeeeeee....bbbbbbb.bbbbbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbbbaaaaaaaaaaaaa
 ─ Findings ───────────────────────────────────────────────── 3 · exposed first ─
 ..aaaaaaaaa.................................................aaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.…
@@ -37,7 +37,7 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ─ Ports ────────────────────────────────────────── 3 listening · enter: matrix ─
 ..aaaaaa..........................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
      PORT PROTO OWNER            SCOPE            CLIENTS    AGE ROLE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+...aaaaaa.aaaaa.aaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaa.aaaaaaaa.aaaaaa.aaaaaaaaaaaaaa
  ▸   7860 tcp   sd-server · qwe… ▲ all                  2     1d model server
 eeeffffffgggggghhhhhhhhhhhhhhhhhfffffffffffffffffffffffffggggggggggggggggggggggf
      5173 tcp   Claude Code · a… loopback               0    20h MCP server

@@ -9,68 +9,69 @@ expression: styled(&buf)
   E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
 .aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
  Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab........bbbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab........ggggggggggggggdaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
-.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
  GiB; 3 idle groups could free 3.0 GiB.  [r]
-.ggggggggggggggggggggggggggggggggggggggbbbbb
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....iaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net  ? help    ▲ Pressure
-.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa....eeeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ *1 Home  2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help
+.kkkkkkkk.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+gggggggggaaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6    Claude Code ×4  1.4G
 
  ▲╭ Details · esc close ─────────────────────────────────────────────────────╮
-eebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbee
+eeggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggee
 ─ │ sd-server · qwen-image-studio → sd-server (9.7G) · python3 (180M)        │ ─
-ddb..........................................................................baa
+ddg..........................................................................gaa
  ▸│ model_server · 2 processes · grouped by builtin:model (high confidence) ·│
-jjbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabkk
+kkgaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaagll
   │root pid 4242                                                             │
-bbbaaaaaaaaaaaaa.............................................................b
+gggaaaaaaaaaaaaa.............................................................g
   │ footprint 9.9G (Σ footprint, exact) · resident 1.2G · gpu n/a (inside    │
-bbb..........................................................................b
+ggg..........................................................................g
   │footprint) · swapped n/a (not attributable per process) · reclaim ≈4.1G · │le
-bbb..........................................................................bcc
+ggg..........................................................................gcc
   │swap freed ≈2.9G · cpu 85%                                                │le
-bbb..........................................................................bcc
+ggg..........................................................................gcc
   │ history ⣤⣰⣄⣦⣴⣦⣰⣤⣶⣼⣦⣴⣦⣷⣾ min 7.0G max 9.9G over 30 samples                │
-bbb..........................................................................baa
+ggg..........................................................................gaa
   │ because: holds 41% of RAM                                                │
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaa................................................bii
+gggaaaaaaaaaaaaaaaaaaaaaaaaaa................................................gjj
   │ [x] stop   [z] suspend   [p] pin   [m] mute   [w] watch   [c] compare    │
-bbb.bbb........bbb...........bbb.......bbb........bbb.........bbb............baa
+ggg.bbb........bbb...........bbb.......bbb........bbb.........bbb............gaa
   │[i] why ranked here                                                       │
-bbbbbb.......................................................................baa
+gggbbb.......................................................................gaa
   ╰──────────────────────────────────────────────────────────────────────────╯le
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcc
+ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggcc
    Claude                                     420M  ⣰⣤⣷⣄⣶⣼     1%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · a90b (2)                     372M  ⣰⣦⣰⣄⣷⣼     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    clang                                      120M  ⣄⣦⣸⣦⣷⣤    30%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   Claude Code · 3f2a (2)                     350M  ⣦⣰⣄⣷⣼⣦     4%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-   … 3 more
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+   … 4 more
 aaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = fg:Yellow bold
-h = dim italic
-i = italic
-j = bold reverse
-k = dim reverse
+g = bold
+h = fg:Yellow bold
+i = dim italic
+j = italic
+k = bold reverse
+l = dim reverse

@@ -7,8 +7,9 @@
 
 use crate::AdapterError;
 use oomtop_core::model_estimate::{
-    estimate_llm, estimate_safetensors_llm, estimate_unknown, parse_gguf_header, GgufMeta, KvParams, LlmDims,
-    ModelEstimate,
+    estimate_diffusion, estimate_llm, estimate_safetensors_llm, estimate_unknown, parse_gguf_header,
+    parse_safetensors_header, parse_safetensors_index, GgufMeta, KvParams, LlmDims, ModelEstimate,
+    SafetensorsError,
 };
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,32 @@ pub const GGUF_FIRST_READ: u64 = 256 * 1024;
 
 fn io(p: &Path, e: std::io::Error) -> AdapterError {
     AdapterError::Io(format!("{}: {e}", p.display()))
+}
+
+fn read_small_text(path: &Path) -> Option<String> {
+    std::fs::metadata(path)
+        .ok()
+        .filter(|m| m.is_file() && m.len() <= 2 * 1024 * 1024)
+        .and_then(|_| std::fs::read_to_string(path).ok())
+}
+
+/// Reads a single `.safetensors` file's JSON header (`8`-byte length prefix + JSON tensor descriptors)
+/// without reading any tensor weight bytes.
+fn read_safetensors_tensor_bytes(path: &Path) -> Option<u64> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let mut len_buf = [0u8; 8];
+    f.read_exact(&mut len_buf).ok()?;
+    let needed = match parse_safetensors_header(&len_buf) {
+        Ok(h) => return (h.tensor_bytes > 0).then_some(h.tensor_bytes),
+        Err(SafetensorsError::Truncated { needed }) => needed as usize,
+        Err(_) => return None,
+    };
+    let mut buf = vec![0u8; needed];
+    buf[..8].copy_from_slice(&len_buf);
+    f.read_exact(&mut buf[8..]).ok()?;
+    parse_safetensors_header(&buf)
+        .ok()
+        .and_then(|h| (h.tensor_bytes > 0).then_some(h.tensor_bytes))
 }
 
 fn is_gguf(path: &Path) -> bool {
@@ -126,7 +153,44 @@ pub fn estimate_model_file(path: &Path, kv: &KvParams) -> Result<ModelEstimate, 
         if ggufs.len() == 1 {
             return estimate_model_file(&ggufs[0].0, kv);
         }
-        let total: u64 = files.iter().map(|(_, s)| s).sum();
+        // Prefer `model.safetensors.index.json` when present so repos carrying both `.safetensors` and
+        // legacy `pytorch_model.bin` shards are never double-counted.
+        let indexed_total = read_small_text(&path.join("model.safetensors.index.json"))
+            .and_then(|j| parse_safetensors_index(&j).ok())
+            .and_then(|idx| {
+                idx.weights(|shard| {
+                    std::fs::metadata(path.join(shard))
+                        .ok()
+                        .filter(|m| m.is_file())
+                        .map(|m| m.len())
+                })
+            });
+        let st_files: Vec<u64> = files
+            .iter()
+            .filter(|(p, _)| {
+                p.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("safetensors"))
+            })
+            .map(|(_, s)| *s)
+            .collect();
+        // Diffusers pipeline directory (`model_index.json`): sum component weights + diffusion activations.
+        if path.join("model_index.json").is_file() {
+            let comp_sizes: Vec<u64> = if !st_files.is_empty() {
+                st_files.clone()
+            } else {
+                files.iter().map(|(_, s)| *s).collect()
+            };
+            if !comp_sizes.is_empty() {
+                return Ok(estimate_diffusion(&comp_sizes, 1024, 1024));
+            }
+        }
+        let total: u64 = indexed_total.unwrap_or_else(|| {
+            if !st_files.is_empty() {
+                st_files.iter().sum()
+            } else {
+                files.iter().map(|(_, s)| *s).sum()
+            }
+        });
         if total == 0 {
             return Err(AdapterError::Decode(format!(
                 "{}: no weight files",
@@ -134,15 +198,21 @@ pub fn estimate_model_file(path: &Path, kv: &KvParams) -> Result<ModelEstimate, 
             )));
         }
         // HF / MLX layout: dims from config.json when present (small file, read whole).
-        let config = path.join("config.json");
-        let cfg_text = std::fs::metadata(&config)
-            .ok()
-            .filter(|m| m.is_file() && m.len() <= 1024 * 1024)
-            .and_then(|_| std::fs::read_to_string(&config).ok());
+        let cfg_text = read_small_text(&path.join("config.json"));
         return Ok(match cfg_text {
             Some(c) => estimate_safetensors_llm(total, Some(&c), kv),
             None => estimate_unknown(total),
         });
+    }
+    if path
+        .extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("safetensors"))
+    {
+        let weights = read_safetensors_tensor_bytes(path).unwrap_or(meta.len());
+        let cfg_text = path
+            .parent()
+            .and_then(|dir| read_small_text(&dir.join("config.json")));
+        return Ok(estimate_safetensors_llm(weights, cfg_text.as_deref(), kv));
     }
     let (size, gguf) = read_gguf_meta(path)?;
     Ok(match gguf {

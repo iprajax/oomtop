@@ -397,7 +397,11 @@ pub fn explain(s: &Snapshot, history: &History) -> Vec<Cause> {
         if hot || (slow && (warm || !lpm)) {
             let mut ev = Vec::new();
             if let Some(f) = factor {
-                ev.push(speed_label(f));
+                if slow {
+                    ev.push(speed_label(f));
+                } else {
+                    ev.push(format!("clocks not reduced yet ({})", speed_label(f)));
+                }
             }
             let with_pressure = tp
                 .filter(|p| *p >= ThermalPressure::Moderate)
@@ -449,7 +453,8 @@ pub fn explain(s: &Snapshot, history: &History) -> Vec<Cause> {
                 score: (base + bump).min(0.9),
                 title: match (factor, warm) {
                     (Some(f), true) if slow => format!("Thermal throttling — {}", speed_label(f)),
-                    (_, true) => "Thermal throttling".into(),
+                    (Some(_), true) => "High thermal pressure".into(),
+                    (None, true) => "Thermal throttling".into(),
                     // clocks are down without any thermal evidence (power limits, governor, unknown)
                     (Some(f), false) => format!("Clocks reduced — {}", speed_label(f)),
                     (None, false) => "Clocks reduced".into(),

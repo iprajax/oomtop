@@ -62,7 +62,8 @@ cat <<EOF
 
 \`\`\`sh
 brew install iprajax/oomtop/oomtop                                             # macOS / Linux (Homebrew tap)
-curl -fsSL https://github.com/$REPO/releases/download/v$VERSION/install.sh | sh   # checksum-verified, no sudo
+curl -fsSL https://github.com/$REPO/releases/download/v$VERSION/install.sh | sh   # macOS / Linux, SHA-256 verified
+powershell -c "irm https://github.com/$REPO/releases/download/v$VERSION/install.ps1 | iex"   # Windows x64 / ARM64
 cargo install oomtop-cli                                                        # from source (binary: oomtop)
 \`\`\`
 

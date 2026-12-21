@@ -17,16 +17,26 @@ use std::time::Duration;
 
 fn scrub_home(s: &str) -> String {
     let mut out = s.to_string();
-    for prefix in ["/Users/", "/home/", "-Users-", "-home-"] {
+    for prefix in ["/Users/", "/home/", "\\Users\\", "-Users-", "-home-"] {
         let mut result = String::new();
         let mut rest = out.as_str();
         while let Some(i) = rest.find(prefix) {
             result.push_str(&rest[..i + prefix.len()]);
             let after = &rest[i + prefix.len()..];
-            let sep = if prefix.starts_with('-') { '-' } else { '/' };
+            let sep = if prefix.starts_with('-') {
+                '-'
+            } else if prefix.starts_with('\\') {
+                '\\'
+            } else {
+                '/'
+            };
             let end = after.find(sep).unwrap_or(after.len());
             let user = &after[..end];
-            result.push_str(if user == "Shared" { user } else { "<user>" });
+            result.push_str(if matches!(user, "Shared" | "Public" | "Default") {
+                user
+            } else {
+                "<user>"
+            });
             rest = &after[end..];
         }
         result.push_str(rest);
@@ -116,7 +126,7 @@ fn redact_sample(raw: &mut RawSample) {
                 }
             }
         }
-        RawPayload::MacNet(_) | RawPayload::LinuxNet(_) => {
+        RawPayload::MacNet(_) | RawPayload::LinuxNet(_) | RawPayload::WindowsNet(_) => {
             // Foreign addresses → documentation addresses of the same class; unix paths: home scrubbed.
             oomtop_collect::decode::net::redact_raw(raw);
             match &mut raw.payload {
@@ -133,6 +143,20 @@ fn redact_sample(raw: &mut RawSample) {
                     }
                 }
                 _ => {}
+            }
+        }
+        RawPayload::WindowsHost(h) => {
+            h.hostname = "<host>".into();
+        }
+        RawPayload::WindowsProcs(ps) => {
+            for p in &mut ps.procs {
+                p.exe = scrub_home(&p.exe);
+                if let Some(a) = &mut p.argv {
+                    *a = redact_argv(a);
+                }
+                if let Some(cwd) = &mut p.cwd {
+                    *cwd = scrub_home(cwd);
+                }
             }
         }
         RawPayload::Unavailable { .. } => {}
@@ -211,6 +235,7 @@ fn main() {
             f.iter()
                 .map(|r| match &r.payload {
                     RawPayload::MacProcs(p) => p.procs.len(),
+                    RawPayload::WindowsProcs(p) => p.procs.len(),
                     RawPayload::LinuxFiles(l) => l.files.keys().filter(|k| k.ends_with("/stat")).count(),
                     _ => 0,
                 })

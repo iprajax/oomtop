@@ -24,13 +24,14 @@ fn layer_file(ctx: &Ctx, layer: &str) -> Result<PathBuf> {
 
 /// Splits `$VISUAL`/`$EDITOR` like a shell would for the common cases ("code -w", "nvim").
 fn editor_command() -> (String, Vec<String>) {
+    let default_ed = if cfg!(windows) { "notepad" } else { "vi" };
     let raw = std::env::var("VISUAL")
         .ok()
         .filter(|v| !v.trim().is_empty())
         .or_else(|| std::env::var("EDITOR").ok().filter(|v| !v.trim().is_empty()))
-        .unwrap_or_else(|| "vi".into());
+        .unwrap_or_else(|| default_ed.into());
     let mut parts = raw.split_whitespace().map(str::to_string);
-    let prog = parts.next().unwrap_or_else(|| "vi".into());
+    let prog = parts.next().unwrap_or_else(|| default_ed.into());
     (prog, parts.collect())
 }
 

@@ -10,19 +10,61 @@
 
 use std::path::{Path, PathBuf};
 
-/// `$XDG_CONFIG_HOME/oomtop` or `~/.config/oomtop`.
+/// `$XDG_CONFIG_HOME/oomtop` (all OSes), else `%APPDATA%\oomtop` on Windows or `~/.config/oomtop` on Unix.
 pub fn config_dir() -> PathBuf {
-    xdg_from(std::env::var_os("XDG_CONFIG_HOME"), ".config")
+    #[cfg(windows)]
+    {
+        if let Some(v) = std::env::var_os("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            return v.join("oomtop");
+        }
+        dirs::config_dir()
+            .unwrap_or_else(|| home().join(".config"))
+            .join("oomtop")
+    }
+    #[cfg(not(windows))]
+    {
+        xdg_from(std::env::var_os("XDG_CONFIG_HOME"), ".config")
+    }
 }
 
-/// `$XDG_STATE_HOME/oomtop` or `~/.local/state/oomtop` (profile, learning, lineage journal).
+/// `$XDG_STATE_HOME/oomtop` (all OSes), else `%LOCALAPPDATA%\oomtop\state` on Windows or
+/// `~/.local/state/oomtop` on Unix.
 pub fn state_dir() -> PathBuf {
-    xdg_from(std::env::var_os("XDG_STATE_HOME"), ".local/state")
+    #[cfg(windows)]
+    {
+        if let Some(v) = std::env::var_os("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+        {
+            return v.join("oomtop");
+        }
+        dirs::data_local_dir()
+            .unwrap_or_else(|| home().join(".local").join("state"))
+            .join("oomtop")
+            .join("state")
+    }
+    #[cfg(not(windows))]
+    {
+        xdg_from(std::env::var_os("XDG_STATE_HOME"), ".local/state")
+    }
 }
 
-/// System-wide layer.
+/// System-wide layer (`/etc/oomtop` on Unix, `%PROGRAMDATA%\oomtop` on Windows).
 pub fn system_dir() -> PathBuf {
-    PathBuf::from("/etc/oomtop")
+    #[cfg(windows)]
+    {
+        std::env::var_os("PROGRAMDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+            .join("oomtop")
+    }
+    #[cfg(not(windows))]
+    {
+        PathBuf::from("/etc/oomtop")
+    }
 }
 
 /// Resolves an XDG base directory. Per the XDG Base Directory spec, a value that is empty or not absolute is
@@ -38,12 +80,12 @@ fn home() -> PathBuf {
     dirs::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Expands a leading `~` / `~/`.
+/// Expands a leading `~`, `~/`, or `~\`.
 pub fn expand_tilde(p: &str) -> PathBuf {
     if p == "~" {
         return home();
     }
-    match p.strip_prefix("~/") {
+    match p.strip_prefix("~/").or_else(|| p.strip_prefix("~\\")) {
         Some(rest) => home().join(rest),
         None => PathBuf::from(p),
     }

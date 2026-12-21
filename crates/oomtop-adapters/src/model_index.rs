@@ -266,14 +266,23 @@ pub fn partial_hash(path: &Path, size: u64) -> std::io::Result<String> {
 }
 
 #[cfg(unix)]
-fn inode(m: &std::fs::Metadata) -> (u64, u64) {
+#[derive(Hash, PartialEq, Eq)]
+struct FileKey((u64, u64));
+
+#[cfg(not(unix))]
+#[derive(Hash, PartialEq, Eq)]
+struct FileKey(String);
+
+#[cfg(unix)]
+fn file_key(_path: &Path, m: &std::fs::Metadata) -> FileKey {
     use std::os::unix::fs::MetadataExt;
-    (m.dev(), m.ino())
+    FileKey((m.dev(), m.ino()))
 }
 
 #[cfg(not(unix))]
-fn inode(_m: &std::fs::Metadata) -> (u64, u64) {
-    (0, 0)
+fn file_key(path: &Path, _m: &std::fs::Metadata) -> FileKey {
+    let real = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    FileKey(real.to_string_lossy().to_ascii_lowercase())
 }
 
 /// Scans the folders. Missing folders are skipped silently; unreadable ones are reported in `errors`.
@@ -283,7 +292,7 @@ pub fn scan(opts: &IndexOptions, env: &HostEnv) -> ModelIndex {
         folders: opts.folders.iter().map(|f| f.display().to_string()).collect(),
         ..Default::default()
     };
-    let mut seen_inodes: HashSet<(u64, u64)> = HashSet::new();
+    let mut seen_inodes: HashSet<FileKey> = HashSet::new();
     let mut entries = 0usize;
     'roots: for root in &opts.folders {
         if !root.is_dir() {
@@ -330,7 +339,7 @@ pub fn scan(opts: &IndexOptions, env: &HostEnv) -> ModelIndex {
                     continue;
                 };
                 let Ok(meta) = std::fs::metadata(&p) else { continue };
-                if !meta.is_file() || meta.len() < opts.min_size || !seen_inodes.insert(inode(&meta)) {
+                if !meta.is_file() || meta.len() < opts.min_size || !seen_inodes.insert(file_key(&p, &meta)) {
                     continue;
                 }
                 let real = std::fs::canonicalize(&p).unwrap_or_else(|_| p.clone());

@@ -228,6 +228,58 @@ pub fn core_kinds(ncpu: usize, p_list: Option<&str>, e_list: Option<&str>) -> Ve
     v
 }
 
+/// Heterogeneous ARM64 big.LITTLE / DynamIQ core classification from `/sys/devices/system/cpu/cpuN/cpu_capacity`:
+/// when capacities differ across cores (e.g. `1024` vs `446`), cores below `85%` of the max capacity are
+/// tagged `Efficiency` and the higher tier(s) `Performance`. Homogeneous capacities return empty.
+pub fn arm_capacity_core_kinds(ncpu: usize, files: &BTreeMap<String, String>) -> Vec<CoreKind> {
+    if ncpu == 0 {
+        return Vec::new();
+    }
+    let mut caps = Vec::with_capacity(ncpu);
+    for i in 0..ncpu {
+        let Some(c) = files
+            .get(&format!("/sys/devices/system/cpu/cpu{i}/cpu_capacity"))
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .filter(|&c| c > 0)
+        else {
+            return Vec::new();
+        };
+        caps.push(c);
+    }
+    let min_c = caps.iter().copied().min().unwrap_or(0);
+    let max_c = caps.iter().copied().max().unwrap_or(0);
+    if min_c == max_c || max_c == 0 {
+        return Vec::new();
+    }
+    let cutoff = max_c * 85 / 100;
+    caps.into_iter()
+        .map(|c| {
+            if c <= cutoff {
+                CoreKind::Efficiency
+            } else {
+                CoreKind::Performance
+            }
+        })
+        .collect()
+}
+
+/// Extracts a human CPU brand string from `/proc/cpuinfo` (`model name`, `Model`, or `Processor`).
+pub fn parse_cpu_brand(cpuinfo: &str) -> Option<String> {
+    for key in ["model name", "Processor", "Hardware", "cpu model"] {
+        for line in cpuinfo.lines() {
+            if let Some((k, v)) = line.split_once(':') {
+                if k.trim().eq_ignore_ascii_case(key) {
+                    let val = v.trim();
+                    if !val.is_empty() {
+                        return Some(val.to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
 /// Start time in ms since epoch, matching `signal::process_start_time_ms`.
 pub fn start_time_ms(btime_s: u64, starttime_ticks: u64, clk_tck: u64) -> u64 {
     btime_s * 1000 + starttime_ticks * 1000 / clk_tck.max(1)
@@ -331,7 +383,20 @@ pub fn decode_files(
             }
             None => {
                 m.psi = Measured::unavailable("/proc/pressure/memory", "PSI unavailable");
-                m.pressure = Measured::unavailable("/proc/pressure/memory", "PSI unavailable");
+                m.pressure = match (get("MemTotal").filter(|&t| t > 0), get("MemAvailable")) {
+                    (Some(tot), Some(av)) => {
+                        let ratio = av as f64 / tot as f64;
+                        let lvl = if ratio < 0.05 {
+                            PressureLevel::Critical
+                        } else if ratio < 0.12 {
+                            PressureLevel::Warn
+                        } else {
+                            PressureLevel::Normal
+                        };
+                        Measured::estimate(lvl, "derived from MemAvailable/MemTotal (PSI unavailable)")
+                    }
+                    _ => Measured::unavailable("/proc/pressure/memory", "PSI unavailable"),
+                };
             }
         }
         let vm_now = f.files.get("vmstat").map(|t| parse_space_kv(t));
@@ -380,6 +445,7 @@ pub fn decode_files(
                 .map(|v| v.trim().to_string())
                 .unwrap_or_default(),
             model: linux_model(&f.files),
+            cpu_brand: f.files.get("cpuinfo").and_then(|t| parse_cpu_brand(t)),
             ..Default::default()
         });
         part.oom = Some(Oom {
@@ -414,6 +480,9 @@ pub fn decode_files(
             f.files.get("/sys/devices/cpu_core/cpus").map(String::as_str),
             f.files.get("/sys/devices/cpu_atom/cpus").map(String::as_str),
         );
+        if cpu.core_kinds.is_empty() {
+            cpu.core_kinds = arm_capacity_core_kinds(now_lines.len(), &f.files);
+        }
     }
     if let Some(la) = f.files.get("loadavg") {
         let v: Vec<f64> = la

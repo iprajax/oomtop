@@ -31,8 +31,12 @@
 ### `oomtop` — the TUI
 
 Ranked groups (agent sessions, apps, model servers, sandboxes, build daemons), true-memory bar, swap trend and
-forecast, pressure, thermal/throttle badge. Views `1`–`6`, `/` filter, `x` stop, `z` suspend, `?` help,
-`,` settings. See [UX.md](../UX.md) §7 for keys; `oomtop keys list` for the effective bindings.
+forecast, pressure, thermal/throttle badge. Views `1`–`9`, `0` (`1 Home`, `2 Processes`, `3 Models`, `4 Sandboxes`,
+`5 Reclaim`, `6 Timeline`, `7 Map`, `8 Network`, `9 Clean` interactive checkbox RAM/disk/VM cleaner, and `0 Tools`
+in-TUI hub for Startup Manager, Model Slimmer, VM & Browser/Electron helper breakdown, Post-Mortem Flight Recorder,
+Memory Reservations, Pressure Guard, Stale, Ports and Doctor), `.` hide/show system processes, `/` filter, `:` or
+`Ctrl-K` command palette, `x` stop/unload, `z` suspend, `?` help, `,` settings.
+See [UX.md](../UX.md) §7 for keys; `oomtop keys list` for the effective bindings.
 
 ### `oomtop headroom [--need SIZE | --model PATH] [--gpu SIZE] [--json]`
 
@@ -52,11 +56,11 @@ budget, pressure, swap trend and forecast.
 
 The answer is advisory and valid for about 10 s; the calling session is never proposed for reclaim.
 
-### `oomtop why [--json]`
+### `oomtop why [--last-oom] [--json]`
 
 Ranked causes of slowness or memory pressure with evidence and a fix: imminent OOM, swap storm, memory pressure, thermal
 throttling and GPU throttling (only when something is busy), Low Power Mode, low battery, CPU saturation. Lists sources that couldn't
-be measured.
+be measured. With `--last-oom`, reconstructs post-mortem culprits from the rolling 15-minute flight recorder (`flight_frame` in `state.db`), correlating lowest available memory, peak swap, OS OOM/Jetsam kills, and groups that spiked or vanished.
 
 ### `oomtop reclaim [--dry-run] [--yes] [--groups a,b] [--wait 5s] [--json]`
 
@@ -82,6 +86,35 @@ or writes the state store.
 
 Never targeted: oomtop itself, its terminal/shell ancestry, the calling agent's session, protected names
 (`protected.names`), system groups, and anything owned by another user. Suspend is not reclaim.
+
+### `oomtop clean [--dry-run] [--ram] [--disk] [--aggressive] [--containers] [--yes] [--wait 5s] [--json]`
+
+CCleaner-style "Smart Clean" (Analyze → Confirm → Clean) across live RAM and unwanted developer / AI disk caches.
+
+1. **RAM & Unwanted Processes**: finds orphaned processes (including leftovers of ended agent sessions), idle
+   processes whose working directory or executable was deleted, forgotten suspended (`Ctrl-Z`) jobs, abandoned
+   local servers listening on a port with zero connected clients, idle model servers (unloaded gently via API
+   first, e.g. Ollama `keep_alive: 0`, `lms unload`), and idle build daemons.
+2. **Unwanted Caches & Disk Junk**: scans regenerable caches without following or deleting symlinks — incomplete
+   Hugging Face / Ollama / LM Studio partial downloads (untouched ≥ 1 h), `uv` / `pip` / `npm` / `pnpm` /
+   `Cargo` `.crate` / `Homebrew` / `NuGet` download caches, old user crash reports (> 7 d), stale dev/AI temp
+   leftovers in `$TMPDIR` / `%TEMP%` (> 7 d), and compacts `oomtop`'s SQLite `state.db`.
+3. Asks `[y/N]` after printing the categorized Analyze report (or exits immediately with `--dry-run` /
+   `--analyze`). `--yes` confirms the listed plan non-interactively; `--aggressive` adds stale > 12 h idle agent
+   sessions, extra duplicate project instances, and > 14 d IDE/build caches; `--containers` prunes exited Docker
+   or Podman containers. Reports measured before → after RAM and disk bytes freed.
+
+### `oomtop startup [--disable ID | --enable ID] [--user-only] [--json]`
+
+Cross-platform Startup & Login Bloat Manager across macOS (`~/Library/LaunchAgents`, `/Library/LaunchAgents`, `/Library/LaunchDaemons`), Linux (`~/.config/autostart`, `/etc/xdg/autostart`, `~/.config/systemd/user`), and Windows (`Startup` folder and `HKCU\...\Run`). Correlates configured login items with live RAM footprint, process duty cycle, and broken/uninstalled binaries, and safely toggles user-owned login items (`--disable` / `--enable`) without touching system daemons.
+
+### `oomtop reserve [--need SIZE] [--gpu SIZE] [--ttl 60s] [--owner NAME] [--note TEXT] [--release ID_OR_OWNER] [--list] [--json]`
+
+Short-lived cross-agent memory/VRAM leases (`5s`..`1h` TTL, auto-expiring on crash) stored in `state.db` and subtracted from `oomtop headroom` and MCP `get_headroom` / `can_fit` so parallel AI coding agents do not simultaneously see free memory and collide into OOM.
+
+### `oomtop guard [--warn-eta 3m] [--interval 5s] [--auto-unload-models] [--once] [--no-notify] [--json]`
+
+Memory pressure watchdog that triggers native desktop notifications (macOS Notification Center, Linux `notify-send`, Windows balloon alert) when OOM forecast ETA drops at or below `--warn-eta` or host memory pressure hits `Critical`. With `--auto-unload-models`, gently unloads idle API-managed model weights (Ollama / LM Studio) without ever sending process kill signals.
 
 ### `oomtop stale [--json] [--limit N]`
 
@@ -109,13 +142,13 @@ terminal and never with `NO_COLOR`; piped output is plain. Works with `--replay`
 TUI). `--json` prints `{ schema_version, taken_at_ms, thresholds, stale_count, groups[], cohorts[], duplicates[] }`
 (redacted like `oomtop json`). Nothing is ever stopped: use `oomtop reclaim` for that.
 
-### `oomtop models [--json] [--no-hash]`
+### `oomtop models [--slim] [--cold-days 30] [--json] [--no-hash]`
 
 Model files on disk (SPEC §10): the Hugging Face cache (`$HF_HUB_CACHE`), Ollama (`$OLLAMA_MODELS`,
 `~/.ollama/models`), LM Studio (`~/.lmstudio/models`), the llama.cpp cache and every folder in `models.folders`.
 Largest first, with format, last use (atime, coarse on `noatime` mounts), duplicates (same size and the same hash
 of the first and last MiB) with the space a single copy would save, and which model server or process has each
-file loaded right now. Only directory entries are read, plus 2 MiB of each duplicate candidate (`--no-hash` skips
+file loaded right now. With `--slim`, runs the Smart Model Slimmer & Fit Advisor: flags safe unloaded duplicate copies, cold models unused for `--cold-days`, maximum context length that fits now, and quantization recommendations (`Q4_K_M`, `--kv-type q8_0`) when weights exceed the host GPU/RAM budget. Only directory entries are read, plus 2 MiB of each duplicate candidate (`--no-hash` skips
 that). `--json` prints the index with home-relative (`~/…`) paths.
 
 ### `oomtop ports [--json] [--exposed] [--links]`

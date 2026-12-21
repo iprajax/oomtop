@@ -33,7 +33,9 @@
 
 pub mod actions;
 pub mod attribution;
+pub mod browser;
 pub mod can_fit;
+pub mod clean;
 pub mod cluster;
 pub mod fingerprint;
 pub mod forecast;

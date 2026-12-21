@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -29,6 +30,8 @@ TARGETS = {
     "x86_64-unknown-linux-musl": "musllinux_1_2_x86_64",
     "aarch64-unknown-linux-musl": "musllinux_1_2_aarch64",
     "universal-apple-darwin": "macosx_11_0_universal2",
+    "x86_64-pc-windows-msvc": "win_amd64",
+    "aarch64-pc-windows-msvc": "win_arm64",
 }
 
 
@@ -71,8 +74,11 @@ def main() -> int:
 
     for target in a.targets.split(","):
         tag = TARGETS[target]
+        is_win = "windows" in target
+        exe = "oomtop.exe" if is_win else "oomtop"
+        ext = "zip" if is_win else "tar.gz"
         name = f"oomtop-{a.version}-{target}"
-        archive = a.dist / f"{name}.tar.gz"
+        archive = a.dist / f"{name}.{ext}"
         if not archive.is_file():
             sys.exit(f"error: missing {archive}")
         want = sums.get(archive.name)
@@ -84,17 +90,21 @@ def main() -> int:
         if stage.exists():
             shutil.rmtree(stage)
         stage.mkdir(parents=True)
-        with tarfile.open(archive) as t:
-            member = t.getmember(f"{name}/oomtop")
-            src = t.extractfile(member)
-            assert src is not None
-            (stage / "oomtop").write_bytes(src.read())
-        os.chmod(stage / "oomtop", 0o755)
+        if is_win:
+            with zipfile.ZipFile(archive) as zf:
+                (stage / exe).write_bytes(zf.read(f"{name}/{exe}"))
+        else:
+            with tarfile.open(archive) as t:
+                member = t.getmember(f"{name}/{exe}")
+                src = t.extractfile(member)
+                assert src is not None
+                (stage / exe).write_bytes(src.read())
+        os.chmod(stage / exe, 0o755)
 
         tmp = HERE / "build" / "wheel"
         if tmp.exists():
             shutil.rmtree(tmp)
-        env = dict(os.environ, OOMTOP_PY_VERSION=a.version)
+        env = dict(os.environ, OOMTOP_PY_VERSION=a.version, OOMTOP_WHEEL_BIN=exe)
         run(["uv", "build", "--wheel", "--out-dir", str(tmp), str(HERE)], env=env)
         (whl,) = tmp.glob("*.whl")
         # py3-none-any -> py3-none-<platform>: the binary is platform-specific, the Python shim is not

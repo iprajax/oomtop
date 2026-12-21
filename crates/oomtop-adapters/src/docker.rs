@@ -259,10 +259,21 @@ fn exe_contains(s: &Snapshot, needle: &str) -> bool {
     s.processes.iter().any(|p| p.exe.contains(needle))
 }
 
+fn strip_exe(x: &str) -> &str {
+    if x.len() > 4 && x[x.len() - 4..].eq_ignore_ascii_case(".exe") {
+        &x[..x.len() - 4]
+    } else {
+        x
+    }
+}
+
 fn name_is(s: &Snapshot, names: &[&str]) -> bool {
     s.processes.iter().any(|p| {
-        let base = p.exe.rsplit('/').next().unwrap_or(&p.exe);
-        names.contains(&p.name.as_str()) || names.contains(&base)
+        let base = p.exe.rsplit(['/', '\\']).next().unwrap_or(&p.exe);
+        names.contains(&p.name.as_str())
+            || names.contains(&strip_exe(&p.name))
+            || names.contains(&base)
+            || names.contains(&strip_exe(base))
     })
 }
 
@@ -291,7 +302,21 @@ fn is_socket(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn is_socket(p: &Path) -> bool {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn WaitNamedPipeW(named_pipe_name: *const u16, time_out: u32) -> i32;
+    }
+    let s = p.to_string_lossy();
+    if !s.starts_with(r"\\.\pipe\") {
+        return false;
+    }
+    let wide: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe { WaitNamedPipeW(wide.as_ptr(), 1) != 0 }
+}
+
+#[cfg(not(any(unix, windows)))]
 fn is_socket(_p: &Path) -> bool {
     false
 }
@@ -304,9 +329,16 @@ pub fn engine_sockets(s: &Snapshot, env: &HostEnv) -> Vec<EngineSocket> {
     if exe_contains(s, "/OrbStack.app/") || name_is(s, &["OrbStack", "OrbStack Helper"]) {
         cands.extend(home(".orbstack/run/docker.sock").map(|p| ("orbstack", p)));
     }
-    if exe_contains(s, "/Docker.app/") || s.processes.iter().any(|p| p.name.starts_with("com.docker.")) {
+    if exe_contains(s, "/Docker.app/")
+        || exe_contains(s, "\\Docker\\Docker\\")
+        || s.processes
+            .iter()
+            .any(|p| p.name.starts_with("com.docker.") || p.name.eq_ignore_ascii_case("Docker Desktop.exe"))
+    {
         cands.extend(home(".docker/run/docker.sock").map(|p| ("docker-desktop", p)));
         cands.push(("docker-desktop", PathBuf::from("/var/run/docker.sock")));
+        #[cfg(windows)]
+        cands.push(("docker-desktop", PathBuf::from(r"\\.\pipe\docker_engine")));
     }
     if exe_contains(s, "/Rancher Desktop.app/") {
         cands.extend(home(".rd/docker.sock").map(|p| ("rancher-desktop", p)));
@@ -353,6 +385,8 @@ pub fn engine_sockets(s: &Snapshot, env: &HostEnv) -> Vec<EngineSocket> {
             sockets_in(&t.join("podman"), 0, "*-api.sock", &mut v);
             cands.extend(v.into_iter().map(|p| ("podman", p)));
         }
+        #[cfg(windows)]
+        cands.push(("podman", PathBuf::from(r"\\.\pipe\podman-machine-default")));
     }
     if name_is(s, &["dockerd", "rootlesskit", "containerd"])
         || (env.docker_host.is_some() && name_is(s, &["dockerd", "com.docker.backend"]))
@@ -363,6 +397,8 @@ pub fn engine_sockets(s: &Snapshot, env: &HostEnv) -> Vec<EngineSocket> {
         }
         cands.push(("docker", PathBuf::from("/var/run/docker.sock")));
         cands.push(("docker", PathBuf::from("/run/docker.sock")));
+        #[cfg(windows)]
+        cands.push(("docker", PathBuf::from(r"\\.\pipe\docker_engine")));
     }
     let mut seen: Vec<PathBuf> = Vec::new();
     let mut out = Vec::new();

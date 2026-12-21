@@ -20,6 +20,10 @@ pub struct HostEnv {
     pub is_macos: bool,
     /// `$ANDROID_AVD_HOME`, else `$ANDROID_USER_HOME/avd`, else `~/.android/avd`.
     pub android_avd_home: Option<PathBuf>,
+    /// `$XDG_CACHE_HOME`, if set.
+    pub xdg_cache_home: Option<PathBuf>,
+    /// `%LOCALAPPDATA%` (Windows), if set.
+    pub local_app_data: Option<PathBuf>,
 }
 
 fn var(k: &str) -> Option<PathBuf> {
@@ -28,31 +32,40 @@ fn var(k: &str) -> Option<PathBuf> {
 
 impl HostEnv {
     pub fn from_env() -> HostEnv {
-        let home = var("HOME");
-        let docker_host = std::env::var("DOCKER_HOST")
-            .ok()
-            .and_then(|h| h.strip_prefix("unix://").map(PathBuf::from));
+        let home = var("HOME").or_else(|| var("USERPROFILE"));
+        let docker_host = std::env::var("DOCKER_HOST").ok().and_then(|h| {
+            h.strip_prefix("unix://").map(PathBuf::from).or_else(|| {
+                h.strip_prefix("npipe:////./pipe/")
+                    .map(|p| PathBuf::from(format!(r"\\.\pipe\{p}")))
+            })
+        });
         let hf_hub_cache = var("HF_HUB_CACHE")
             .or_else(|| var("HF_HOME").map(|h| h.join("hub")))
-            .or_else(|| home.as_ref().map(|h| h.join(".cache/huggingface/hub")));
-        let ollama_models = var("OLLAMA_MODELS").or_else(|| home.as_ref().map(|h| h.join(".ollama/models")));
+            .or_else(|| {
+                home.as_ref()
+                    .map(|h| h.join(".cache").join("huggingface").join("hub"))
+            });
+        let ollama_models =
+            var("OLLAMA_MODELS").or_else(|| home.as_ref().map(|h| h.join(".ollama").join("models")));
         #[cfg(unix)]
         let uid = Some(unsafe { libc::getuid() });
         #[cfg(not(unix))]
         let uid = None;
         let android_avd_home = var("ANDROID_AVD_HOME")
             .or_else(|| var("ANDROID_USER_HOME").map(|h| h.join("avd")))
-            .or_else(|| home.as_ref().map(|h| h.join(".android/avd")));
+            .or_else(|| home.as_ref().map(|h| h.join(".android").join("avd")));
         HostEnv {
             android_avd_home,
             home,
             xdg_runtime_dir: var("XDG_RUNTIME_DIR"),
-            tmpdir: var("TMPDIR"),
+            tmpdir: var("TMPDIR").or_else(|| var("TEMP")),
             docker_host,
             hf_hub_cache,
             ollama_models,
             uid,
             is_macos: cfg!(target_os = "macos"),
+            xdg_cache_home: var("XDG_CACHE_HOME"),
+            local_app_data: var("LOCALAPPDATA"),
         }
     }
 

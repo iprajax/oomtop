@@ -9,19 +9,21 @@ expression: styled(&buf)
   E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
 .aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
  Mem[|||||||||#############*20.5G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.........bbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.........gggggggggggggdaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[                           0B/7.0G]  Load average: 3.20 2.74 2.41
-.aaabdddddddddddddddddddddddddddaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabdddddddddddddddddddddddddddaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
-.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaaggggggggggggggggg
  All good — 3.1 GiB free. Your things: sd-server idle, 4 Claude Code sessions.
-.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  MEM |apps 6.0G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 9.0G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa
  SWAP 0B / 7.0G  ⠀⠀⠀⠀⠀⠀  ● -60.0M/min   headroom 1.2G
-aaaaaahhhhhhhhh........cccccccccccccc
- [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net  ? help      ● Normal
-.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa......cccccccc
+aaaaaaiiiiiiiii........cccccccccccccc
+ *1 Home  2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help
+.jjjjjjjj.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa
+ oomtop  ● Normal  bat 29%
+gggggggggcccccccc
 ─ Your things ──────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  idle    Claude Code ×4  1.4G
@@ -29,31 +31,29 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 ─ Ranked ──────────────────────────────────────── / filter · : command · i why ─
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  ▸ sd-server · qwen-image…                    9.9G  ⣰⣦⣰⣄⣷⣼    85%
-iiijjjjjjjjjjjjjjjjjjjjjjjkkkkkkkkkkkkkkkllllllllllllllllllllllllkkkkkkkkkkkkkkk
+jjjkkkkkkkkkkkkkkkkkkkkkkklllllllllllllllmmmmmmmmmmmmmmmmmmmmmmmmlllllllllllllll
    Google Chrome (14)                         2.9G  ⣶⣄⣦⣸⣦⣷     6%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · 3f2a (2)                     350M  ⣄⣷⣄⣶⣼⣦     4%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude desktop VM                         ≥1.5G  ⣦⣰⣄⣷⣼⣦     2%  sandbox
-bbbhhhhhhhhhhhhhhhhhhhhhhhaaaaaaaaaaaaaaa........................hhhhhhhhhhhhhhh
+gggiiiiiiiiiiiiiiiiiiiiiiiaaaaaaaaaaaaaaa........................iiiiiiiiiiiiiii
    ChatGPT / Codex (6)                        1.0G  ⣄⣦⣸⣦⣷⣤     2%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    clang                                      120M  ⣰⣦⣰⣄⣷⣼    30%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude                                     420M  ⣰⣄⣷⣼⣦⣼     1%
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · d4e5 (2)                     383M  ⣄⣦⣼⣦⣸⣦     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · a90b (2)                     372M  ⣰⣤⣷⣄⣶⣼     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    WindowServer                               410M  ⣦⣰⣦⣷⣄⣷     6%  protected
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    Claude Code · 7c11 (2)                     361M  ⣦⣸⣦⣰⣦⣷     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
+ggggggggggggggggggggggggggaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    oomtop (this)                             22.0M  ⣶⣄⣦⣸⣦⣷     1%  this
-bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-
-
+ggg.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 
 
 
@@ -64,14 +64,15 @@ bbb.......................aaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = italic
-i = bold reverse
-j = bold italic reverse
-k = dim reverse
-l = reverse
+g = bold
+h = dim italic
+i = italic
+j = bold reverse
+k = bold italic reverse
+l = dim reverse
+m = reverse

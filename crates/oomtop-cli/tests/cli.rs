@@ -1454,3 +1454,73 @@ fn config_notes_are_printed_by_validate_and_print_origin() {
     );
     assert!(!r.out.contains("note:"), "notes stay off stdout: {}", r.out);
 }
+
+#[test]
+fn smart_clean_dry_run_json_and_replay_safety() {
+    let e = Env::new();
+    let r = e.replay(&["clean", "--dry-run"]);
+    assert_eq!(r.code, 0, "{}{}", r.out, r.err);
+    assert!(r.out.contains("Smart Clean"), "{}", r.out);
+    assert!(r.out.contains("GradleDaemon"), "{}", r.out);
+
+    let rj = e.replay(&["clean", "--dry-run", "--json"]);
+    assert_eq!(rj.code, 0, "{}{}", rj.out, rj.err);
+    let v = rj.json();
+    assert_eq!(v["status"], "dry_run");
+    assert!(v["estimated_ram_bytes"].as_u64().unwrap() > 0);
+    assert!(!v["ram_targets"].as_array().unwrap().is_empty());
+
+    // Replay + --yes never signals host processes and reports status = "replay".
+    let rr = e.replay(&["clean", "--yes", "--json"]);
+    assert_eq!(rr.code, 0, "{}{}", rr.out, rr.err);
+    assert_eq!(rr.json()["status"], "replay");
+}
+
+#[test]
+fn startup_reserve_guard_slim_and_last_oom_commands_work_end_to_end() {
+    let e = Env::new();
+
+    // 1. Cross-agent memory reservations roundtrip (reserve -> list -> release).
+    let r_res = e.live(&[
+        "reserve",
+        "--need",
+        "2G",
+        "--owner",
+        "codex-test",
+        "--note",
+        "unit test",
+        "--json",
+    ]);
+    assert_eq!(r_res.code, 0, "{}{}", r_res.out, r_res.err);
+    let lease = r_res.json();
+    let lease_id = lease["id"].as_str().unwrap().to_string();
+    assert_eq!(lease["owner"], "codex-test");
+
+    let r_list = e.live(&["reserve", "--list", "--json"]);
+    assert_eq!(r_list.code, 0, "{}{}", r_list.out, r_list.err);
+    assert_eq!(r_list.json().as_array().unwrap().len(), 1);
+
+    let r_rel = e.live(&["reserve", "--release", &lease_id, "--json"]);
+    assert_eq!(r_rel.code, 0, "{}{}", r_rel.out, r_rel.err);
+    assert_eq!(r_rel.json()["released_count"], 1);
+
+    // 2. Startup audit runs cleanly in replay/JSON mode.
+    let r_st = e.replay(&["startup", "--json"]);
+    assert_eq!(r_st.code, 0, "{}{}", r_st.out, r_st.err);
+    assert!(r_st.json().is_array());
+
+    // 3. Guard --once evaluates cleanly on replay fixture.
+    let r_gd = e.replay(&["guard", "--once", "--no-notify", "--json"]);
+    assert_eq!(r_gd.code, 0, "{}{}", r_gd.out, r_gd.err);
+    assert!(r_gd.json()["severity"].is_string());
+
+    // 4. Models --slim runs cleanly and returns JSON report.
+    let r_sl = e.replay(&["models", "--slim", "--json"]);
+    assert_eq!(r_sl.code, 0, "{}{}", r_sl.out, r_sl.err);
+    assert!(r_sl.json()["entries"].is_array());
+
+    // 5. Post-mortem flight recorder (`why --last-oom`) returns structured report.
+    let r_oom = e.live(&["why", "--last-oom", "--json"]);
+    assert_eq!(r_oom.code, 0, "{}{}", r_oom.out, r_oom.err);
+    assert!(r_oom.json()["summary"].is_string());
+}

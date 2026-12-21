@@ -22,16 +22,16 @@ expression: styled(&buf)
 aaaa..aaaaa.....baaaa......aaaa.....caaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
 aaaaaaddddddddddd
- 1 Home 2 Proc 3 Model 4 Box 5 Free [6 Time] 7 Map 8 Net ▲1  ? help
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbbbb.bbbbb.bbbbb...aaaaaaaa
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa
+ 1 Home 2 Proc 3 Model 4 Box 5 Free *6 Time  7 Map 8 Net ▲1 9 Clean 0 Tools
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.eeeeeeee.bbbbb.bbbbb....bbbbbbb.bbbbbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+bbbbbbbbbaaaaaaaaaaaaa
 ─ Timeline · lifelines  start to now · yours first, oldest first · v next mode ─
 ..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                    7d       1d         1h        10m      now
 ...................aa.......aa.........aa........aaa......aaa
  ▸ KotlinCompileD… ┊ ├──────────────────────────────────────┤  3.0G  idle 6h35m
-.eeeeeeeeeeeeeeeee............................................bbbbb..aaaaaaaaaa
+.fffffffffffffffff............................................bbbbb..aaaaaaaaaa
    Google Chrome   ┊  ├──────────────────────────────▪▪▪▪▪▪▪┤  2.9G
 
  ↺ GradleDaemon 9… ┊   ├────────────────────────────────────┤  2.9G  idle 3h40m
@@ -67,4 +67,5 @@ a = dim
 b = bold
 c = dim italic
 d = italic
-e = reverse
+e = bold reverse
+f = reverse

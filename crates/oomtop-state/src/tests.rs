@@ -876,3 +876,114 @@ fn explicit_actions_keep_the_display_name_with_learning_off() {
     );
     assert!(db.event_counts().unwrap().is_empty(), "still no learning events");
 }
+
+#[test]
+fn reservations_expire_and_release_cleanly() {
+    let mut db = StateDb::open_in_memory().unwrap();
+    let r1 = db
+        .reserve_memory("codex", 8_000_000_000, 4_000_000_000, 30, "qwen load", 10_000)
+        .unwrap();
+    let r2 = db
+        .reserve_memory("claude", 4_000_000_000, 0, 120, "pytest", 10_000)
+        .unwrap();
+    assert_eq!(db.active_reservations(15_000).unwrap().len(), 2);
+    // At t = 45_000, r1 (expires at 40_000) has expired; r2 remains.
+    let active = db.active_reservations(45_000).unwrap();
+    assert_eq!(active.len(), 1);
+    assert_eq!(active[0].id, r2.id);
+    assert_eq!(db.release_reservation("claude").unwrap(), 1);
+    assert!(db.active_reservations(45_000).unwrap().is_empty());
+    assert_eq!(db.release_reservation(&r1.id).unwrap(), 1);
+}
+
+#[test]
+fn flight_recorder_tracks_spikes_and_vanished_oom_culprits() {
+    use oomtop_core::{Group, GroupTotals, HostMemory, Measured, Oom, OomKill, OomKiller};
+
+    let mut db = StateDb::open_in_memory().unwrap();
+    let mk_snap = |at_ms: u64, avail: u64, py_bytes: Option<u64>, chrome_bytes: u64| {
+        let mut groups = vec![Group {
+            id: "app:chrome".into(),
+            kind: GroupKind::App,
+            label: "Google Chrome".into(),
+            totals: GroupTotals {
+                footprint: Measured::exact(chrome_bytes, "t"),
+                process_count: 8,
+                ..Default::default()
+            },
+            ..Default::default()
+        }];
+        if let Some(b) = py_bytes {
+            groups.push(Group {
+                id: "other:python:9001".into(),
+                kind: GroupKind::Other,
+                label: "python train.py".into(),
+                totals: GroupTotals {
+                    footprint: Measured::exact(b, "t"),
+                    process_count: 1,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
+        Snapshot {
+            taken_at_ms: at_ms,
+            memory: HostMemory {
+                available: Measured::exact(avail, "t"),
+                pressure: Measured::exact(
+                    if avail < 1_000_000_000 {
+                        PressureLevel::Critical
+                    } else {
+                        PressureLevel::Normal
+                    },
+                    "t",
+                ),
+                ..Default::default()
+            },
+            groups,
+            ..Default::default()
+        }
+    };
+
+    db.record_flight_snapshot(&mk_snap(
+        10_000,
+        12_000_000_000,
+        Some(1_000_000_000),
+        3_000_000_000,
+    ))
+    .unwrap();
+    // Rate-limited within 5s:
+    db.record_flight_snapshot(&mk_snap(
+        12_000,
+        9_000_000_000,
+        Some(4_000_000_000),
+        3_000_000_000,
+    ))
+    .unwrap();
+    db.record_flight_snapshot(&mk_snap(16_000, 500_000_000, Some(11_000_000_000), 3_000_000_000))
+        .unwrap();
+    db.flush().unwrap();
+
+    // Post-OOM snapshot: python vanished and kernel recorded an OOM kill.
+    let mut after = mk_snap(22_000, 10_000_000_000, None, 3_000_000_000);
+    after.oom = Oom {
+        recent_kills: vec![OomKill {
+            at_ms: Some(17_000),
+            killer: OomKiller::Jetsam,
+            victim_name: Some("python".into()),
+            victim_pid: Some(9001),
+            source: "JetsamEvent".into(),
+        }],
+        ..Default::default()
+    };
+    db.record_flight_snapshot(&after).unwrap();
+
+    let rep = db.analyze_flight(&after).unwrap();
+    assert_eq!(rep.frames_recorded, 3);
+    assert_eq!(rep.min_available, Some((500_000_000, 16_000)));
+    assert_eq!(rep.worst_pressure, Some(PressureLevel::Critical));
+    assert_eq!(rep.culprits[0].label, "python train.py");
+    assert!(rep.culprits[0].vanished);
+    assert_eq!(rep.culprits[0].growth_bytes, 10_000_000_000);
+    assert!(rep.summary.contains("Jetsam killed python"), "{}", rep.summary);
+}

@@ -69,13 +69,81 @@ fn format_word(f: ModelFormat) -> &'static str {
     }
 }
 
-pub fn run(ctx: &Ctx, json: bool, no_hash: bool) -> Result<i32> {
-    let mut idx = build_index(&ctx.config().models.folders, !no_hash);
-    // Which files are loaded right now (model servers' own reports + mapped/open weight files).
-    if !ctx.replaying() {
+pub fn run(ctx: &Ctx, json: bool, no_hash: bool, slim: bool, cold_days: u32) -> Result<i32> {
+    let mut idx = build_index(&ctx.config().models.folders, !no_hash || slim);
+    let snap = if !ctx.replaying() {
         let mut e = ctx.engine(false)?;
         let s = e.snapshot();
         mark_loaded(&mut idx, &s);
+        Some((s, e.headroom_config()))
+    } else {
+        None
+    };
+    if slim {
+        let (s, h_cfg) = snap.unwrap_or_default();
+        let hr = oomtop_core::headroom::compute(&s, &h_cfg);
+        let mut rep = oomtop_adapters::slimmer::analyze_models_slim(&idx, &s, &hr, cold_days);
+        if json {
+            if let Some(home) = std::env::var_os("HOME").map(|h| h.to_string_lossy().into_owned()) {
+                if !home.is_empty() && home != "/" {
+                    for entry in &mut rep.entries {
+                        if let Some(r) = entry.path.strip_prefix(&home) {
+                            entry.path = format!("~{r}");
+                        }
+                        if let Some(r) = entry.real_path.strip_prefix(&home) {
+                            entry.real_path = format!("~{r}");
+                        }
+                    }
+                }
+            }
+            out(&json_pretty(&rep)?);
+            return Ok(0);
+        }
+        out(&format!(
+            "Model Slimmer: {} models ({} total) · slim reclaimable ≈{} (duplicates {}, cold >{}d {})\n",
+            rep.total_models,
+            ctx.fmt(rep.total_bytes),
+            ctx.fmt(rep.total_slim_reclaimable),
+            ctx.fmt(rep.duplicate_reclaimable),
+            rep.cold_days_threshold,
+            ctx.fmt(rep.cold_reclaimable),
+        ));
+        for entry in &rep.entries {
+            let tag = match &entry.slim_reason {
+                Some(oomtop_adapters::slimmer::SlimReason::DuplicateExtra { keeper, .. }) => {
+                    format!("[DUPLICATE of {keeper}]")
+                }
+                Some(oomtop_adapters::slimmer::SlimReason::ColdUnused { idle_days }) => {
+                    format!("[COLD {idle_days}d]")
+                }
+                None if !entry.loaded_by.is_empty() => {
+                    format!("[LOADED by {}]", entry.loaded_by.join(","))
+                }
+                None => "[ACTIVE]".into(),
+            };
+            let fit_txt = match &entry.fit {
+                oomtop_adapters::slimmer::ModelFitVerdict::FitsNow { max_ctx, .. } => {
+                    format!("fits now (up to {}k ctx)", max_ctx / 1024)
+                }
+                oomtop_adapters::slimmer::ModelFitVerdict::FitsAfterReclaim { reclaim_bytes, .. } => {
+                    format!("fits after reclaiming ≈{}", ctx.fmt(*reclaim_bytes))
+                }
+                oomtop_adapters::slimmer::ModelFitVerdict::TooLarge {
+                    shortfall,
+                    recommendation,
+                    ..
+                } => format!("short {} · {}", ctx.fmt(*shortfall), recommendation),
+            };
+            out(&format!(
+                "  {:>10}  {:<11}  {}  {} · {}\n",
+                ctx.fmt(entry.size),
+                format_word(entry.format),
+                entry.name,
+                tag,
+                fit_txt
+            ));
+        }
+        return Ok(0);
     }
     if json {
         tilde_paths(&mut idx);

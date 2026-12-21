@@ -34,6 +34,22 @@ pub const ON_DEMAND_BASELINE_MS: u64 = 30_000;
 /// Gap between the two samples of an on-demand call without a recent baseline.
 pub const ON_DEMAND_GAP_MS: u64 = 150;
 
+fn current_user_id() -> Option<u32> {
+    #[cfg(unix)]
+    {
+        // SAFETY: getuid never fails.
+        Some(unsafe { libc::getuid() })
+    }
+    #[cfg(windows)]
+    {
+        oomtop_collect::windows::current_user_rid()
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
 enum Input {
     Live(Box<Sampler>),
     Replay { frames: Vec<Snapshot>, next: usize },
@@ -165,8 +181,7 @@ impl Engine {
                 ports: cfg.adapters.ports.clone(),
             },
             adapters_enabled: cfg.adapters.enabled,
-            // SAFETY: getuid never fails.
-            own_uid_only: (!cfg.general.other_users).then(|| unsafe { libc::getuid() }),
+            own_uid_only: (!cfg.general.other_users).then(current_user_id).flatten(),
             protected_names: cfg.protected.names.clone(),
             on_demand,
             last_on_demand_ms: None,
@@ -560,6 +575,11 @@ impl Engine {
         // Containers, clusters, per-limit forecasts, VM slack, namespace sets (SPEC §8.3, §11).
         self.isolation.update(&mut s);
         self.record_lineage(&s);
+        if self.is_live() && !self.state_read_only {
+            if let Some(db) = self.state.as_mut() {
+                let _ = db.record_flight_snapshot(&s);
+            }
+        }
         self.refresh_profile(&s);
         s
     }
@@ -569,6 +589,10 @@ impl Engine {
         let pid = s.self_pid?;
         let p = s.process_by_pid(pid)?;
         s.group_of(p.id).map(|g| g.id.clone())
+    }
+
+    pub fn state(&self) -> Option<&StateDb> {
+        self.state.as_ref()
     }
 
     pub fn state_mut(&mut self) -> Option<&mut StateDb> {
@@ -596,6 +620,46 @@ impl SnapshotProvider for Engine {
     }
     fn headroom_config(&self) -> HeadroomConfig {
         self.headroom_cfg.clone()
+    }
+    fn active_reservations(&self, now_ms: u64) -> Vec<oomtop_core::can_fit::ActiveReservation> {
+        let ts = if now_ms > 0 {
+            now_ms
+        } else {
+            oomtop_collect::now_ms()
+        };
+        self.state
+            .as_ref()
+            .and_then(|db| db.active_reservations(ts).ok())
+            .unwrap_or_default()
+    }
+    fn reserve_memory(
+        &mut self,
+        owner: &str,
+        bytes: u64,
+        gpu_bytes: u64,
+        ttl_s: u64,
+        note: &str,
+    ) -> Result<oomtop_core::can_fit::ActiveReservation, String> {
+        if !self.is_live() || self.state_read_only {
+            return Err("memory reservations are disabled in replay / read-only mode".into());
+        }
+        let now_ms = oomtop_collect::now_ms();
+        let db = self
+            .state
+            .as_mut()
+            .ok_or_else(|| "state store unavailable".to_string())?;
+        db.reserve_memory(owner, bytes, gpu_bytes, ttl_s, note, now_ms)
+            .map_err(|e| e.to_string())
+    }
+    fn release_reservation(&mut self, id_or_owner: &str) -> Result<u64, String> {
+        if !self.is_live() || self.state_read_only {
+            return Err("memory reservations are disabled in replay / read-only mode".into());
+        }
+        let db = self
+            .state
+            .as_mut()
+            .ok_or_else(|| "state store unavailable".to_string())?;
+        db.release_reservation(id_or_owner).map_err(|e| e.to_string())
     }
 }
 

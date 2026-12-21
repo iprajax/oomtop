@@ -6,13 +6,13 @@
 
 **See what's using it, what you can safely stop, and whether the next model will fit.**
 
-A terminal resource monitor for local AI work on **macOS and Linux**, with true memory accounting, every process
+A terminal resource monitor for local AI work on **macOS, Linux and Windows**, with true memory accounting, every process
 attributed to the agent, app, sandbox or model server that owns it, and a straight answer to
 *"can I load this model right now?"*
 
 [![CI](https://github.com/iprajax/oomtop/actions/workflows/ci.yml/badge.svg)](https://github.com/iprajax/oomtop/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/license-MIT-informational)
-![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux-lightgrey)
+![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Linux%20%7C%20Windows-lightgrey)
 ![Rust](https://img.shields.io/badge/rust-1.89%2B-orange)
 ![No root](https://img.shields.io/badge/root-not%20required-success)
 
@@ -31,10 +31,12 @@ processes, and “why is this here?” on any row.</sub>
 
 | Question | Command | What you get |
 |---|---|---|
-| What's really using my memory? | `oomtop` | footprint/PSS (not RSS) incl. GPU/Metal, compressed and swap, grouped by agent / app / model server / sandbox |
-| Will this model fit right now? | `oomtop headroom --need 13G` | yes · yes-after-reclaim · no, with the shortfall; exit `0` / `3` / `4` for scripts |
+| What's really using my memory? | `oomtop` | footprint/PSS (not RSS) incl. GPU/Metal, compressed and swap, grouped by agent / app / model server / sandbox, plus built-in `9 Clean` & `0 Tools` tabs |
+| Will this model fit right now? | `oomtop headroom --need 13G` | yes · yes-after-reclaim · no, with the shortfall (honors cross-agent `oomtop reserve` leases); exit `0` / `3` / `4` for scripts |
 | What can I safely stop? | `oomtop reclaim --dry-run` | idle build daemons, orphans from ended agent sessions, idle model servers, largest gain first |
-| Why is it slow? | `oomtop why` | swap storms, pressure, thermal throttling, Low Power Mode, ranked with evidence, plus an OOM forecast |
+| Clean RAM, orphans & junk (CCleaner-style)? | `oomtop` (`9 Clean`) or `oomtop clean --dry-run` | interactive checkbox cleaner for orphans, abandoned 0-client servers, broken/stopped processes, idle models/daemons, partial model/package caches & idle VMs |
+| What bloats login or wastes model disk? | `oomtop` (`0 Tools`) / `oomtop startup` / `oomtop models --slim` | Startup & Login Bloat Manager, Smart Model Slimmer & quantization advisor, Browser/Electron helper breakdown, Pressure Guard & 15m OOM Flight Recorder |
+| Why is it slow or what caused the last OOM? | `oomtop why` / `oomtop why --last-oom` | swap storms, pressure, thermal throttling, Low Power Mode, OOM forecast, and post-mortem flight-recorder culprit reconstruction |
 
 The first line of the TUI is the answer, then the numbers:
 
@@ -60,7 +62,7 @@ htop's **F1–F10** keys (Help, Setup, Search, Filter, Tree, SortBy, Why, Reclai
 ### 2 · Memory that tells the truth
 The `Mem` bar is split by what really holds RAM: **apps `|` · GPU/Metal `#` · compressed `*` · wired `=` ·
 cache `.`**. The glyphs differ, so it reads without color. Per process: macOS `phys_footprint` (includes Metal),
-Linux PSS/SwapPss + NVML/DRM GPU memory. Never RSS alone, and every number carries its source.
+Linux PSS/SwapPss + NVML/DRM GPU memory, Windows `WorkingSetPrivateSize` + Commit Charge + DXGI/NVML VRAM. Never RSS alone, and every number carries its source.
 
 </td>
 </tr>
@@ -170,18 +172,20 @@ From the release:
 
 ```console
 $ brew install iprajax/oomtop/oomtop
-$ curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh   # verifies SHA-256
+$ curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh   # macOS / Linux (SHA-256)
+$ powershell -c "irm https://github.com/iprajax/oomtop/releases/latest/download/install.ps1 | iex"   # Windows
 $ cargo install oomtop-cli --locked
 ```
 
-Every other channel (cargo-binstall, npm, PyPI, AUR, Nix, Docker/GHCR, mise, eget, ubi) and its status:
+Every other channel (cargo-binstall, npm, PyPI, Scoop, WinGet, AUR, Nix, Docker/GHCR, mise, eget, ubi) and its status:
 [docs/INSTALL.md](docs/INSTALL.md).
 
 | Platform | Notes |
 |---|---|
-| macOS 11+, Apple Silicon first | GPU/power via IOReport (resolved at runtime; degrades cleanly). Intel Macs: best effort. Release binaries target macOS 11.0; development and measurements are on macOS 26 |
-| Linux x86_64 / aarch64, glibc ≥ 2.28 | NVIDIA via NVML (loaded at runtime), AMD/Intel via DRM fdinfo, PSI, cgroup v2 |
+| macOS 11+, Apple Silicon & Intel | Apple Silicon GPU/power via IOReport + Metal `recommendedMaxWorkingSetSize` (resolved at runtime; degrades cleanly). Intel Macs report IOAccelerator GPU usage. Release binaries target macOS 11.0; tested through macOS 26 (Apple M5) |
+| Linux x86_64 / aarch64, glibc ≥ 2.28 | NVIDIA via NVML (loaded at runtime), AMD/Intel via DRM fdinfo, PSI, cgroup v2, ARM64 heterogeneous E/P core capacity |
 | Linux, fully static (musl) | everything except NVML |
+| Windows 10/11 x86_64 / ARM64 | Private working set (`NtQuerySystemInformation`), system Commit Charge, DXGI 1.4 VRAM budget + NVML, Docker/Podman named pipes, `vmmemWSL` + `.wslconfig` enrichment, HANDLE-verified graceful/terminate/suspend actions |
 
 ## Use
 
@@ -189,6 +193,7 @@ Every other channel (cargo-binstall, npm, PyPI, AUR, Nix, Docker/GHCR, mise, ege
 $ oomtop                          # the TUI
 $ oomtop headroom --need 13G      # exit 0 yes · 3 after reclaim · 4 no
 $ oomtop why                      # ranked causes of slowness / pressure, with evidence
+$ oomtop clean --dry-run          # CCleaner-style Analyze & Clean: orphans, abandoned servers, idle RAM + caches
 $ oomtop reclaim --dry-run        # what's idle and what stopping it would free
 $ oomtop models                   # model files on disk: size, last use, duplicates, who has them loaded
 $ oomtop json | oomtop ndjson     # redacted, versioned snapshots for scripts
@@ -203,7 +208,8 @@ $ oomtop doctor                   # what was measured, what wasn't, and why
 |---|---|
 | **F-keys** (htop) | `F1` Help · `F2` Setup · `F3` Search · `F4` Filter · `F5` Tree · `F6` SortBy · `F7` Why · `F8` Reclaim · `F9` Stop · `F10` Quit |
 | Move | `↑↓` / `jk` · `enter` expand · `g`/`G` top/bottom · `PgUp`/`PgDn` or `Ctrl-U`/`Ctrl-D` page · `J`/`K` or the wheel over it scrolls the details pane |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network |
+| Declutter | `.` hides system and protected processes (saved); `b` groups by owner → project → kind → sandbox; `/` filters (`kind:app,agent`, `-kind:system`, `mem>1G`) |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next · `↑` from the first row moves onto the tabs, then `←`/`→` switch views and `↓` returns |
 | Look around | `b` group by owner → project → kind → sandbox → cohort · `v` timeline: list → lifelines → strata · `s` streamgraph baseline |
 | Find | `/` filter (`mem>2G kind:daemon idle>30m`, `age>1d duty<1% rent>10 stale`, `gpu hogs`, `claude`) · `:` command · `Ctrl-K` palette |
 | Act (always confirms) | `x` stop · `z` suspend (CPU relief only; frees no memory) |
@@ -217,10 +223,11 @@ $ oomtop doctor                   # what was measured, what wasn't, and why
 ```mermaid
 flowchart LR
   subgraph OS["your machine (no root)"]
-    A["macOS: proc_pid_rusage · sysctl · vm_statistics64 · IOReport · IOKit"]
+    A["macOS: proc_pid_rusage · sysctl · vm_statistics64 · IOReport · Metal"]
     B["Linux: /proc · smaps_rollup · cgroup v2 · PSI · NVML · DRM fdinfo"]
+    W["Windows: NtQuerySystemInformation · Commit Charge · DXGI · NVML · IP Helper"]
   end
-  A & B --> S["Sources<br/>(I/O, ≤ 50 ms each)"]
+  A & B & W --> S["Sources<br/>(I/O, ≤ 50 ms each)"]
   S --> R["RawSample<br/>(what fixtures record)"]
   R --> D["decode (pure)"]
   D --> P["attribution<br/>rules · markers · ancestry · lineage"]

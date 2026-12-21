@@ -207,6 +207,7 @@ fn treemap_items() -> Vec<TreemapItem> {
             reclaimable: group == "build daemons",
             selected: label == "Google Chrome",
             group: (!group.is_empty()).then(|| group.to_string()),
+            parts: Vec::new(),
         })
         .collect()
 }

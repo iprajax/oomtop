@@ -1,6 +1,7 @@
 //! Frontend-facing traits. Frontends (`tui`, `mcp`, `serve`) never touch OS APIs: they receive a
 //! [`SnapshotProvider`] (and optionally an [`crate::actions::Actuator`]) built by `oomtop-cli`.
 
+use crate::can_fit::ActiveReservation;
 use crate::headroom::HeadroomConfig;
 use crate::history::History;
 use crate::model::Snapshot;
@@ -22,6 +23,28 @@ pub trait SnapshotProvider: Send {
     /// Headroom tunables from config.
     fn headroom_config(&self) -> HeadroomConfig {
         HeadroomConfig::default()
+    }
+
+    /// Active cross-agent memory reservations at `now_ms`.
+    fn active_reservations(&self, _now_ms: u64) -> Vec<ActiveReservation> {
+        Vec::new()
+    }
+
+    /// Acquires a short-lived memory/VRAM reservation lease so parallel agents do not collide into OOM.
+    fn reserve_memory(
+        &mut self,
+        _owner: &str,
+        _bytes: u64,
+        _gpu_bytes: u64,
+        _ttl_s: u64,
+        _note: &str,
+    ) -> Result<ActiveReservation, String> {
+        Err("memory reservations are unavailable in this mode".into())
+    }
+
+    /// Releases active reservations matching `id_or_owner`; returns rows released.
+    fn release_reservation(&mut self, _id_or_owner: &str) -> Result<u64, String> {
+        Err("memory reservations are unavailable in this mode".into())
     }
 }
 

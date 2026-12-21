@@ -5,57 +5,59 @@ expression: styled(&buf)
  CPU[||||||||||                                       18.0%]
 .aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+.aaab.............eeeeeeeeeeeeeeeeeeeeeedddfffffaaaaaaaaaaab
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
-.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+.aaabgggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaab
  GPU[|||||||||||||||||||||||||||||||                  58.0%]
 .aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
  Tight on memory — 223 MiB headroom. sd-server ·
-.ggggggggggggggggggggggggggggggggggggggggggggggg
- qwen-image-studio holds 9.9 GiB; 3 idle groups could free
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
- 3.0 GiB.  [r]
-.ggggggggbbbbb
- 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time [7 Map] 8 Net ▲1
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbbbb.bbbbb.ff
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+ 1 Hm 2 Pr 3 Md 4 Bx 5 Fr 6 Tm *7 Mp  8 Nt ▲1 9 Cl 0 Tl
+.bbbb.bbbb.bbbb.bbbb.bbbb.bbbb.iiiiii.bbbb.gg.bbbb.bbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm
+eeeeeeeeeaaaaaaaaaaaaa..gggggggggg..ggggggggg..gggggg
 ─ Map ──────────── area = memory · ▒ stale · ↺ reclaimable ─
 ddaaaaddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-╭────────────────────────┬──────────────┬─────────┬────────╮
-bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
-│▸ sd-server · qwen-imag…│↺ KotlinCompi…│↺ Gradle…│9 more  │
-bhhhhhhhhhhhhhhhhhhhhhhhhbbbbbbbbbbbbbbbdbbbbbbbbbdaaaaaa..d
-│9.9G                    │3.0G ░░░░░░░░░│2.9G     │2.5G    │
-b........................bbbbbbaaaaaaaaadbbbb.....d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        │░░░░░░░░░░░░░░│         │        │
-b........................baaaaaaaaaaaaaad.........d........d
-│                        ├──────────────┤         │        │
-b........................bddddddddddddddd.........d........d
-│                        │Google Chrome │         │        │
-b........................b..............d.........d........d
-│                        │2.9G          ├─────────┴┬───────┤
-b........................b..............dddddddddddddddddddd
-│                        │              │Claude de…│ChatGP…│
-b........................b..............d..........d.......d
-│                        │              │≥1.5G     │1.0G   │
-b........................b..............d..........d.......d
-│                        │              │          │       │
-b........................b..............d..........d.......d
-╰────────────────────────┴──────────────┴──────────┴───────╯
-bbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddd
+╭────────────────────────┬──────────────┬──────────────────╮
+eeeeeeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddddd
+│▸ sd-server · qwen-imag…│↺ KotlinCompi…│↺ GradleDaemon 9.8│
+ejjjjjjjjjjjjjjjjjjjjjjjjeeeeeeeeeeeeeeedeeeeeeeeeeeeeeeeeed
+│9.9G                    │3.0G ░░░░░░░░░│2.9G reclaimable  │
+e........................eeeeeeaaaaaaaaadeeeeeeeeeeeeeeee..d
+│⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲ │░░░░░░░░░░░░░░│                  │
+eddddddddddddddddddddddd.eaaaaaaaaaaaaaad..................d
+│⢸sd-server 9.7G       ⢸ │░░░░░░░░░░░░░░│                  │
+edaaaaaaaaaaaaaa.......d.eaaaaaaaaaaaaaad..................d
+│⢸                     ⢸ │░░░░░░░░░░░░░░├───────────┬──────┤
+ed.....................d.eaaaaaaaaaaaaaadddddddddddddddddddd
+│⢸                     ⢸ │░░░░░░░░░░░░░░│7 smaller  │ChatG…│
+ed.....................d.eaaaaaaaaaaaaaadaaaaaaaaa..d......d
+│⢸                     ⢸ ├──────────────┤1.6G       │1.0G  │
+ed.....................d.eddddddddddddddd...........d......d
+│⢸                     ⢸ │Google Chrome │           │      │
+ed.....................d.e..............d...........d......d
+│⢸                     ⢸ │2.9G          │           │      │
+ed.....................d.e..............d...........d......d
+│⢸                     ⢸ │              ├───────────┼──────┤
+ed.....................d.e..............dddddddddddddddddddd
+│⢸                     ⢸ │              │Claude des…│↺ chr…│
+ed.....................d.e..............d...........deeeeeed
+│⢸                     ⢸ │              │≥1.5G      ├──────┤
+ed.....................d.e..............d...........dddddddd
+│⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠼ │              │           │Claude│
+eddddddddddddddddddddddd.e..............d...........d......d
+╰────────────────────────┴──────────────┴───────────┴──────╯
+eeeeeeeeeeeeeeeeeeeeeeeeeedddddddddddddddddddddddddddddddddd
  ▸ sd-server · qwen-image-studio 9.9G · holds 41% of RAM
 
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
-e = dim italic
-f = fg:Yellow
-g = fg:Yellow bold
-h = reverse
+e = bold
+f = dim italic
+g = fg:Yellow
+h = fg:Yellow bold
+i = bold reverse
+j = reverse

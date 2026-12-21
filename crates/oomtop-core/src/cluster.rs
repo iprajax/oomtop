@@ -1295,7 +1295,7 @@ pub fn build_clusters(s: &Snapshot) -> Vec<Cluster> {
         if !has_pods {
             a.c.notes.push(
                 "pods run inside the node container or VM: names and per-pod memory need the API server \
-                 (oomtop calls it only for loopback plain-HTTP contexts; see `oomtop doctor`)"
+                 (oomtop calls it only for loopback HTTP/HTTPS contexts; see `oomtop doctor`)"
                     .into(),
             );
         } else if !named {

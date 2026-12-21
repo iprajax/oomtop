@@ -13,6 +13,45 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 
 ### Added
 
+- TUI clickable column sort headers & direction indicators (`▲` / `▼` in Unicode, `^` / `v` in `--ascii`):
+  clicking any table column header across `1 Home` (`Ranked` + custom layouts), `2 Procs`, `3 Models`,
+  `4 Sandboxes`, `8 Net` (`Ports`), and `9 Clean` (or running `:sort <col> [asc|desc]`) sorts by that column's
+  underlying data type (numeric bytes, CPU %, staleness score, age, counts, PIDs, and port numbers vs
+  case-insensitive strings, with missing/empty cells always sorted last) and toggles ascending/descending on
+  repeat clicks.
+- TUI `9 Clean` tab & unified `0 Tools` hub (`1`–`9`, `0` tabs + `Ctrl-K` / `:command` palette): every CLI
+  subcommand and maintenance tool is now directly invokable inside `oomtop` without exiting to a shell —
+  interactive `[✓]`/`[ ]` checkbox cleaner for RAM groups + Disk caches + idle VMs (`9 Clean`), plus `0 Tools`
+  for Startup Manager, Smart Model Slimmer, VM & Browser/Electron helper breakdown, Post-Mortem Flight Recorder,
+  Memory Reservations, Pressure Guard, Staleness/Leftovers, Ports, and Doctor.
+- `oomtop startup` (and TUI `0 Tools -> Startup`): cross-platform Startup & Login Bloat Manager across macOS
+  (`LaunchAgents`/`LaunchDaemons`), Linux (`systemd --user` & XDG `autostart`), and Windows (`Startup` folder &
+  `HKCU\...\Run`), correlated with live RAM footprint, duty cycle, broken-binary detection, and safe user-item
+  enable/disable.
+- `oomtop reserve` & MCP `reserve_memory` (and TUI `0 Tools -> Reservations`): short-lived cross-agent
+  memory/VRAM leases (`state.db`, `5s`..`1h` TTL) subtracted from `oomtop headroom` and MCP `get_headroom` /
+  `can_fit` so parallel AI coding agents do not collide into OOM.
+- `oomtop models --slim` (and TUI `0 Tools -> Model Slimmer`): exact duplicate weight detection across HF/Ollama/
+  LM Studio/user folders, cold `>= 30d` unused model detection, safe unloaded model deletion, and hardware-budget
+  context & quantization recommendations (`Q4_K_M`, `--kv-type q8_0`).
+- VM RAM Shrinker & Browser/Electron helper sub-role attribution (`[GPU Process]`, `[Extension Host]`,
+  `[Renderer]`, `[WebContent Tab]`, `[Network Service]`, `[Language Server]`): surfaces idle tab bloat and
+  one-confirm VM shutdown/shrink (`colima`, `orbctl`, `rdctl`, `podman machine`, `limactl`, `docker desktop`,
+  `wsl --shutdown`).
+- `oomtop why --last-oom` (and TUI `0 Tools -> Flight Recorder`): rolling 15-minute `< 250 KiB` black-box ring
+  buffer (`flight_frame` in `state.db`, 1 frame / 5 s) reconstructing memory spikes and vanished culprits leading
+  up to an OOM/Jetsam event or lowest-available dip.
+- `oomtop guard` (and live toggle inside TUI `0 Tools -> Pressure Guard`): native desktop notifications when OOM
+  ETA `<= 3m` or `Critical` pressure hits, with optional `--auto-unload-models` gentle API-only idle model
+  unloading.
+- `oomtop clean` (and TUI `:clean` / `:clean analyze`): CCleaner-style "Smart Clean" Analyze → Confirm → Clean
+  sweep across live RAM (orphaned processes, deleted-cwd/binary leftovers, suspended `Ctrl-Z` jobs, abandoned
+  0-client local servers, idle model weights via gentle API unload, idle build daemons, plus `--aggressive`
+  stale agent sessions and extra duplicate project instances) and unwanted developer/AI disk junk (incomplete
+  Hugging Face / Ollama / LM Studio downloads, `uv` / `pip` / `npm` / `pnpm` / `Cargo` `.crate` / `Homebrew` /
+  `NuGet` download caches, > 7 d user crash reports and dev temp files, `state.db` `VACUUM`, and `--containers`
+  exited-container pruning) with strict `symlink_metadata` / freshness guards and measured before → after
+  recovery.
 - TUI: the details pane scrolls on its own, like a split pane. The mouse wheel over it moves the details and
   leaves the list where it is; `K`/`J` do the same from the keyboard. When the details do not fit, its rule
   says so (`↑ 2 more · ↓ 3 more`); before, the last lines (ports, actions) were cut off on a short terminal.
@@ -20,12 +59,65 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
 - TUI: `Ctrl-Z` hands the terminal back to the shell and `fg` returns, like vim or less. Before, raw mode
   swallowed it. A pending confirmation is cancelled, so a `y` after `fg` never answers a prompt from before.
 - Keys: `Ctrl-D`/`Ctrl-U` page down/up in every preset (only the vim preset had them).
+- TUI: `.` hides system groups and protected processes (kernel_task, WindowServer, launchd, Dock, …) from
+  Home, Map and Processes, like htop's `K` for kernel threads, and saves it (`general.show_system`). Hidden
+  is never silently gone: the list rule says "12 system hidden (4.2G, . shows)", host totals still count
+  them, and a filter (`kind:system`) or a pin still shows them.
+- TUI: the tab row takes the keyboard like a menu bar. `↑` on the first row (or off the top edge of the Map)
+  moves onto the tabs, the open one shows its arrows (`◂7 Map▸`), `←`/`→` switch views there, and `↓`,
+  `enter` or `esc` go back to the list. Any other key leaves the tabs and does what it always does.
+- TUI, Network: a "Graph" panel draws who talks to whom as a node-link graph in Braille dots (D3-style force
+  layout, deterministic): each group is a circle sized by its memory, a line is a live connection (double from
+  3, `×n` at its middle), a dashed line from `▲ network` marks a port reachable from outside, and the selected
+  port's owner is filled. It sits under the matrix from 160 columns and beside it from 100, so the empty space
+  there is used. Braille works in Terminal.app, tmux and over SSH; with `--ascii` it is dots.
+- TUI, Map: a group's tile shows its processes as nested boxes in Braille, sized by memory, with their names
+  and sizes where they fit; same-named processes share a box (`Google Chrome Helper (Renderer) ×13`).
 
 ### Changed
 
+- TUI: the view tabs stand out. In the default `terminal` theme every key you can press (the tabs, `? help`,
+  `[x] stop` and the other action hints) is cyan, and the open view is starred and drawn inverted (`*7 Map`)
+  instead of bracketed (`[7 Map]`), so it reads at a glance and still without color (`NO_COLOR`, `none`).
 - TUI: the details overlay and the help screen page like `less`: `j`/`k`, `space`, `Ctrl-D`/`Ctrl-U`,
   `PgUp`/`PgDn`, `g`/`G`, `Home`/`End` and the wheel. In the details overlay, `j`/`k` now scroll it instead of
   moving the selection behind it.
+- Windows end-to-end support (`x86_64` and `ARM64`): native Win32/NT collector (`NtQuerySystemInformation`
+  per-process `WorkingSetPrivateSize`, system Commit Charge via `GetPerformanceInfo`, PEB command-line/cwd/env
+  markers, MSIX package identity, runtime `dxgi.dll` `IDXGIAdapter3::QueryVideoMemoryInfo` + `nvml.dll`,
+  `GetExtendedTcpTable`/`GetExtendedUdpTable`, `vmmemWSL`/`vmwp` + `%USERPROFILE%\.wslconfig` sandbox
+  enrichment, Docker/Podman named pipes `\\.\pipe\docker_engine`, and TOCTOU-free HANDLE-verified
+  `WM_CLOSE`/`TerminateProcess`/`NtSuspendProcess`/`NtResumeProcess`), plus `windows-latest` CI, `.zip` release
+  archives, `install.ps1`, Scoop/WinGet manifests, npm `win32`, and PyPI `win_amd64`/`win_arm64` wheels.
+- Docker image (`ghcr.io/iprajax/oomtop`) moved from static musl to `gcr.io/distroless/cc-debian12:nonroot`
+  (glibc) so runtime `dlopen` of NVIDIA `libnvidia-ml.so.1` works out of the box with `--gpus all`.
+- Model estimation (`oomtop headroom --model` and MCP `can_fit`): supports DeepSeek/Kimi MLA KV-cache
+  dimensions, hybrid SSM/Mamba/DeltaNet `layer_types`, single-file `.safetensors` headers, sharded
+  `model.safetensors.index.json` (avoiding `.safetensors` + `.bin` double-counting), diffusion
+  `model_index.json` pipelines, discrete-GPU VRAM-only host charging, and multi-GPU tensor-parallel fallback.
+
+### Fixed
+
+- Reclaim safety: active IDE language servers (`rust-analyzer`, `tsserver`, `pyright`, `gopls`, `clangd`,
+  `jdtls`, `watchman`) and build daemons under 60 s old are no longer flagged as reclaim candidates while active.
+- Apple Silicon: Metal-default model servers (`Ollama`, `llama.cpp`, `sd.cpp`, `MLX`, `LM Studio`) credit unified
+  GPU reclaim headroom even when HTTP endpoints omit weight byte counts; `MTLCreateSystemDefaultDevice`
+  `recommendedMaxWorkingSetSize` provides exact GPU budgets when `iogpu.wired_limit_mb` is 0; `Mac17,*` (Apple
+  M5) identifiers and `fanless_model` detection are updated; Intel Macs retain `IOAccelerator` GPU readings.
+- Linux: `LinuxProcSource` caps Stage 1 `/proc` scanning at 65 % of its 50 ms budget so `smaps_rollup` PSS, `fd`
+  and `maps` stages are never starved on many-process hosts; adds `/proc/cpuinfo` CPU brand, ARM64 heterogeneous
+  `cpu_capacity` E/P core tags, and a PSI-disabled `MemAvailable` pressure fallback.
+- Sandboxes: bare-byte `memory:` values in Lima / Rancher Desktop `lima.yaml` (e.g. `17179869184`) are no longer
+  multiplied by `1 GiB` into `16777216.0 TiB`; Rancher Desktop on Lima is deduplicated as `rancher-desktop`;
+  macOS `sandbox_check` is resolved via `dlsym` at runtime.
+- Detection & copy: added Antigravity (`agy`) agent rule; fixed `cache.npz` false model-server detection;
+  removed duplicate `"A model server model server"` phrasing in `ports` and contradictory `"Thermal throttling ·
+  running at 100% speed"` in `why` (now `"High thermal pressure"` when clocks are not yet reduced).
+- TUI: pressing `x` or `r` now plans adapter-native graceful unloads (e.g. Ollama `keep_alive=0`, `lms unload`,
+  `docker stop`) before escalating to `SIGTERM` and `SIGKILL`; vim `k` at row 0 no longer focuses the tab bar
+  and traps `h`/`l`; short `<= 24`-row terminals drop duplicate header rows cleanly; Map treemap omits stray
+  1-dot Braille artifacts on tiny tiles; Network graph adds clean label and split-pane spacing; empty model
+  servers no longer show a false idle-heuristic warning.
 
 ## [0.2.4] - 2026-12-06
 

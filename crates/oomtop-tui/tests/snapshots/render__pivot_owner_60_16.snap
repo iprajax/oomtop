@@ -5,33 +5,33 @@ expression: styled(&buf)
  CPU[||||||||||                                       18.0%]
 .aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+.aaab.............eeeeeeeeeeeeeeeeeeeeeedddfffffaaaaaaaaaaab
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
-.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+.aaabgggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaab
  GPU[|||||||||||||||||||||||||||||||                  58.0%]
 .aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
  Tight on memory — 223 MiB headroom. sd-server ·
-.ggggggggggggggggggggggggggggggggggggggggggggggg
- qwen-image-studio holds 9.9 GiB; 3 idle groups could free
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
- 3.0 GiB.  [r]
-.ggggggggbbbbb
- [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net ▲1
-.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.ff
- mode pressure  ▲ Pressure  by owner  72% speed  ▲ warm
-.aaaaaaaaaaaaa..ffffffffff..bbbbbbbb..fffffffff..ffffff
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+ *1 Hm  2 Pr 3 Md 4 Bx 5 Fr 6 Tm 7 Mp 8 Nt ▲1 9 Cl 0 Tl
+.iiiiii.bbbb.bbbb.bbbb.bbbb.bbbb.bbbb.bbbb.gg.bbbb.bbbb
+ oomtop  ▲ Pressure  by owner  72% speed  ▲ warm
+eeeeeeeeegggggggggg..eeeeeeee..ggggggggg..gggggg
  sd-server · qwen-image-s…    Claude Code ×3  1.1G
 
  ▲ Leftovers: chrome-headless-shell 450M · r reclaims
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
 ─ Ranked ───────────────────────────────────────────────────
 ddaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddd
  ▸ + (no owner)                 12 groups · 3 idle     21.3G
-hhhhhiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+iiiiijjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
    + Claude                               2 groups      1.9G
-bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+eeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    + Claude Code (ended)         1 group · 1 stale      450M
-bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+eeeeeaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+
+
+
+
 
 
 
@@ -52,11 +52,12 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
-e = dim italic
-f = fg:Yellow
-g = fg:Yellow bold
-h = bold reverse
-i = dim reverse
+e = bold
+f = dim italic
+g = fg:Yellow
+h = fg:Yellow bold
+i = bold reverse
+j = dim reverse

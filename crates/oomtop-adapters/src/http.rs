@@ -303,7 +303,63 @@ pub fn connect_unix(
     Ok(stream)
 }
 
-#[cfg(not(unix))]
+/// HTTP/1.1 `GET path` over a Windows Named Pipe (`\\.\pipe\docker_engine`, `\\.\pipe\podman-*`).
+#[cfg(windows)]
+pub fn unix_get(socket: &Path, path: &str, timeout: Duration) -> Result<HttpResponse, AdapterError> {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn WaitNamedPipeW(named_pipe_name: *const u16, time_out: u32) -> i32;
+    }
+    if !path.starts_with('/') || path.contains(['\r', '\n', ' ']) {
+        return Err(AdapterError::Decode(format!("bad request path {path:?}")));
+    }
+    let s = socket.to_string_lossy();
+    if !s.starts_with(r"\\.\pipe\") {
+        return Err(AdapterError::Unsupported);
+    }
+    let wide: Vec<u16> = s.encode_utf16().chain(std::iter::once(0)).collect();
+    let wait_ms = timeout.as_millis().clamp(1, 5_000) as u32;
+    unsafe {
+        let _ = WaitNamedPipeW(wide.as_ptr(), wait_ms);
+    }
+    let deadline = Instant::now() + timeout;
+    let mut pipe = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(socket)
+        .map_err(|e| AdapterError::Io(format!("{}: {e}", socket.display())))?;
+    let req = format!(
+        "GET {path} HTTP/1.1\r\nHost: localhost\r\nUser-Agent: oomtop/{}\r\nAccept: application/json\r\nConnection: close\r\n\r\n",
+        oomtop_core::VERSION
+    );
+    pipe.write_all(req.as_bytes())
+        .map_err(|e| AdapterError::Io(e.to_string()))?;
+    let _ = pipe.flush();
+    let mut raw = Vec::new();
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        if Instant::now() >= deadline {
+            return Err(AdapterError::Timeout);
+        }
+        match pipe.read(&mut buf) {
+            Ok(0) => break,
+            Ok(n) => {
+                raw.extend_from_slice(&buf[..n]);
+                if raw.len() as u64 > MAX_BODY_BYTES + 64 * 1024 {
+                    return Err(AdapterError::Decode("response too large".into()));
+                }
+                if response_complete(&raw) {
+                    break;
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(AdapterError::Io(e.to_string())),
+        }
+    }
+    parse_http_response(&raw)
+}
+
+#[cfg(not(any(unix, windows)))]
 pub fn unix_get(_socket: &Path, _path: &str, _timeout: Duration) -> Result<HttpResponse, AdapterError> {
     Err(AdapterError::Unsupported)
 }

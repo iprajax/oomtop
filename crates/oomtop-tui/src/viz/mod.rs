@@ -1,7 +1,7 @@
 //! Visualization widgets on a character grid (D3 techniques adapted to cells): squarified [`treemap`],
 //! [`lifelines`] on a log-like time axis, stacked [`strata`] with a forecast region and a streamgraph
-//! baseline, one-cell [`horizon`] charts, a client × server [`matrix`], a [`tree_gauge`] and a pure
-//! [`motion`] helper for object constancy.
+//! baseline, one-cell [`horizon`] charts, a client × server [`matrix`], a force-directed node-link
+//! [`graph`] on a [`braille`] dot canvas, a [`tree_gauge`] and a pure [`motion`] helper for object constancy.
 //!
 //! Rules shared by every widget here:
 //! - inputs are small plain structs (labels, numbers, flags, slices) — no `oomtop-core` snapshot types;
@@ -12,6 +12,8 @@
 //!   direct labels, the accent marks "reclaimable" and "selected" only;
 //! - zero-size areas, empty data, NaN/negative values and single huge outliers never panic or overflow.
 
+pub mod braille;
+pub mod graph;
 pub mod horizon;
 pub mod lifelines;
 pub mod matrix;

@@ -9,33 +9,33 @@ expression: styled(&buf)
   E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
 .aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
  Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab........bbbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab........ggggggggggggggdaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
-.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
  GiB; 3 idle groups could free 3.0 GiB.  [r]
-.ggggggggggggggggggggggggggggggggggggggbbbbb
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....iaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- 1 Home 2 Proc 3 Model 4 Box 5 Free [6 Time] 7 Map 8 Net ▲1  ? help
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbbbb.bbbbb.bbbbb.eeaaaaaaaa
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ 1 Home 2 Proc 3 Model 4 Box 5 Free *6 Time  7 Map 8 Net ▲1 9 Clean 0 Tools
+.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.kkkkkkkk.bbbbb.bbbbb.ee.bbbbbbb.bbbbbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
+gggggggggaaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee
 ─ Timeline · lifelines  start to now · yours first, oldest first · v next mode ─
 ddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                    7d       1d         1h        10m      now
 ...................aa.......aa.........aa........aaa......aaa
  ▸ KotlinCompileD… ┊ ├──────────────────────────────────────┤  3.0G  idle 6h35m
-.jjjjjjjjjjjjjjjjj.d..dddddddddddddddddddddddddddddddddddddd..bbbbb..aaaaaaaaaa
+.lllllllllllllllll.d..dddddddddddddddddddddddddddddddddddddd..ggggg..aaaaaaaaaa
    Google Chrome   ┊  ├──────────────────────────────▪▪▪▪▪▪▪┤  2.9G
 ...................d...dddddddddddddddddddddddddddddd
  ↺ GradleDaemon 9… ┊   ├────────────────────────────────────┤  2.9G  idle 3h40m
-.bbbbbbbbbbbbbbbbb.d....dddddddddddddddddddddddddddddddddddd..bbbbb..aaaaaaaaaa
+.ggggggggggggggggg.d....dddddddddddddddddddddddddddddddddddd..ggggg..aaaaaaaaaa
    Claude desktop… ┊      ├──────────────────────────▪▪▪▪▪▪▪┤ ≥1.5G
 ...................d.......dddddddddddddddddddddddddd
    Claude          ┊      ├──────────────────────────▪▪▪▪▪▪▪┤  420M
@@ -45,7 +45,7 @@ ddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    Claude Code · … ┊         ┊├─────────────────────────────┤  372M
 ...................d.........d.ddddddddddddddddddddddddddddd
  ↺ chrome-headles… ┊         ┊  ├───────────────────────────┤  450M  stale
-.bbbbbbbbbbbbbbbbb.d.........d...ddddddddddddddddddddddddddd..bbbbb..aaaaa
+.ggggggggggggggggg.d.........d...ddddddddddddddddddddddddddd..ggggg..aaaaa
    ChatGPT / Codex ┊         ┊    ├─────────────────────────┤  1.0G
 ...................d.........d.....ddddddddddddddddddddddddd
    ssh             ┊         ┊      ├───────────────────────┤  9.0M  idle 3h
@@ -64,12 +64,14 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = fg:Yellow bold
-h = dim italic
-i = italic
-j = reverse
+g = bold
+h = fg:Yellow bold
+i = dim italic
+j = italic
+k = bold reverse
+l = reverse

@@ -15,10 +15,16 @@ pub mod names {
     pub const MACOS_PROCS: &str = "macos.procs";
     pub const LINUX_HOST: &str = "linux.host";
     pub const LINUX_PROCS: &str = "linux.procs";
-    /// Sockets per process (ports, links): `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`.
+    /// Sockets per process (macOS): `proc_pidfdinfo(PROC_PIDFDSOCKETINFO)`.
     pub const MACOS_NET: &str = "macos.net";
     /// Sockets per process: `/proc/<pid>/fd` + `/proc/net/{tcp,tcp6,udp,udp6,unix}`.
     pub const LINUX_NET: &str = "linux.net";
+    /// Windows host counters (RAM, Commit Charge, CPU, GPU via DXGI/NVML, power, WSL2 config).
+    pub const WINDOWS_HOST: &str = "windows.host";
+    /// Windows process listing (`NtQuerySystemInformation(SystemProcessInformation)` + PEB).
+    pub const WINDOWS_PROCS: &str = "windows.procs";
+    /// Windows IPv4/IPv6 TCP/UDP socket ownership (`GetExtendedTcpTable` / `GetExtendedUdpTable`).
+    pub const WINDOWS_NET: &str = "windows.net";
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -43,6 +49,12 @@ pub enum RawPayload {
     MacNet(MacNetRaw),
     /// Sockets per process (Linux), see [`LinuxNetRaw`].
     LinuxNet(LinuxNetRaw),
+    /// Windows host-level data, see [`WindowsHostRaw`].
+    WindowsHost(WindowsHostRaw),
+    /// Windows process listing, see [`WindowsProcsRaw`].
+    WindowsProcs(WindowsProcsRaw),
+    /// Windows TCP/UDP socket tables, see [`WindowsNetRaw`].
+    WindowsNet(WindowsNetRaw),
     /// The source could not read anything; decoders turn this into `SourceStatus::Unavailable`.
     Unavailable {
         reason: String,
@@ -285,4 +297,129 @@ pub struct LinuxNetRaw {
     pub big_endian: bool,
     pub procs_total: u32,
     pub truncated: bool,
+}
+
+/// One GPU / accelerator adapter observed on Windows (DXGI + optional NVML enrichment).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsGpuRaw {
+    pub id: String,
+    /// `"nvidia"`, `"amd"`, `"intel"`, `"qualcomm"`, or `"other"`.
+    pub vendor: String,
+    pub name: String,
+    /// True for integrated / SoC GPUs (Snapdragon X Adreno, AMD Ryzen APU, Intel Arc iGPU) whose primary
+    /// memory pool is shared host RAM (`DedicatedVideoMemory < 512 MiB`).
+    pub unified: bool,
+    pub dedicated_total: Option<u64>,
+    pub dedicated_used: Option<u64>,
+    pub shared_budget: Option<u64>,
+    pub shared_used: Option<u64>,
+    pub util_pct: Option<f64>,
+    pub power_w: Option<f64>,
+    pub temp_c: Option<f64>,
+    pub clock_mhz: Option<f64>,
+    pub max_clock_mhz: Option<f64>,
+}
+
+/// Windows host-level raw sample (`GetPerformanceInfo`, `GlobalMemoryStatusEx`, per-CPU performance, DXGI/NVML).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsHostRaw {
+    pub hostname: String,
+    pub os_version: String,
+    pub arch: String,
+    pub model: Option<String>,
+    pub cpu_brand: Option<String>,
+    pub cores_logical: u32,
+    pub cores_performance: Option<u32>,
+    pub cores_efficiency: Option<u32>,
+    /// `"P"`, `"E"`, or `""` per logical processor.
+    pub core_kinds: Vec<String>,
+    pub page_size: u64,
+    pub boot_time_ms: Option<u64>,
+    pub mem_total: u64,
+    pub mem_avail: u64,
+    pub system_cache: Option<u64>,
+    pub kernel_nonpaged: Option<u64>,
+    pub kernel_paged: Option<u64>,
+    /// Working set of the `MemCompression` system process, when present.
+    pub compressed_bytes: Option<u64>,
+    /// System commit charge (`CommitTotal * PageSize`).
+    pub commit_total: Option<u64>,
+    /// System commit ceiling (`CommitLimit * PageSize` = RAM + pagefiles).
+    pub commit_limit: Option<u64>,
+    pub pagefile_total: Option<u64>,
+    pub pagefile_used: Option<u64>,
+    /// `[idle_100ns, kernel_incl_idle_100ns, user_100ns]` per logical CPU.
+    pub per_cpu_ticks: Vec<[u64; 3]>,
+    pub on_battery: Option<bool>,
+    pub battery_pct: Option<f64>,
+    pub battery_saver: Option<bool>,
+    pub gpus: Vec<WindowsGpuRaw>,
+    /// Configured `[wsl2] memory=` ceiling from `%USERPROFILE%\.wslconfig`, if set.
+    pub wsl_memory_limit: Option<u64>,
+    pub errors: BTreeMap<String, String>,
+}
+
+/// One Windows process from `NtQuerySystemInformation(SystemProcessInformation)` + handle/PEB enrichment.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsProcRaw {
+    pub pid: u32,
+    pub ppid: u32,
+    /// Stable integer user id derived from the process token user SID RID.
+    pub uid: Option<u32>,
+    pub start_time_ms: u64,
+    pub name: String,
+    pub exe: String,
+    pub threads: u32,
+    pub running_threads: u32,
+    pub working_set: u64,
+    /// `WorkingSetPrivateSize`: private resident bytes (Windows analog of macOS `phys_footprint` / Linux PSS).
+    pub private_working_set: u64,
+    /// `PrivatePageCount` / `PagefileUsage`: private committed bytes.
+    pub private_bytes: u64,
+    pub gpu_bytes: Option<u64>,
+    pub user_100ns: u64,
+    pub kernel_100ns: u64,
+    pub read_bytes: u64,
+    pub write_bytes: u64,
+    pub argv: Option<Vec<String>>,
+    pub cwd: Option<String>,
+    /// MSIX / AppX `GetPackageFamilyName` when packaged (Windows analog of macOS `.app` bundle id).
+    pub package_family: Option<String>,
+    pub markers: Option<Markers>,
+    pub probe: Option<ProcProbeRaw>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsProcsRaw {
+    pub procs: Vec<WindowsProcRaw>,
+    pub ncpu: u32,
+    pub truncated: bool,
+}
+
+/// One IPv4/IPv6 TCP or UDP socket from `GetExtendedTcpTable` / `GetExtendedUdpTable`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsSocketRaw {
+    pub pid: u32,
+    pub start_time_ms: u64,
+    /// `"tcp"` or `"udp"`.
+    pub proto: String,
+    pub ipv6: bool,
+    pub laddr: String,
+    pub lport: u16,
+    pub faddr: String,
+    pub fport: u16,
+    /// `MIB_TCP_STATE` (2 = LISTEN, 3/4 = SYN, 5 = ESTAB, 6..11 = CLOSING, 1/12 = CLOSED).
+    pub tcp_state: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct WindowsNetRaw {
+    pub sockets: Vec<WindowsSocketRaw>,
+    pub errors: BTreeMap<String, String>,
 }

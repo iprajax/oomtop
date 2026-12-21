@@ -6,7 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-homepage.workspace = true
 authors.workspace = true
 readme = "../../README.md"
 documentation = "https://github.com/iprajax/oomtop/blob/main/docs/cli.md"
@@ -30,6 +29,14 @@ bin-dir = "oomtop-{ version }-universal-apple-darwin/{ bin }{ binary-ext }"
 pkg-url = "{ repo }/releases/download/v{ version }/oomtop-{ version }-universal-apple-darwin.tar.gz"
 bin-dir = "oomtop-{ version }-universal-apple-darwin/{ bin }{ binary-ext }"
 
+[package.metadata.binstall.overrides.x86_64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/oomtop-{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
+[package.metadata.binstall.overrides.aarch64-pc-windows-msvc]
+pkg-url = "{ repo }/releases/download/v{ version }/oomtop-{ version }-{ target }.zip"
+pkg-fmt = "zip"
+
 [[bin]]
 name = "oomtop"
 path = "src/main.rs"
@@ -49,6 +56,8 @@ anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
+
+[target.'cfg(unix)'.dependencies]
 libc = { workspace = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]

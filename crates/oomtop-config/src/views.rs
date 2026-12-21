@@ -19,7 +19,8 @@ use std::path::Path;
 
 /// Words an alias may not use (filter keys and grammar words).
 pub const RESERVED: &[&str] = &[
-    "kind", "owner", "name", "mem", "gpu", "cpu", "idle", "state", "is", "sandbox", "or", "and", "not",
+    "kind", "owner", "name", "mem", "gpu", "cpu", "idle", "age", "duty", "rent", "stale", "state", "is",
+    "sandbox", "or", "and", "not",
 ];
 
 const MAX_DEPTH: usize = 8;

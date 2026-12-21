@@ -10,6 +10,7 @@ use crate::layout::{HitTarget, LayoutClass, Regions};
 use oomtop_core::throttle::THROTTLED_BELOW;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
+use ratatui::style::Modifier;
 use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
@@ -52,9 +53,13 @@ pub(crate) fn render(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
     if area.height < SHORT_HEIGHT {
         rows.retain(|r| *r != "accelerators" && *r != "thermal");
     }
-    // Compact memory row (avail + swap) repeats the Mem/Swp meters; short terminals drop the legend too.
+    // Compact memory/swap rows repeat the Mem/Swp meters; short 24-row terminals drop them so the list gets
+    // vertical room.
     if meters && (area.height < VERY_SHORT_HEIGHT || c.class == LayoutClass::Compact) {
         rows.retain(|r| *r != "memory");
+    }
+    if meters && area.height < VERY_SHORT_HEIGHT {
+        rows.retain(|r| *r != "swap");
     }
     let max_rows = match c.class {
         LayoutClass::Compact => 4,
@@ -157,14 +162,15 @@ pub(crate) fn render(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
 pub(crate) const DEFAULT_ROWS: &[&str] = &["meters", "headline", "memory", "swap", "accelerators", "thermal"];
 /// Below this height the accelerator/thermal row is dropped.
 const SHORT_HEIGHT: u16 = 28;
-/// Below this height the memory legend goes too (Mem is in the meter block) and the headline gets one line.
-const VERY_SHORT_HEIGHT: u16 = 22;
+/// Below this height (e.g. standard 24-row / split-pane IDE terminals) the duplicate text memory/swap rows
+/// drop when `meters` already shows `Mem[…]` and `Swp[…]`, and the headline stays on one line.
+const VERY_SHORT_HEIGHT: u16 = 25;
 
 fn rows_include(c: &Ctx, name: &str) -> bool {
     c.app.header_rows.is_empty() || c.app.header_rows.iter().any(|r| r == name)
 }
 
-/// The tab row: `oomtop  [1 Home] 2 Processes …` on the left, machine + state badges on the right (dropped by
+/// The tab row: `oomtop  *1 Home 2 Processes …` (the open view starred and inverted) on the left, machine + state badges on the right (dropped by
 /// priority when the width runs out; the tabs always stay).
 fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions) -> u16 {
     let app = c.app;
@@ -181,7 +187,7 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
     // badges (mode, pressure: what oomtop is about, UX acceptance #6), then the most important one only, and
     // `? help`; the label goes before the names shrink to tiny; names never go.
     let help_room = "  ? help".width();
-    let lead = width_of(&badge_spans(c, 30)) + 2;
+    let lead = width_of(&badge_spans(c, 48)) + 2;
     // a pinned mode stays beside pressure (audit finding 14): "pinned ▲ Pressure"
     let must = width_of(&badge_spans(c, if app.modes.is_pinned() { 22 } else { 14 })) + 2;
     let ladder = [
@@ -189,18 +195,26 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         (1, Badges::All, true, help_room + lead),
         (1, Badges::All, true, help_room + must),
         (1, Badges::Warn, true, help_room + must),
-        (1, Badges::Warn, false, help_room + must),
-        (2, Badges::Warn, false, help_room + must),
-        (2, Badges::Warn, false, must),
+        (2, Badges::Warn, true, help_room + must),
+        (2, Badges::Warn, true, must),
         (2, Badges::Warn, false, 0),
+        (3, Badges::Warn, false, 0),
     ];
     let badge_for = |v: View, mode: Badges| {
         tab_badge(c, v).filter(|(_, tok)| mode == Badges::All || *tok == "state.warn")
     };
     let tab_text = |i: usize, v: View, level: u8| {
-        let t = format!("{} {}", i + 1, tab_title(v, level));
-        if v == app.view {
-            format!("[{t}]")
+        let num = if i == 9 { 0 } else { i + 1 };
+        let t = format!("{num} {}", tab_title(v, level));
+        // The open view is starred and drawn inverted: visible in every theme, with or without color. The
+        // trailing pad keeps it as wide as the old `[1 Home]`, so no width decision on the tab row moves.
+        // With the keyboard on the tab row (up from the first row), the open tab shows the arrows that move
+        // it, at the same width.
+        if v == app.view && app.tabs_focus {
+            let (l, r) = if c.g.ascii { ("<", ">") } else { ("◂", "▸") };
+            format!("{l}{t}{r}")
+        } else if v == app.view {
+            format!("*{t} ")
         } else {
             t
         }
@@ -237,8 +251,10 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
         hits.push((Rect::new(area.x + x as u16, y, wd as u16, 1), HitTarget::View(*v)));
         spans.push(Span::styled(
             text,
-            if current {
-                c.t("ui.accent")
+            if current && app.tabs_focus {
+                c.t("ui.accent").add_modifier(Modifier::REVERSED | Modifier::BOLD)
+            } else if current {
+                c.t("ui.selection.text")
             } else {
                 c.t("text.key")
             },
@@ -258,17 +274,23 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
     let badges = badge_spans(c, w.saturating_sub(tabs_w + 2));
     // Names and the first state badge do not share a narrow line: the badges get a line of their own under
     // the tabs (when the screen has rows to spare) rather than the tabs losing their names.
-    if width_of(&badges) + 2 < must && area.height >= 16 {
+    if (width_of(&badges) + 2 < must || !brand) && area.height >= 16 {
         put(buf, area, y, &Line::from(spans));
-        let badges = badge_spans(c, w.saturating_sub(1));
+        let prefix = if brand { " " } else { " oomtop  " };
+        let pw = prefix.width();
+        let badges = badge_spans(c, w.saturating_sub(pw));
         let bw = width_of(&badges);
-        let mut line = vec![Span::raw(" ")];
+        let mut line = vec![Span::styled(
+            prefix.to_string(),
+            if brand { c.t("ui.muted") } else { c.t("ui.accent") },
+        )];
         line.extend(badges);
         put(buf, area, y + 1, &Line::from(line));
         if bw > 0 {
-            regions
-                .hits
-                .push((Rect::new(area.x + 1, y + 1, bw as u16, 1), HitTarget::WhySlow));
+            regions.hits.push((
+                Rect::new(area.x + pw as u16, y + 1, bw as u16, 1),
+                HitTarget::WhySlow,
+            ));
         }
         return 2;
     }
@@ -302,20 +324,30 @@ fn tab_line(c: &Ctx, buf: &mut Buffer, area: Rect, y: u16, regions: &mut Regions
     1
 }
 
-/// A tab's name at a width level: 0 full, 1 short, 2 tiny. Never only a number.
+/// A tab's name at a width level: 0 full, 1 short, 2 tiny, 3 compact 2-char. Never only a number.
 fn tab_title(v: View, level: u8) -> &'static str {
     match (v, level) {
         (_, 0) => v.title(),
+        (View::Home, 3) => "Hm",
         (View::Processes, 1) => "Procs",
-        (View::Processes, _) => "Proc",
+        (View::Processes, 2) => "Proc",
+        (View::Processes, _) => "Pr",
         (View::Models, 1) => "Models",
-        (View::Models, _) => "Model",
+        (View::Models, 2) => "Model",
+        (View::Models, _) => "Md",
         (View::Sandboxes, 1) => "Boxes",
-        (View::Sandboxes, _) => "Box",
+        (View::Sandboxes, 2) => "Box",
+        (View::Sandboxes, _) => "Bx",
         (View::Reclaim, 1) => "Reclaim",
-        (View::Reclaim, _) => "Free",
+        (View::Reclaim, 2) => "Free",
+        (View::Reclaim, _) => "Fr",
+        (View::Timeline, 3) => "Tm",
         (View::Timeline, _) => "Time",
+        (View::Map, 3) => "Mp",
+        (View::Network, 3) => "Nt",
         (View::Network, _) => "Net",
+        (View::Clean, 3) => "Cl",
+        (View::Tools, 3) => "Tl",
         _ => v.title(),
     }
 }
@@ -359,6 +391,16 @@ fn tab_badge(c: &Ctx, v: View) -> Option<(String, &'static str)> {
             } else {
                 (!s.net.findings.is_empty()).then(|| (s.net.findings.len().to_string(), "ui.muted"))
             }
+        }
+        View::Clean => {
+            let disk_gain: u64 = app
+                .toolkit_data
+                .disk_items
+                .iter()
+                .filter(|d| d.safe_default)
+                .map(|d| d.bytes)
+                .sum();
+            (disk_gain >= 100 << 20).then(|| (app.fmt.bytes(disk_gain), "ui.muted"))
         }
         _ => None,
     }

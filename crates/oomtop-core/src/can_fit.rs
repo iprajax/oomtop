@@ -38,6 +38,87 @@ pub const EXIT_NO: i32 = 4;
 /// Answers stay valid for this long.
 pub const VALID_FOR_S: u64 = 10;
 
+/// Short-lived cross-agent memory/VRAM lease subtracted from advisory headroom.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ActiveReservation {
+    pub id: String,
+    pub owner: String,
+    pub bytes: u64,
+    pub gpu_bytes: u64,
+    pub created_ms: u64,
+    pub expires_ms: u64,
+    pub note: String,
+}
+
+/// Subtracts active cross-agent memory/VRAM reservations from `headroom` and records human notes.
+///
+/// Raw measured fields (`available_now`, `gpu[*].free`) are left untouched so OS measurements stay truthful;
+/// only usable `headroom` / `gpu[*].headroom` budgets are reduced by unexpired leases.
+pub fn apply_reservations(headroom: &mut Headroom, leases: &[ActiveReservation], now_ms: u64) {
+    let active: Vec<&ActiveReservation> = leases
+        .iter()
+        .filter(|l| l.expires_ms > now_ms && (l.bytes > 0 || l.gpu_bytes > 0))
+        .collect();
+    if active.is_empty() {
+        return;
+    }
+
+    let mut host_reserved: u64 = 0;
+    for l in &active {
+        let host_charge = if headroom.unified_memory {
+            l.bytes.max(l.gpu_bytes)
+        } else {
+            l.bytes
+        };
+        host_reserved = host_reserved.saturating_add(host_charge);
+    }
+    if host_reserved > 0 {
+        if let Some(r) = headroom.headroom {
+            headroom.headroom =
+                Some((r as i128 - host_reserved as i128).clamp(i64::MIN as i128, i64::MAX as i128) as i64);
+        }
+    }
+
+    for g in &mut headroom.gpu {
+        let mut gpu_reserved: u64 = 0;
+        for l in &active {
+            let charge = if g.unified {
+                l.bytes.max(l.gpu_bytes)
+            } else {
+                l.gpu_bytes
+            };
+            gpu_reserved = gpu_reserved.saturating_add(charge);
+        }
+        if gpu_reserved > 0 {
+            if let Some(r) = g.headroom {
+                g.headroom =
+                    Some((r as i128 - gpu_reserved as i128).clamp(i64::MIN as i128, i64::MAX as i128) as i64);
+            }
+        }
+    }
+
+    for l in active {
+        let left_s = l.expires_ms.saturating_sub(now_ms).div_ceil(1000);
+        let amount = if l.gpu_bytes > 0 && l.bytes > 0 && l.gpu_bytes != l.bytes {
+            format!("{} RAM + {} GPU", fmt(l.bytes), fmt(l.gpu_bytes))
+        } else if l.gpu_bytes > 0 && l.bytes == 0 {
+            format!("{} GPU", fmt(l.gpu_bytes))
+        } else {
+            fmt(l.bytes.max(l.gpu_bytes))
+        };
+        let suffix = if l.note.trim().is_empty() {
+            String::new()
+        } else {
+            format!(" · {}", l.note.trim())
+        };
+        headroom.notes.push(format!(
+            "reserved: {amount} by {} ({left_s}s left{suffix})",
+            l.owner
+        ));
+    }
+}
+
 /// What must fit.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
@@ -63,8 +144,25 @@ impl Need {
     /// Need from a model estimate. `gpu_resident` = the model is offloaded to the GPU (Metal/CUDA), so the
     /// whole `need` must also fit the GPU budget.
     pub fn from_estimate(est: &ModelEstimate, gpu_resident: bool, label: impl Into<String>) -> Self {
+        Self::from_estimate_for_host(est, gpu_resident, true, label)
+    }
+
+    /// Host-aware [`Need`] from a model estimate: on discrete-GPU hosts (`unified_memory == false`) with
+    /// `gpu_resident == true`, KV cache and compute buffers allocate in VRAM while host RAM only needs a
+    /// staging/mmap working buffer rather than double-charging `weights + kv + overhead` to host RAM.
+    pub fn from_estimate_for_host(
+        est: &ModelEstimate,
+        gpu_resident: bool,
+        unified_memory: bool,
+        label: impl Into<String>,
+    ) -> Self {
+        let host_bytes = if gpu_resident && !unified_memory {
+            est.overhead.max(est.weights.min(2 * crate::units::GIB))
+        } else {
+            est.need
+        };
         Need {
-            bytes: est.need,
+            bytes: host_bytes,
             gpu_bytes: gpu_resident.then_some(est.need),
             label: Some(format!(
                 "{} (weights {} + kv {} + overhead {}{})",
@@ -275,6 +373,32 @@ pub fn can_fit(need: &Need, headroom: &Headroom, candidates: &[ReclaimCandidate]
     });
     let candidates = sorted;
     let gpu = need.gpu_bytes.and_then(|n| pick_gpu(&headroom.gpu, n));
+    let mut multi_gpu_note: Option<String> = None;
+    if let Some(n) = need.gpu_bytes {
+        let single_fits = gpu.and_then(|g| g.headroom).is_some_and(|r| shortfall(n, r) == 0);
+        if !single_fits {
+            let discrete: Vec<&GpuHeadroom> = headroom
+                .gpu
+                .iter()
+                .filter(|g| !g.unified && g.headroom.is_some_and(|r| r > 0))
+                .collect();
+            if discrete.len() > 1 {
+                let total_room: i128 = discrete
+                    .iter()
+                    .filter_map(|g| g.headroom)
+                    .map(|r| r as i128)
+                    .sum();
+                let clamped = total_room.clamp(i64::MIN as i128, i64::MAX as i128) as i64;
+                if shortfall(n, clamped) == 0 {
+                    multi_gpu_note = Some(format!(
+                        "fits across {} discrete GPUs ({} combined headroom) with tensor parallelism / split offload",
+                        discrete.len(),
+                        fmt(clamped.max(0) as u64)
+                    ));
+                }
+            }
+        }
+    }
     // Host RAM is charged for the GPU need only when the host is unified or the device picked is: an iGPU
     // that merely exists next to a discrete GPU does not turn a VRAM need into a RAM need.
     let unified = headroom.unified_memory || gpu.map(|g| g.unified).unwrap_or(false);
@@ -295,6 +419,14 @@ pub fn can_fit(need: &Need, headroom: &Headroom, candidates: &[ReclaimCandidate]
     };
     base.notes
         .push("advisory: another process may take this memory before you load".into());
+    for n in &headroom.notes {
+        if n.starts_with("reserved: ") {
+            base.notes.push(n.clone());
+        }
+    }
+    if let Some(note) = multi_gpu_note {
+        base.notes.push(note);
+    }
     if headroom.available_now.quality == crate::model::Quality::Estimate {
         base.notes.push("available memory is an estimate".into());
     }
@@ -704,5 +836,42 @@ mod tests {
         assert!(a.reason.contains("≈3.0 GiB"), "{}", a.reason);
         let a = can_fit(&Need::bytes(13 * GIB), &h, &[]);
         assert_eq!(a.reason, "short by 8.0 GiB and nothing to reclaim");
+    }
+
+    #[test]
+    fn reservations_reduce_usable_headroom_and_gpu_budget() {
+        let mut h = hr(16 * GIB as i64);
+        h.gpu.push(gpu("gpu0", false, 16 * GIB, GIB));
+        let leases = [ActiveReservation {
+            id: "r1".into(),
+            owner: "codex".into(),
+            bytes: 10 * GIB,
+            gpu_bytes: 8 * GIB,
+            created_ms: 1_000,
+            expires_ms: 61_000,
+            note: "loading qwen-14b".into(),
+        }];
+        apply_reservations(&mut h, &leases, 16_000);
+        assert_eq!(h.headroom, Some(6 * GIB as i64));
+        assert_eq!(h.gpu[0].headroom, Some(7 * GIB as i64));
+        assert_eq!(
+            h.available_now.value,
+            Some(18 * GIB),
+            "raw OS measurement untouched"
+        );
+        let a = can_fit(
+            &Need {
+                bytes: 8 * GIB,
+                gpu_bytes: Some(8 * GIB),
+                label: None,
+            },
+            &h,
+            &[],
+        );
+        assert_eq!(a.fit, Fit::No { shortfall: 2 * GIB });
+        assert!(a
+            .notes
+            .iter()
+            .any(|n| n.contains("reserved:") && n.contains("codex")));
     }
 }

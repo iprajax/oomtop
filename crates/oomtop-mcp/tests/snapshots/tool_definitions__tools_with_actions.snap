@@ -2253,5 +2253,191 @@ expression: tool_definitions(true)
       "type": "object"
     },
     "title": "Reclaim memory"
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Reserve memory lease"
+    },
+    "description": "Acquire, list, or release a short-lived cross-agent memory/VRAM lease (TTL 5..3600 s, default 60 s) so parallel coding agents do not simultaneously see `can_fit: yes` and collide into OOM. Active leases are subtracted from `get_headroom` and `can_fit` across all agents and expire automatically when TTL elapses.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "description": "Host RAM to reserve, in bytes.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gpu_bytes": {
+          "description": "GPU/Metal memory to reserve, in bytes.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "gpu_size": {
+          "description": "GPU/Metal memory to reserve as a size string, e.g. \"8G\".",
+          "type": "string"
+        },
+        "list": {
+          "description": "When true, only list active reservations.",
+          "type": "boolean"
+        },
+        "note": {
+          "description": "Short reason shown in headroom notes.",
+          "type": "string"
+        },
+        "owner": {
+          "description": "Agent/task name holding the reservation.",
+          "type": "string"
+        },
+        "release": {
+          "description": "Reservation id, owner name, or \"all\" to release.",
+          "type": "string"
+        },
+        "size": {
+          "description": "Host RAM to reserve as a size string, e.g. \"8G\".",
+          "type": "string"
+        },
+        "ttl_s": {
+          "description": "Lease duration in seconds (default 60).",
+          "maximum": 3600,
+          "minimum": 5,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "name": "reserve_memory",
+    "outputSchema": {
+      "properties": {
+        "action": {
+          "enum": [
+            "reserved",
+            "released",
+            "listed"
+          ],
+          "type": "string"
+        },
+        "active": {
+          "items": {
+            "properties": {
+              "bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "created_ms": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "expires_ms": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "gpu_bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "id": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              },
+              "owner": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "owner",
+              "bytes",
+              "gpu_bytes",
+              "created_ms",
+              "expires_ms",
+              "note"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "as_of_ms": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "headroom_after": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "released_count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "reservation": {
+          "properties": {
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "created_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "expires_ms": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "gpu_bytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            },
+            "owner": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "owner",
+            "bytes",
+            "gpu_bytes",
+            "created_ms",
+            "expires_ms",
+            "note"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "schema_version": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "summary": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "as_of_ms",
+        "summary",
+        "action",
+        "reservation",
+        "released_count",
+        "active",
+        "headroom_after"
+      ],
+      "type": "object"
+    },
+    "title": "Reserve memory lease"
   }
 ]

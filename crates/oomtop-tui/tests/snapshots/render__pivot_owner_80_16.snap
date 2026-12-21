@@ -9,23 +9,23 @@ expression: styled(&buf)
   E2[|         6.7%]  E5[          0.7%]  P8[|||||||||93.1%]
 .aaabcdddddddddaaaab.aaabddddddddddaaaab.aaabfffffffffaaaaab
  Mem[||||||||##############*20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab........bbbbbbbbbbbbbbdaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab........ggggggggggggggdaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[||||||||||||||||||||         58.0%]  Uptime: 58 days, 11:23:04
-.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabccccccccccccccccccccdddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
  GiB; 3 idle groups could free 3.0 GiB.  [r]
-.ggggggggggggggggggggggggggggggggggggggbbbbb
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....iaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- [1 Home] 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net ▲1  ? help
-.bbbbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.eeaaaaaaaa
- mode pressure  ▲ Pressure  by owner  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa..eeeeeeeeee..bbbbbbbb..eeeeeeeee..eeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ *1 Home  2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map 8 Net ▲1 9 Clean 0 Tools
+.kkkkkkkk.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbb.ee.bbbbbbb.bbbbbbb
+ oomtop  mode pressure  ▲ Pressure  by owner  72% speed  ▲ warm  bat 29%
+gggggggggaaaaaaaaaaaaa..eeeeeeeeee..gggggggg..eeeeeeeee..eeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6    Claude Code ×3  1.1G
@@ -35,11 +35,11 @@ eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ─────────────────────────────── grouped by owner · 3 buckets (b next) ─
 ddaaaaaaadddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
  ▸ + (no owner)                           12 groups · 34 proc · 3 idle     21.3G
-jjjjjkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+kkkkklllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll
    + Claude                                          2 groups · 2 proc      1.9G
-bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
    + Claude Code (ended)                    1 group · 1 proc · 1 stale      450M
-bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+gggggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 
 
 
@@ -64,13 +64,14 @@ bbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = fg:Yellow bold
-h = dim italic
-i = italic
-j = bold reverse
-k = dim reverse
+g = bold
+h = fg:Yellow bold
+i = dim italic
+j = italic
+k = bold reverse
+l = dim reverse

@@ -21,15 +21,26 @@ pub fn strip_deleted(link: &str) -> (&str, bool) {
     }
 }
 
-/// Directories that are nobody's project: `/`, a home directory (`/Users/<name>`, `/home/<name>`, `/root`,
-/// `/var/root`) and their trailing-slash forms. Daemons and apps run there; grouping them by it says nothing.
+/// Directories that are nobody's project: `/`, `C:\`, a home directory (`/Users/<name>`, `/home/<name>`,
+/// `C:\Users\<name>`, `/root`, `/var/root`), or a Windows system directory (`C:\Windows*`). Daemons and
+/// apps run there; grouping them by it says nothing.
 pub fn is_nobodys_project(dir: &str) -> bool {
-    let d = dir.trim_end_matches('/');
+    let d = dir.trim_end_matches(['/', '\\']);
     if d.is_empty() || d == "/root" || d == "/var/root" {
         return true;
     }
-    let parts: Vec<&str> = d.split('/').filter(|s| !s.is_empty()).collect();
-    matches!(parts.as_slice(), ["Users" | "home", _])
+    // Bare Windows drive root (`C:` after trimming trailing `\`).
+    if d.len() == 2 && d.as_bytes()[0].is_ascii_alphabetic() && d.as_bytes()[1] == b':' {
+        return true;
+    }
+    let parts: Vec<&str> = d
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty() && !(s.len() == 2 && s.ends_with(':')))
+        .collect();
+    if matches!(parts.first(), Some(first) if first.eq_ignore_ascii_case("Windows")) {
+        return true;
+    }
+    matches!(parts.as_slice(), [u, _] if u.eq_ignore_ascii_case("Users") || *u == "home")
 }
 
 /// Source label of transcript times.

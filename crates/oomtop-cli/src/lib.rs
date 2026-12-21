@@ -130,13 +130,24 @@ pub enum Offload {
 pub enum Cmd {
     /// Can I load this now? Exit 0 yes · 3 yes after reclaim · 4 no · 1 unmeasurable.
     Headroom(HeadroomArgs),
-    /// Ranked causes of slowness / memory pressure, with evidence.
+    /// Ranked causes of slowness / memory pressure, with evidence (or post-mortem flight recorder with --last-oom).
     Why {
         #[arg(long)]
         json: bool,
+        /// Reconstruct post-mortem OOM / memory-dip culprits from the rolling 15-minute flight recorder.
+        #[arg(long)]
+        last_oom: bool,
     },
     /// Idle build daemons, orphans and idle model servers; stops only after confirmation (or --yes).
     Reclaim(ReclaimArgs),
+    /// Smart Clean (CCleaner-style): analyze & clean orphan processes, abandoned servers, idle RAM and unwanted caches.
+    Clean(CleanArgs),
+    /// Audit login & startup items correlated with live RAM usage, broken binaries, and safe user toggles.
+    Startup(StartupArgs),
+    /// Cross-agent short-lived memory/VRAM leases so parallel agents and model loads don't collide into OOM.
+    Reserve(ReserveArgs),
+    /// Watchdog for imminent OOM / Critical pressure with desktop alerts and optional gentle idle model unload.
+    Guard(GuardArgs),
     /// Stale groups ranked with their evidence, leftovers of ended agent sessions, duplicates.
     Stale {
         #[arg(long)]
@@ -166,13 +177,19 @@ pub enum Cmd {
         #[arg(long)]
         links: bool,
     },
-    /// Model files on disk: size, last use, duplicates, and which server has each loaded.
+    /// Model files on disk: size, last use, duplicates, hardware fit advisor, and which server has each loaded.
     Models {
         #[arg(long)]
         json: bool,
         /// Skip the partial hash of same-size files (duplicate detection).
         #[arg(long)]
         no_hash: bool,
+        /// Smart Model Slimmer: highlight exact duplicate copies, cold models, and hardware quantization advice.
+        #[arg(long)]
+        slim: bool,
+        /// Days without use before an unloaded model is flagged cold in --slim.
+        #[arg(long, value_name = "DAYS", default_value_t = 30)]
+        cold_days: u32,
     },
     /// One snapshot as JSON (schema_version 1, command lines redacted).
     Json {
@@ -282,6 +299,96 @@ pub struct ReclaimArgs {
     /// How long to wait for stopped groups to exit before offering SIGKILL.
     #[arg(long, default_value = "5s", value_parser = parse_interval)]
     pub wait: Duration,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    /// Analyze only: print recoverable RAM, orphans, abandoned servers and disk caches without changing anything.
+    #[arg(long, visible_alias = "analyze")]
+    pub dry_run: bool,
+    /// Clean RAM & unwanted processes only (skip disk cache scan).
+    #[arg(long)]
+    pub ram: bool,
+    /// Clean unwanted disk caches & temp leftovers only (skip process signals).
+    #[arg(long)]
+    pub disk: bool,
+    /// Include stale idle agent sessions, duplicate project instances and >14d IDE/build caches.
+    #[arg(long)]
+    pub aggressive: bool,
+    /// Also prune stopped/exited Docker or Podman containers.
+    #[arg(long)]
+    pub containers: bool,
+    /// Confirm the analyzed plan non-interactively (gentle unload / SIGTERM + safe cache files; never SIGKILL).
+    #[arg(long)]
+    pub yes: bool,
+    /// How long to wait for signalled groups to exit before measuring freed RAM.
+    #[arg(long, default_value = "5s", value_parser = parse_interval)]
+    pub wait: Duration,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct StartupArgs {
+    /// Disable a user-owned login/startup item by id or label.
+    #[arg(long, value_name = "ID", conflicts_with = "enable")]
+    pub disable: Option<String>,
+    /// Re-enable a previously disabled user-owned login/startup item by id or label.
+    #[arg(long, value_name = "ID")]
+    pub enable: Option<String>,
+    /// Show only user-owned startup items (hide system daemons).
+    #[arg(long)]
+    pub user_only: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct ReserveArgs {
+    /// Host RAM to reserve, e.g. 8G, 13GiB.
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub need: Option<u64>,
+    /// GPU / Metal working-set memory to reserve, e.g. 8G.
+    #[arg(long, value_name = "SIZE", value_parser = parse_size)]
+    pub gpu: Option<u64>,
+    /// Lease time-to-live (clamped to 5s..1h); auto-expires if the calling agent crashes.
+    #[arg(long, default_value = "60s", value_parser = parse_interval)]
+    pub ttl: Duration,
+    /// Agent or job name owning the lease.
+    #[arg(long, value_name = "NAME")]
+    pub owner: Option<String>,
+    /// Short note shown in headroom output (e.g. "loading qwen3-14b").
+    #[arg(long, value_name = "TEXT", default_value = "")]
+    pub note: String,
+    /// Release active lease(s) matching reservation id, owner name, or "all".
+    #[arg(long, value_name = "ID_OR_OWNER", conflicts_with_all = ["need", "gpu"])]
+    pub release: Option<String>,
+    /// List active memory reservations.
+    #[arg(long)]
+    pub list: bool,
+    #[arg(long)]
+    pub json: bool,
+}
+
+#[derive(Debug, Args)]
+pub struct GuardArgs {
+    /// Trigger an alert when OOM forecast ETA drops at or below this duration.
+    #[arg(long, default_value = "3m", value_parser = parse_interval)]
+    pub warn_eta: Duration,
+    /// Poll cadence while watching memory pressure.
+    #[arg(long, default_value = "5s", value_parser = parse_interval)]
+    pub interval: Duration,
+    /// Gently unload idle API-managed model weights (Ollama / LM Studio) on Critical pressure (never kills processes).
+    #[arg(long)]
+    pub auto_unload_models: bool,
+    /// Evaluate once and exit.
+    #[arg(long)]
+    pub once: bool,
+    /// Skip native desktop notifications (log to terminal/JSON only).
+    #[arg(long)]
+    pub no_notify: bool,
     #[arg(long)]
     pub json: bool,
 }

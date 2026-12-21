@@ -70,9 +70,44 @@ const PROVIDES: &[(&str, &str)] = &[
     ("linux.thermal", "thermal zones, trip points, CPU frequency"),
     ("linux.powercap", "RAPL package power"),
     ("linux.power_supply", "battery, AC adapter"),
+    ("windows.host", "RAM, Commit Charge, pagefiles, per-core CPU"),
+    (
+        "windows.procs",
+        "per-process WorkingSetPrivateSize, PrivateBytes, CPU, PEB",
+    ),
+    (
+        "windows.net",
+        "TCP/UDP listening ports and active connections (IP Helper)",
+    ),
+    ("windows.gpu", "GPU memory, budget, and utilization (DXGI / NVML)"),
+    ("windows.power", "battery, AC adapter, Battery Saver"),
     (
         "adapter.k8s",
-        "local Kubernetes: kubeconfig safety verdicts; API only for loopback plain-HTTP contexts",
+        "local Kubernetes: kubeconfig safety verdicts; loopback HTTP/HTTPS API",
+    ),
+    (
+        "adapter.docker",
+        "container / VM engine API (limits, usage, VM slack)",
+    ),
+    (
+        "adapter.podman",
+        "container / VM engine API (limits, usage, VM slack)",
+    ),
+    (
+        "adapter.orbstack",
+        "container / VM engine API (limits, usage, VM slack)",
+    ),
+    (
+        "adapter.colima",
+        "container / VM engine API (limits, usage, VM slack)",
+    ),
+    (
+        "adapter.rancher-desktop",
+        "container / VM engine API (limits, usage, VM slack)",
+    ),
+    (
+        "adapter.firecracker",
+        "microVM API / config (configured memory, vCPUs)",
     ),
     ("adapter.", "model-server API (loaded models, busy, queue)"),
     ("sandbox.", "containers / VMs"),
@@ -105,11 +140,19 @@ pub const EXPECTED_LINUX: &[&str] = &[
     "linux.powercap",
     "linux.power_supply",
 ];
+pub const EXPECTED_WINDOWS: &[&str] = &[
+    "windows.host",
+    "windows.procs",
+    "windows.net",
+    "windows.gpu",
+    "windows.power",
+];
 
 fn expected_for(os: oomtop_core::OsKind) -> &'static [&'static str] {
     match os {
         oomtop_core::OsKind::Macos => EXPECTED_MACOS,
         oomtop_core::OsKind::Linux => EXPECTED_LINUX,
+        oomtop_core::OsKind::Windows => EXPECTED_WINDOWS,
         _ => &[],
     }
 }
@@ -162,6 +205,20 @@ pub fn hint(name: &str, reason: &str) -> Option<&'static str> {
     if name.starts_with("adapter.")
         && (r.contains("refused") || r.contains("timed out") || r.contains("timeout"))
     {
+        if matches!(
+            name,
+            "adapter.k8s"
+                | "adapter.docker"
+                | "adapter.podman"
+                | "adapter.orbstack"
+                | "adapter.colima"
+                | "adapter.rancher-desktop"
+                | "adapter.firecracker"
+        ) {
+            return Some(
+                "the local cluster or container runtime API isn't running on loopback (start it, or pass --offline)",
+            );
+        }
         return Some(
             "the model server's API isn't reachable on loopback; check adapters.ports, or --offline",
         );

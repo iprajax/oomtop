@@ -9,79 +9,79 @@ expression: styled(&buf)
   E2[|||                                     6.7%]  E5[                                        0.7%]  P8[|||||||||||||||||||||||||||||||||||||||93.1%]
 .aaabcccdddddddddddddddddddddddddddddddddddddaaaab.aaabddddddddddddddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffffffffffffffaaaaab
  Mem[||||||||||||||||||||||#######################################******============....20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab......................bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddddggggggggggggaaaaaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab......................gggggggggggggggggggggggggggggggggggggggddddddhhhhhhhhhhhhaaaaaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||   6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeedddaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||||||||||||||||||||||||||                                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccccccccccccccccccccccccccddddddddddddddddddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu/metal 9.9G *compressed 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaaaaaaaa.....daaaaaaaaaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaaaaaaaa.....daaaaaaaaaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣀⣤⣤⣤⣶⣶⣶⣿⣿  ▲ +360M/min  forecast stable   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjeeeeeeeeeeee............eeeeeeeeeeeeeaaaaaaaaaaaaaaaaa
  GPU 58%  4.1 W  9.9G of budget 16.0G     package 11.8 W   P-cluster 3100/4400 MHz
-aaaaa..........bbbbbbbbbbbbbbbbbbbbbb
- oomtop  1 Home 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline [7 Map] 8 Network ▲1  ? help                   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
-bbbbbbbb.bbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.bbbb.bbbbbbbbbb.bbbbbbb.bbbbbbbbb.eeaaaaaaaa...................aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
-─ Map ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── area = memory · ▒ stale · ↺ reclaimable · enter zooms ─
-ddaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaa..........gggggggggggggggggggggg
+ oomtop  1 Home 2 Processes 3 Models 1 4 Sandboxes 1 5 Reclaim 3.0G 6 Timeline *7 Map  8 Network ▲1 9 Clean 0 Tools  ? help   mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%  2 sources limited
+gggggggg.bbbbbb.bbbbbbbbbbb.bbbbbbbb.a.bbbbbbbbbbb.a.bbbbbbbbb.gggg.bbbbbbbbbb.kkkkkkk.bbbbbbbbb.ee.bbbbbbb.bbbbbbbaaaaaaaa...aaaaaaaaaaaaa..eeeeeeeeee..eeeeeeeee..eeeeee...........aaaaaaaaaaaaaaaaa
+─ Map ──────────────────────────────────────────────────────────────────────────────────────────────────────────────── area = memory · ▒ stale · ↺ reclaimable · inner boxes = processes · enter zooms ─
+ddaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ╭──────────────────────────────────────────────────────────────────────────────────┬────────────────────────────────────────────────┬────────────────────────────────────┬─────────────────────────────╮
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
 │▸ sd-server · qwen-image-studio                                                   │↺ KotlinCompileDaemon ░░░░░░░░░░░░░░░░░░░░░░░░░░│↺ GradleDaemon 9.8                  │ChatGPT / Codex              │
-bjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj...................................................bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaadbbbbbbbbbbbbbbbbbb..................d.............................d
+glllllllllllllllllllllllllllllll...................................................gggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaaaaadgggggggggggggggggg..................d.............................d
 │9.9G                                                                              │3.0G reclaimable ░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│2.9G reclaimable                    │1.0G                         │
-b..................................................................................bbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadbbbbbbbbbbbbbbbb....................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │                             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │                             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │                             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │                             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │                             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................d.............................d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    ├───────────────┬─────────────┤
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................ddddddddddddddddddddddddddddddd
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │↺ chrome-headl…│Claude       │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dbbbbbbbbbbbbbbbd.............d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │450M ▒▒▒▒▒▒▒▒▒▒│420M         │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dbbbbbaaaaaaaaaad.............d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
-│                                                                                  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
-b..................................................................................baaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
-│                                                                                  ├────────────────────────────────────────────────┤                                    ├─────────────┬─┴─────────────┤
-b..................................................................................bddddddddddddddddddddddddddddddddddddddddddddddddd....................................ddddddddddddddddddddddddddddddd
-│                                                                                  │Google Chrome                                   │                                    │WindowServer │Claude Code · …│
-b..................................................................................b................................................d....................................d.............d...............d
-│                                                                                  │2.9G                                            │                                    │410M         │372M           │
-b..................................................................................b................................................d....................................d.............d...............d
-│                                                                                  │                                                │                                    │             │               │
-b..................................................................................b................................................d....................................d.............d...............d
-│                                                                                  │                                                ├────────────────────────────────────┤             │               │
-b..................................................................................b................................................dddddddddddddddddddddddddddddddddddddd.............d...............d
-│                                                                                  │                                                │Claude desktop VM                   │             ├────────┬──────┤
-b..................................................................................b................................................d....................................d.............ddddddddddddddddd
-│                                                                                  │                                                │≥1.5G                               │             │Claude …│2 more│
-b..................................................................................b................................................d....................................d.............d........daaaaaad
-│                                                                                  │                                                │                                    ├─────────────┤350M    │31.0M │
-b..................................................................................b................................................d....................................ddddddddddddddd........d......d
-│                                                                                  │                                                │                                    │Claude Code …│        │      │
-b..................................................................................b................................................d....................................d.............d........d......d
-│                                                                                  │                                                │                                    │383M         │        ├──────┤
-b..................................................................................b................................................d....................................d.............d........dddddddd
-│                                                                                  │                                                │                                    │             │        │clang │
-b..................................................................................b................................................d....................................d.............d........d......d
-│                                                                                  │                                                │                                    │             │        │120M  │
-b..................................................................................b................................................d....................................d.............d........d......d
-│                                                                                  │                                                │                                    │             │        │      │
-b..................................................................................b................................................d....................................d.............d........d......d
+g..................................................................................ggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaadgggggggggggggggg....................d.............................d
+│⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡆⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⢲ ⡖⠒⡆│
+gdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dddddddddddddddddddddddddd.dddd
+│⢸sd-server 9.7G                                                                ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │⢸ChatGPT Hel…⡇⢸ChatGPT  ⢸ ⡇ ⡇│
+gdaaaaaaaaaaaaaa................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................ddaaaaaaaaaaaaddaaaaaaa..d.d.dd
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │⢸500M        ⡇⢸400M     ⢸ ⡇ ⡇│
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................ddaaaa........ddaaaa.....d.d.dd
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │⢸            ⡇⢸         ⢸ ⡇ ⡇│
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dd............dd.........d.d.dd
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠼ ⠧⠤⠇│
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dddddddddddddddddddddddddd.dddd
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    ├───────────────┬─────────────┤
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................ddddddddddddddddddddddddddddddd
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │↺ chrome-headl…│Claude       │
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dgggggggggggggggd.............d
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │450M ▒▒▒▒▒▒▒▒▒▒│420M         │
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................dgggggaaaaaaaaaad.............d
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
+│⢸                                                                              ⢸  │░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░│                                    │▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒│             │
+gd..............................................................................d..gaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaad....................................daaaaaaaaaaaaaaad.............d
+│⢸                                                                              ⢸  ├────────────────────────────────────────────────┤                                    ├─────────────┬─┴─────────────┤
+gd..............................................................................d..gddddddddddddddddddddddddddddddddddddddddddddddddd....................................ddddddddddddddddddddddddddddddd
+│⢸                                                                              ⢸  │Google Chrome                                   │                                    │WindowServer │Claude Code · …│
+gd..............................................................................d..g................................................d....................................d.............d...............d
+│⢸                                                                              ⢸  │2.9G                                            │                                    │410M         │372M           │
+gd..............................................................................d..g................................................d....................................d.............d...............d
+│⢸                                                                              ⢸  │⢰⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⠒⡆⢰⠒⠒⠒⠒⠒⠒⠒⠒⡆│                                    │             │               │
+gd..............................................................................d..gddddddddddddddddddddddddddddddddddddddddddddddddd....................................d.............d...............d
+│⢸                                                                              ⢸  │⢸Google Chrome Helper (Renderer) ×13 ⡇⢸Google …⡇├────────────────────────────────────┤             │               │
+gd..............................................................................d..gdaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.ddaaaaaaaaddddddddddddddddddddddddddddddddddddddd.............d...............d
+│⢸                                                                              ⢸  │⢸2.3G                                ⡇⢸620M    ⡇│Claude desktop VM                   │             ├────────┬──────┤
+gd..............................................................................d..gdaaaa................................ddaaaa....dd....................................d.............ddddddddddddddddd
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│≥1.5G                               │             │Claude …│2 more│
+gd..............................................................................d..gd....................................dd........dd....................................d.............d........daaaaaad
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│                                    ├─────────────┤350M    │31.0M │
+gd..............................................................................d..gd....................................dd........dd....................................ddddddddddddddd........d......d
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│                                    │Claude Code …│        │      │
+gd..............................................................................d..gd....................................dd........dd....................................d.............d........d......d
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│                                    │383M         │        ├──────┤
+gd..............................................................................d..gd....................................dd........dd....................................d.............d........dddddddd
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│                                    │             │        │clang │
+gd..............................................................................d..gd....................................dd........dd....................................d.............d........d......d
+│⢸                                                                              ⢸  │⢸                                    ⡇⢸        ⡇│                                    │             │        │120M  │
+gd..............................................................................d..gd....................................dd........dd....................................d.............d........d......d
+│⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠼  │⠸⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠤⠇⠸⠤⠤⠤⠤⠤⠤⠤⠤⠇│                                    │             │        │      │
+gdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd..gddddddddddddddddddddddddddddddddddddddddddddddddd....................................d.............d........d......d
 ╰──────────────────────────────────────────────────────────────────────────────────┴────────────────────────────────────────────────┴────────────────────────────────────┴─────────────┴────────┴──────╯
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
+ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  ▸ sd-server · qwen-image-studio 9.9G · holds 41% of RAM
 
 ─ Details ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -104,12 +104,14 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 .bbb........bbb...........bbb.......bbb........bbb.........bbb...........bbb
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = reverse

@@ -28,6 +28,8 @@ expression: init_template()
 # watch_poll_ms = 0
 ## show other users' processes (false = only yours; host totals stay whole-machine)
 # other_users = true
+## show system groups and protected processes in the lists; false hides them (. toggles and saves it)
+# show_system = true
 
 ## When a process counts as idle or orphaned (SPEC §7)
 # [thresholds]
@@ -86,7 +88,7 @@ expression: init_template()
 ## What is read from process environments and what is exported (SPEC §13)
 # [privacy]
 ## environment keys read as session markers (values hashed, never stored)
-# marker_allowlist = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SESSION_ID", "CURSOR_AGENT", "CURSOR_TRACE_ID", "GEMINI_CLI", "GOOSE_SESSION_ID", "AIDER_SESSION", "OOMTOP_SESSION", "TERM_PROGRAM"]
+# marker_allowlist = ["CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "CLAUDE_CODE_ENTRYPOINT", "CODEX_SANDBOX", "CODEX_SESSION_ID", "CURSOR_AGENT", "CURSOR_TRACE_ID", "GEMINI_CLI", "ANTIGRAVITY_CLI", "ANTIGRAVITY_SESSION_ID", "GOOSE_SESSION_ID", "AIDER_SESSION", "OOMTOP_SESSION", "TERM_PROGRAM"]
 ## redact command lines in json/ndjson output (serve and MCP always redact)
 # redact_exports = true
 

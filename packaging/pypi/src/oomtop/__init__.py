@@ -15,8 +15,9 @@ def find_oomtop_bin() -> str:
     if sys.version_info >= (3, 10):
         user = sysconfig.get_preferred_scheme("user")
         candidates.append(sysconfig.get_path("scripts", scheme=user))
+    exe = "oomtop.exe" if sys.platform == "win32" else "oomtop"
     for d in candidates:
-        p = os.path.join(d, "oomtop")
+        p = os.path.join(d, exe)
         if os.path.isfile(p):
             return p
     raise FileNotFoundError("oomtop binary not found in " + ", ".join(candidates))

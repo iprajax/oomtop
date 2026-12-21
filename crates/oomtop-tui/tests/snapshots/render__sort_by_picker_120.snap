@@ -11,89 +11,90 @@ expression: styled(&buf)
   E3[|                             2.0%]  P7[|||||||||||||||||||||||||||  78.0%]
 .aaabcdddddddddddddddddddddddddddddaaaab.aaabfffffffffffffffffffffffffffddaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiiffffffffffff........fffffffffffff
- oomtop  1 Home [2 Procs] 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbb.bbbbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........ffffffffff..fffffffff
-─ Processes ────────────────────────────────────────────────────────────────── 38 processes · sorted by footprint (F6) ─
-ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-       PID NAME                                                 GROUP                     MEM      RES    CPU STATE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+aaaaaajjjjjjjjjjjffffffffffff........fffffffffffff
+ oomtop  1 Home *2 Procs  3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+gggggggg.bbbbbb.kkkkkkkkk.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.gggg.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa....ffffffffff
+─ Processes ──────────────────────────────────────────────────────────────── 38 processes · sorted by footprint ▼ (F6) ─
+ddaaaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+       PID NAME                                                 GROUP                   MEM ▼      RES    CPU STATE
+...aaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaa.gggggggg.aaaaaaaa.aaaaaa.aaaaaaaaa
  ▸    4242 sd-server                                            sd-server · qwen-im…     9.7G     1.1G    85% running
-jjjkkkkkkkkllllllllllllllllllllllllllllllllllllllllllllllllllllkkkkkkkkkkkkkkkkkkkkkmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkm
+kkkllllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmlllllllllllllllllllllnnnnnnnnnnnnnnnnnnnnnnnnnlllllllllln
       5200 java                                                 KotlinCompileDaemon      3.0G     450M     0% sleeping
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       5100 java                                                 GradleDaemon 9.8         2.9G     500M     0% sleeping
-bbbaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       1350 com.╭ Command ───────────────────────────────────────────────────────────────────────────────╮  2% running
-bbbaaaaaaaaiiiibbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
+gggaaaaaaaajjjjgggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg....aaaaaaaaaa
        800 Goog│:sort ▏                                                                                 │  3% running
-bbbaaaaaaaa....bbbbbbbb.................................................................................b....aaaaaaaaaa
+gggaaaaaaaa....gbgggggg.................................................................................g....aaaaaaaaaa
       6100 chro│▸ :sort footprint                                     true memory (current)             │  0% sleeping
-bbbaaaaaaaa....bjjmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkb....aaaaaaaaaa
+gggaaaaaaaa....gkknnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnllllllllllllllllllllllllllllllllllg....aaaaaaaaaa
       1300 Clau│  :sort cpu                                           CPU %                             │  1% sleeping
-bbbaaaaaaaa....bbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaa....ggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
        300 Wind│  :sort resident                                      resident (RSS)                    │  6% running
-bbbaaaaaaaaaaaabbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaaaaaaggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
       1500 Chat│  :sort pid                                           process id                        │  1% sleeping
-bbbaaaaaaaa....bbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaa....ggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
       2030 clau│  :sort name                                          name                              │  0% sleeping
-bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaaggggggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
       2020 clau│  :sort age                                           age (oldest first)                │  0% sleeping
-bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaaggggggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
       2010 clau│  :sort duty                                          duty cycle (least used first)     │  0% sleeping
-bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaaggggggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
       2000 clau│  :sort rent                                          idle rent, GiB-hours              │  4% running
-bbbaaaaaaaabbbbbbb....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab....aaaaaaaaaa
+gggaaaaaaaaggggggg....................................................aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaag....aaaaaaaaaa
        813 Goog│                                                                                        │  0% sleeping
-bbbaaaaaaaa....b........................................................................................b....aaaaaaaaaa
+gggaaaaaaaa....g........................................................................................g....aaaaaaaaaa
        817 Goog╰────────────────────────────────────────────────────────────────────────────────────────╯  0% sleeping
-bbbaaaaaaaa....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb....aaaaaaaaaa
+gggaaaaaaaa....gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg....aaaaaaaaaa
        821 Google Chrome Helper (Renderer)                      Google Chrome            191M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        812 Google Chrome Helper (Renderer)                      Google Chrome            184M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        816 Google Chrome Helper (Renderer)                      Google Chrome            184M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        820 Google Chrome Helper (Renderer)                      Google Chrome            184M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
       4200 python3                                              sd-server · qwen-im…     180M     150M     0% sleeping
-bbbaaaaaaaannnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaaooooooooooooooooooooooooooooooooooooooooooooooooooooaaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        811 Google Chrome Helper (Renderer)                      Google Chrome            177M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        815 Google Chrome Helper (Renderer)                      Google Chrome            177M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        819 Google Chrome Helper (Renderer)                      Google Chrome            177M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        810 Google Chrome Helper (Renderer)                      Google Chrome            170M     120M     2% running
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        814 Google Chrome Helper (Renderer)                      Google Chrome            170M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
        818 Google Chrome Helper (Renderer)                      Google Chrome            170M     120M     0% sleeping
-bbbaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
+gggaaaaaaaa....................................................aaaaaaaaaaaaaaaaaaaaa.........................aaaaaaaaaa
  :sort ▏   enter run · tab next suggestion · esc cancel
-bbbbbbbbddddddddddddddddddddddddddddddddddddddddddddddd
+bbggggggddddddddddddddddddddddddddddddddddddddddddddddd
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Red bold
 f = fg:Yellow
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = dim reverse
-l = bold italic reverse
-m = reverse
-n = bold italic
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = dim reverse
+m = bold italic reverse
+n = reverse
+o = bold italic

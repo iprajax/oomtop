@@ -8,6 +8,7 @@
 //!
 //! Cells are about twice as tall as wide, so "square" is computed with [`TreemapOpts::cell_aspect`].
 
+use super::braille::Braille;
 use super::{clean, note, put, set, width, Unit, Viz};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
@@ -27,6 +28,9 @@ pub struct TreemapItem {
     pub selected: bool,
     /// Parent for one nesting level; items with the same group are laid out inside one rectangle.
     pub group: Option<String>,
+    /// What the item is made of (a group's processes: name, size), largest first: drawn as nested boxes
+    /// in Braille under the tile's text when there are at least two and the tile has room.
+    pub parts: Vec<(String, f64)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -613,11 +617,36 @@ pub fn render(items: &[TreemapItem], layout: &TreemapLayout, opts: &TreemapOpts,
             t.items.first().and_then(|i| items.get(*i))
         };
         let level = item.map(|it| hatch_level(it.stale)).unwrap_or(0);
-        if level > 0 {
-            let row = v.shade(level).repeat(inner.width as usize);
+        // nested boxes for the parts, under the two text rows; hatching shows inside them
+        let text_rows = inner.height.min(2);
+        let nest = Rect::new(
+            inner.x,
+            inner.y + text_rows,
+            inner.width,
+            inner.height - text_rows,
+        );
+        let parts = match item {
+            // in ASCII the outlines would be rows of dots: the tile's own text says enough
+            Some(it) if !v.ascii() => nested(&it.parts, nest, opts.unit),
+            _ => Nested::default(),
+        };
+        if level > 0 || !parts.dots.is_empty() {
+            let shade = v.shade(level);
             for y in inner.y..inner.y + inner.height {
-                put(buf, inner, inner.x as i32, y as i32, &row, hatch);
+                for x in inner.x..inner.x + inner.width {
+                    let (sym, style) = match parts.dots.at(x - inner.x, y.wrapping_sub(nest.y)) {
+                        Some(ch) if y >= nest.y => (ch.to_string(), v.t("ui.border")),
+                        _ if level > 0 => (shade.to_string(), hatch),
+                        _ => continue,
+                    };
+                    set(buf, inner, x as i32, y as i32, &sym, style);
+                }
             }
+        }
+        for (r, label) in &parts.labels {
+            let room = r.width as usize;
+            let text = v.clip(label, room);
+            put(buf, *r, r.x as i32, r.y as i32, &text, v.t("ui.muted"));
         }
         let iw = inner.width as usize;
         let selected = is_selected(t);
@@ -719,6 +748,76 @@ pub fn render(items: &[TreemapItem], layout: &TreemapLayout, opts: &TreemapOpts,
             v.t("text.label"),
         );
     }
+}
+
+/// Nested boxes for a tile's parts: Braille outlines (a 1-dot gap between neighbours) and the labels that
+/// fit inside them.
+#[derive(Debug, Default)]
+struct Nested {
+    dots: Braille,
+    labels: Vec<(Rect, String)>,
+}
+
+/// At most this many parts get their own box; the rest share one.
+const MAX_PARTS: usize = 12;
+
+fn nested(parts: &[(String, f64)], area: Rect, unit: Unit) -> Nested {
+    let mut out = Nested::default();
+    let mut vals: Vec<(String, f64)> = parts
+        .iter()
+        .filter(|(_, v)| v.is_finite() && *v > 0.0)
+        .cloned()
+        .collect();
+    // Only draw nested Braille process sub-boxes inside roomy tiles (>= 16×4 cells), keeping narrow 60/80-col
+    // maps and tiny side tiles clean.
+    if vals.len() < 2 || area.width < 16 || area.height < 4 {
+        return out;
+    }
+    vals.sort_by(|a, b| b.1.total_cmp(&a.1));
+    if vals.len() > MAX_PARTS {
+        let rest: f64 = vals[MAX_PARTS - 1..].iter().map(|(_, v)| *v).sum();
+        let n = vals.len() - (MAX_PARTS - 1);
+        vals.truncate(MAX_PARTS - 1);
+        vals.push((format!("+{n}"), rest));
+    }
+    let mut dots = Braille::new(area.width, area.height);
+    let (w, h) = dots.dots();
+    let sizes: Vec<f64> = vals.iter().map(|(_, v)| *v).collect();
+    for ((name, value), [x0, y0, x1, y1]) in
+        vals.iter()
+            .zip(squarify_impl(&sizes, [0.0, 0.0, w, h], 1.0, false))
+    {
+        let (a, b, c, d) = (
+            x0.round() as i64 + 1,
+            y0.round() as i64 + 1,
+            x1.round() as i64 - 1,
+            y1.round() as i64 - 1,
+        );
+        if c - a < 3 || d - b < 3 {
+            // Skip tiny helper processes rather than plotting a stray single Braille dot artifact.
+            continue;
+        }
+        dots.rect(a, b, c - 1, d - 1);
+        // a label on the first cell row wholly inside the outline
+        let row = (b + 1 + 3) / 4;
+        let (col0, col1) = ((a + 1 + 1) / 2, (c - 1) / 2);
+        if row * 4 + 3 < d - 1 && col1 - col0 >= 3 {
+            let size = unit.fmt(*value);
+            let with_size = format!("{name} {size}");
+            let at = |r: i64| Rect::new(area.x + col0 as u16, area.y + r as u16, (col1 - col0) as u16, 1);
+            if width(&with_size) <= (col1 - col0) as usize {
+                out.labels.push((at(row), with_size));
+            } else {
+                out.labels.push((at(row), name.clone()));
+                // the size on the next row when that row is inside the outline too
+                if (row + 1) * 4 + 3 < d - 1 && width(&size) <= (col1 - col0) as usize {
+                    out.labels.push((at(row + 1), size));
+                }
+            }
+        }
+    }
+    out.dots = dots;
+    out
 }
 
 /// Layout + draw in one call; returns the layout for hit-testing and navigation.

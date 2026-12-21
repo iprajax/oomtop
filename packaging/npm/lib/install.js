@@ -33,6 +33,7 @@ function glibcAtLeast(major, minor) {
 function target() {
   const arch = { x64: "x86_64", arm64: "aarch64" }[process.arch];
   if (process.platform === "darwin" && arch) return "universal-apple-darwin";
+  if (process.platform === "win32" && arch) return `${arch}-pc-windows-msvc`;
   if (process.platform === "linux" && arch) {
     let flavor = process.env.OOMTOP_FLAVOR;
     if (flavor !== "gnu" && flavor !== "musl") flavor = glibcAtLeast(2, 28) ? "gnu" : "musl";
@@ -40,8 +41,12 @@ function target() {
   }
   throw new Error(
     `oomtop has no prebuilt binary for ${process.platform}/${process.arch} ` +
-      `(Linux and macOS on x64/arm64 only). Build from source: cargo install oomtop-cli --locked`
+      `(Linux, macOS and Windows on x64/arm64 only). Build from source: cargo install oomtop-cli --locked`
   );
+}
+
+function binName() {
+  return process.platform === "win32" ? "oomtop.exe" : "oomtop";
 }
 
 function candidateDirs(t) {
@@ -49,7 +54,9 @@ function candidateDirs(t) {
     process.env.OOMTOP_CACHE_DIR ||
     (process.platform === "darwin"
       ? path.join(os.homedir(), "Library", "Caches", "oomtop")
-      : path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "oomtop"));
+      : process.platform === "win32"
+        ? path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"), "oomtop", "cache")
+        : path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), ".cache"), "oomtop"));
   return [path.join(PKG_DIR, "vendor", t), path.join(cacheRoot, "npm", VERSION, t)];
 }
 
@@ -57,8 +64,9 @@ function candidateDirs(t) {
 function existingBinary() {
   if (process.env.OOMTOP_BINARY_PATH) return process.env.OOMTOP_BINARY_PATH;
   const t = target();
+  const exe = binName();
   for (const d of candidateDirs(t)) {
-    const p = path.join(d, "oomtop");
+    const p = path.join(d, exe);
     if (fs.existsSync(p)) return p;
   }
   return null;
@@ -106,35 +114,78 @@ function extractEntry(tgz, want) {
   throw new Error(`${want} not found in archive`);
 }
 
+/** Minimal ZIP Central Directory reader (Store / Deflate via zlib.inflateRawSync). */
+function extractZipEntry(buf, want) {
+  const minOff = Math.max(0, buf.length - 65557);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= minOff; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("invalid zip archive (EOCD not found)");
+  const entries = buf.readUInt16LE(eocd + 10);
+  let pos = buf.readUInt32LE(eocd + 16);
+  for (let i = 0; i < entries && pos + 46 <= buf.length; i++) {
+    if (buf.readUInt32LE(pos) !== 0x02014b50) break;
+    const method = buf.readUInt16LE(pos + 10);
+    const compSize = buf.readUInt32LE(pos + 20);
+    const nameLen = buf.readUInt16LE(pos + 28);
+    const extraLen = buf.readUInt16LE(pos + 30);
+    const commentLen = buf.readUInt16LE(pos + 32);
+    const localOff = buf.readUInt32LE(pos + 42);
+    const name = buf
+      .subarray(pos + 46, pos + 46 + nameLen)
+      .toString("utf8")
+      .replace(/\\/g, "/");
+    pos += 46 + nameLen + extraLen + commentLen;
+    if (name === want) {
+      if (buf.readUInt32LE(localOff) !== 0x04034b50) throw new Error("invalid zip local header");
+      const lnLen = buf.readUInt16LE(localOff + 26);
+      const leLen = buf.readUInt16LE(localOff + 28);
+      const data = buf.subarray(localOff + 30 + lnLen + leLen, localOff + 30 + lnLen + leLen + compSize);
+      if (method === 0) return Buffer.from(data);
+      if (method === 8) return zlib.inflateRawSync(data);
+      throw new Error(`unsupported zip compression method ${method}`);
+    }
+  }
+  throw new Error(`${want} not found in zip archive`);
+}
+
 /** Download, verify, and install the binary. Returns its path. */
 async function install({ quiet = false } = {}) {
   const have = existingBinary();
   if (have) return have;
   const t = target();
-  const archive = `oomtop-${VERSION}-${t}.tar.gz`;
+  const isWin = t.includes("windows");
+  const ext = isWin ? "zip" : "tar.gz";
+  const exe = binName();
+  const archive = `oomtop-${VERSION}-${t}.${ext}`;
   const base = (process.env.OOMTOP_BASE_URL || `https://github.com/${REPO}/releases/download`).replace(/\/+$/, "");
   const log = (m) => quiet || process.stderr.write(`oomtop: ${m}\n`);
 
   log(`downloading ${archive}`);
-  const [tgz, sums] = await Promise.all([get(`${base}/v${VERSION}/${archive}`), get(`${base}/v${VERSION}/SHA256SUMS`)]);
+  const [raw, sums] = await Promise.all([get(`${base}/v${VERSION}/${archive}`), get(`${base}/v${VERSION}/SHA256SUMS`)]);
   const line = sums
     .toString("utf8")
     .split("\n")
     .find((l) => l.trim().split(/\s+\*?/)[1] === archive);
   if (!line) throw new Error(`${archive} is not listed in SHA256SUMS; refusing to install unverified`);
   const expected = line.trim().split(/\s+/)[0].toLowerCase();
-  const actual = crypto.createHash("sha256").update(tgz).digest("hex");
+  const actual = crypto.createHash("sha256").update(raw).digest("hex");
   if (expected !== actual) throw new Error(`checksum mismatch for ${archive}: expected ${expected}, got ${actual}`);
   log(`sha256 ok (${actual.slice(0, 12)}…)`);
 
-  const bin = extractEntry(tgz, `oomtop-${VERSION}-${t}/oomtop`);
+  const entryPath = `oomtop-${VERSION}-${t}/${exe}`;
+  const bin = isWin ? extractZipEntry(raw, entryPath) : extractEntry(raw, entryPath);
   let lastErr;
   for (const dir of candidateDirs(t)) {
     try {
       fs.mkdirSync(dir, { recursive: true });
       const tmp = path.join(dir, `.oomtop.${process.pid}.tmp`);
       fs.writeFileSync(tmp, bin, { mode: 0o755 });
-      const dest = path.join(dir, "oomtop");
+      const dest = path.join(dir, exe);
       fs.renameSync(tmp, dest); // atomic: concurrent first runs never see a half-written binary
       log(`installed ${dest}`);
       return dest;
@@ -145,4 +196,4 @@ async function install({ quiet = false } = {}) {
   throw new Error(`could not write the binary anywhere: ${lastErr && lastErr.message}`);
 }
 
-module.exports = { install, existingBinary, target, extractEntry, VERSION };
+module.exports = { install, existingBinary, target, extractEntry, extractZipEntry, VERSION };

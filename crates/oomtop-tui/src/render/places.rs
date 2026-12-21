@@ -18,13 +18,35 @@ use oomtop_core::units::format_duration;
 use oomtop_core::{Group, Process};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use ratatui::text::Line;
+use ratatui::text::{Line, Span};
 use unicode_width::UnicodeWidthStr;
 
 type L = Line<'static>;
 
 fn muted(c: &Ctx, text: String, w: usize) -> L {
     Line::from(sp(c.fit(&text, w), c.t("ui.muted")))
+}
+
+/// A group's processes for the Map's nested boxes: same-named ones (browser helpers, workers) share one box
+/// labelled `name ×n`.
+fn map_parts(app: &crate::app::App, g: &Group) -> Vec<(String, f64)> {
+    let mut by_name: Vec<(String, f64, usize)> = Vec::new();
+    for p in g.members.iter().filter_map(|m| app.process(m.id)) {
+        let Some(b) = p.mem.footprint_or_pss.value else {
+            continue;
+        };
+        match by_name.iter_mut().find(|(n, _, _)| *n == p.name) {
+            Some(e) => {
+                e.1 += b as f64;
+                e.2 += 1;
+            }
+            None => by_name.push((p.name.clone(), b as f64, 1)),
+        }
+    }
+    by_name
+        .into_iter()
+        .map(|(n, v, k)| (if k > 1 { format!("{n} ×{k}") } else { n }, v))
+        .collect()
 }
 
 /// Staleness 0..=1 of a group for hatching: the staleness score when ages were collected, else idle time
@@ -170,6 +192,9 @@ pub(super) fn map(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) 
             if let Some(p) = app.pivot {
                 r.push_str(&format!(" {} by {}", c.g.sep, p.as_str()));
             }
+            if w >= 160 {
+                r.push_str(&format!(" {} inner boxes = processes", c.g.sep));
+            }
             if w >= 100 {
                 r.push_str(&format!(" {} enter zooms", c.g.sep));
             }
@@ -198,6 +223,7 @@ pub(super) fn map(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) 
                 reclaimable: is_reclaim_candidate(g),
                 selected: sel_key.as_ref() == Some(&r.key),
                 group: app.pivot.and_then(|_| app.bucket_of(id).map(|b| b.label.clone())),
+                parts: map_parts(app, g),
             }),
             RowKey::Member(gid, pid) => app.process(*pid).map(|p| viz::treemap::TreemapItem {
                 label: format!("{} {}", p.name, p.id.pid),
@@ -207,6 +233,7 @@ pub(super) fn map(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) 
                 reclaimable: app.group(gid).is_some_and(is_reclaim_candidate),
                 selected: sel_key.as_ref() == Some(&r.key),
                 group: None,
+                parts: Vec::new(),
             }),
             _ => None,
         };
@@ -349,22 +376,43 @@ fn port_cols(w: usize) -> PortCols {
     c
 }
 
-fn listener_header(c: &Ctx, w: usize) -> L {
+fn listener_header(c: &Ctx, w: usize) -> super::HeaderLine {
     let k = port_cols(w);
-    let mut s = format!("   {}", rjust("PORT", k.port - 1));
-    if k.proto > 0 {
-        s.push_str(&format!(" {}", c.fit("PROTO", k.proto - 1)));
+    let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+    let mut hits = Vec::new();
+    let mut x = 3usize;
+    let mut push_col = |title: &str, id: &str, full_w: usize, right: bool, first: bool| {
+        if full_w == 0 {
+            return;
+        }
+        let lead = usize::from(!first);
+        if lead > 0 {
+            spans.push(Span::raw(" "));
+        }
+        let inner = if first {
+            full_w.saturating_sub(1)
+        } else {
+            full_w - 1
+        };
+        let (txt, st) = super::format_header_cell(c, title, id, inner, right);
+        spans.push(sp(txt, st));
+        hits.push(((x + lead) as u16, inner as u16, id.to_string()));
+        x += lead + inner;
+    };
+    push_col("PORT", "port", k.port, true, true);
+    push_col("PROTO", "proto", k.proto, false, false);
+    push_col("OWNER", "owner", k.owner, false, false);
+    push_col("SCOPE", "scope", k.scope, false, false);
+    push_col("CLIENTS", "clients", k.clients, true, false);
+    push_col("AGE", "age", k.age, true, false);
+    push_col("ROLE", "role", k.role, false, false);
+    if x < w {
+        spans.push(Span::raw(" ".repeat(w - x)));
     }
-    s.push_str(&format!(" {}", c.fit("OWNER", k.owner - 1)));
-    s.push_str(&format!(" {}", c.fit("SCOPE", k.scope - 1)));
-    s.push_str(&format!(" {}", rjust("CLIENTS", k.clients - 1)));
-    if k.age > 0 {
-        s.push_str(&format!(" {}", rjust("AGE", k.age - 1)));
+    super::HeaderLine {
+        line: Line::from(spans),
+        hits,
     }
-    if k.role > 0 {
-        s.push_str(&format!(" {}", c.fit("ROLE", k.role - 1)));
-    }
-    Line::from(sp(c.fit(&s, w), c.t("text.label")))
 }
 
 pub(super) fn listener_row(c: &Ctx, key: &str, row: &Row, selected: bool, w: usize) -> L {
@@ -639,15 +687,32 @@ pub(super) fn network(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regio
     }
     let links = &net.links;
     let has_matrix = !links.clients.is_empty() && !links.servers.is_empty();
-    let side = has_matrix && w >= 160;
-    let left_w = if side { (w * 58 / 100) as u16 } else { area.width };
+    // Wide: a right-hand panel with the matrix (if any) and the graph under it.
+    let side = (has_matrix || !net.listeners.is_empty()) && w >= 160;
+    let left_w = if side { (w * 57 / 100) as u16 } else { area.width };
     let tunnels_h = if net.tunnels.is_empty() {
         0
     } else {
         1 + net.tunnels.len().min(3) as u16
     };
-    let matrix_h = if has_matrix && !side {
-        (links.clients.len().min(6) as u16 + 5).min(bottom.saturating_sub(y) / 2)
+    // Standard width: the matrix (narrow) and the graph share a band under the ports; the band takes the
+    // rows the ports list does not need, between what the matrix needs and two thirds of the room.
+    let band_graph = !side && (has_matrix || !net.listeners.is_empty()) && w >= 100;
+    let matrix_need = links.clients.len().min(6) as u16 + 5;
+    let matrix_h = if band_graph {
+        let room = bottom.saturating_sub(y + 2 + tunnels_h);
+        let ports_need = app.rows.len().max(1) as u16 + 1;
+        let floor = if has_matrix { matrix_need } else { 0 }.max(GRAPH_MIN_H);
+        let h = room.saturating_sub(ports_need).max(floor).min(room * 2 / 3);
+        if h >= floor {
+            h
+        } else if has_matrix {
+            matrix_need.min(bottom.saturating_sub(y) / 2)
+        } else {
+            0
+        }
+    } else if has_matrix && !side {
+        matrix_need.min(bottom.saturating_sub(y) / 2)
     } else {
         0
     };
@@ -677,7 +742,8 @@ pub(super) fn network(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regio
         ),
     );
     y += 1;
-    put(buf, left, y, &listener_header(c, lw));
+    let l_hdr = listener_header(c, lw);
+    super::put_header(buf, left, y, &l_hdr, regions);
     y += 1;
     let list_h = bottom.saturating_sub(y + tunnels_h + matrix_h);
     list(
@@ -724,21 +790,165 @@ pub(super) fn network(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regio
             y += 1;
         }
     }
-    if has_matrix {
-        let r = if side {
-            Rect::new(
-                area.x + left_w + 1,
-                ports_top,
-                area.width - left_w - 1,
-                bottom - ports_top,
-            )
+    if side {
+        let panel = Rect::new(
+            area.x + left_w + 2,
+            ports_top,
+            area.width.saturating_sub(left_w + 2),
+            bottom - ports_top,
+        );
+        let mut gy = panel.y;
+        if has_matrix {
+            // The matrix keeps what it needs (rule, header, rows, total, column legend, sentence) when the
+            // graph still gets a useful height under it; otherwise it takes the whole panel, as before.
+            let want = 5 + links.clients.len().min(8) as u16 + links.servers.len().min(8) as u16;
+            let mh = if panel.height >= want + GRAPH_MIN_H {
+                want
+            } else {
+                panel.height
+            };
+            matrix_panel(c, buf, Rect::new(panel.x, panel.y, panel.width, mh));
+            gy += mh;
         } else {
-            Rect::new(area.x, bottom - matrix_h, area.width, matrix_h)
+            *app.net_matrix.borrow_mut() = None;
+        }
+        let gh = (panel.y + panel.height).saturating_sub(gy);
+        if gh >= GRAPH_MIN_H {
+            net_graph(c, buf, Rect::new(panel.x, gy, panel.width, gh));
+        }
+    } else if band_graph && matrix_h >= GRAPH_MIN_H {
+        let top = bottom - matrix_h;
+        let mw = if has_matrix {
+            matrix_width(c).clamp(40, area.width / 2)
+        } else {
+            *app.net_matrix.borrow_mut() = None;
+            0
         };
-        matrix_panel(c, buf, r);
+        if has_matrix {
+            matrix_panel(c, buf, Rect::new(area.x, top, mw, matrix_h));
+        }
+        let gx = if mw > 0 { area.x + mw + 1 } else { area.x };
+        net_graph(c, buf, Rect::new(gx, top, area.x + area.width - gx, matrix_h));
+    } else if has_matrix {
+        matrix_panel(c, buf, Rect::new(area.x, bottom - matrix_h, area.width, matrix_h));
     } else {
         *app.net_matrix.borrow_mut() = None;
     }
+}
+
+/// Smallest panel height (rows, rule included) the network graph is drawn in.
+const GRAPH_MIN_H: u16 = 8;
+
+/// The network as a node-link graph (Braille): every group that listens or connects is a circle whose area
+/// is its memory; a line is a live connection (double when ≥ 3, `×n` at its middle); a dashed line from the
+/// network marks a port reachable from outside. The selected port's owner is filled and marked.
+fn net_graph(c: &Ctx, buf: &mut Buffer, r: Rect) {
+    use std::collections::BTreeMap;
+    use viz::graph::{GraphEdge, GraphNode};
+    let app = c.app;
+    let net = &app.snapshot.net;
+    let w = r.width as usize;
+    let s = c.g.sep;
+    put(
+        buf,
+        r,
+        r.y,
+        &rule(
+            c,
+            "Graph",
+            &format!(
+                "circle = group, area = memory {s} line = connection {s} dashed = reachable from the network"
+            ),
+            w,
+        ),
+    );
+    let selected_key: Option<String> = match app.selected_row().map(|row| &row.key) {
+        Some(RowKey::Listener(k)) => app.listener(k).map(|l| {
+            l.group_id
+                .clone()
+                .unwrap_or_else(|| format!("proc:{}", l.process))
+        }),
+        _ => None,
+    };
+    let mut nodes: Vec<GraphNode> = Vec::new();
+    let mut index: BTreeMap<String, usize> = BTreeMap::new();
+    let mut node_for = |key: String, label: String, nodes: &mut Vec<GraphNode>| -> usize {
+        *index.entry(key.clone()).or_insert_with(|| {
+            let g = app.group(&key);
+            let value = g.and_then(|g| g.totals.footprint.value);
+            nodes.push(GraphNode {
+                label: g.map(|g| app.label(g)).unwrap_or(label),
+                value: value.unwrap_or(0) as f64,
+                text: value.map(|b| app.fmt.bytes(b)),
+                selected: selected_key.as_deref() == Some(key.as_str()),
+                ..Default::default()
+            });
+            nodes.len() - 1
+        })
+    };
+    let mut exposed = Vec::new();
+    for l in &net.listeners {
+        let key = l
+            .group_id
+            .clone()
+            .unwrap_or_else(|| format!("proc:{}", l.process));
+        let label = l.group_label.clone().unwrap_or_else(|| l.process.clone());
+        let i = node_for(key, label, &mut nodes);
+        if l.scope == BindScope::AllInterfaces && !exposed.contains(&i) {
+            exposed.push(i);
+        }
+    }
+    let mut weights: BTreeMap<(usize, usize), f64> = BTreeMap::new();
+    let links = &net.links;
+    for l in &links.links {
+        let (Some(cn), Some(sn)) = (links.clients.get(l.client), links.servers.get(l.server)) else {
+            continue;
+        };
+        let key = |n: &oomtop_core::net::LinkNode| n.group_id.clone().unwrap_or_else(|| n.label.clone());
+        let a = node_for(key(cn), cn.label.clone(), &mut nodes);
+        let b = node_for(key(sn), sn.label.clone(), &mut nodes);
+        if a != b {
+            *weights.entry((a, b)).or_insert(0.0) += l.connections as f64;
+        }
+    }
+    let mut edges: Vec<GraphEdge> = weights
+        .into_iter()
+        .map(|((a, b), weight)| GraphEdge {
+            a,
+            b,
+            weight,
+            dashed: false,
+        })
+        .collect();
+    for &i in &exposed {
+        nodes[i].warn = true;
+    }
+    if !exposed.is_empty() {
+        nodes.push(GraphNode {
+            label: "network".into(),
+            place: true,
+            ..Default::default()
+        });
+        let place = nodes.len() - 1;
+        edges.extend(exposed.iter().map(|&i| GraphEdge {
+            a: place,
+            b: i,
+            weight: 1.0,
+            dashed: true,
+        }));
+    }
+    let body = Rect::new(r.x, r.y + 1, r.width, r.height - 1);
+    let v = Viz::new(c.p, c.g);
+    if nodes.is_empty() {
+        viz::note(
+            buf,
+            body,
+            &v,
+            " nothing listens or connects (current user's processes)",
+        );
+        return;
+    }
+    viz::graph::draw(&nodes, &edges, body, buf, &v);
 }
 
 /// A matrix node by the name the rest of the screen uses for its group ("Claude Code · 3f2a").
@@ -750,9 +960,32 @@ fn node_label(c: &Ctx, n: &oomtop_core::net::LinkNode) -> String {
         .unwrap_or_else(|| n.label.clone())
 }
 
+fn matrix_data(c: &Ctx) -> viz::matrix::MatrixData {
+    let links = &c.app.snapshot.net.links;
+    let mut cells = Vec::new();
+    for (ri, row) in links.counts.iter().enumerate() {
+        for (ci, n) in row.iter().enumerate() {
+            if *n > 0 {
+                cells.push((ri, ci, *n as f64));
+            }
+        }
+    }
+    viz::matrix::MatrixData {
+        rows: links.clients.iter().map(|n| node_label(c, n)).collect(),
+        cols: links.servers.iter().map(|n| node_label(c, n)).collect(),
+        cells,
+    }
+}
+
+/// Columns the matrix needs to show its labels whole (they get at most a third of its width) and its grid.
+fn matrix_width(c: &Ctx) -> u16 {
+    let area = Rect::new(0, 0, 200, 40);
+    let l = viz::matrix::layout(&matrix_data(c), area, &Default::default(), c.g.ellipsis);
+    (l.label_w * 3).max(l.label_w + l.cols.len() as u16 * l.cell_w + l.total_w)
+}
+
 fn matrix_panel(c: &Ctx, buf: &mut Buffer, r: Rect) {
     let app = c.app;
-    let links = &app.snapshot.net.links;
     if r.height < 3 || r.width < 16 {
         *app.net_matrix.borrow_mut() = None;
         return;
@@ -765,19 +998,7 @@ fn matrix_panel(c: &Ctx, buf: &mut Buffer, r: Rect) {
         r.y,
         &rule(c, "Who talks to whom", if focus { "arrows move" } else { "" }, w),
     );
-    let mut cells = Vec::new();
-    for (ri, row) in links.counts.iter().enumerate() {
-        for (ci, n) in row.iter().enumerate() {
-            if *n > 0 {
-                cells.push((ri, ci, *n as f64));
-            }
-        }
-    }
-    let data = viz::matrix::MatrixData {
-        rows: links.clients.iter().map(|n| node_label(c, n)).collect(),
-        cols: links.servers.iter().map(|n| node_label(c, n)).collect(),
-        cells,
-    };
+    let data = matrix_data(c);
     let opts = viz::matrix::MatrixOpts {
         sel: if focus { app.matrix_sel } else { None },
         ..Default::default()
@@ -806,7 +1027,13 @@ fn matrix_panel(c: &Ctx, buf: &mut Buffer, r: Rect) {
 // Sandboxes (4): list + isolation panel
 // -------------------------------------------------------------------------------------------------------
 
-pub(super) fn sandboxes(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions, hdr: L) {
+pub(super) fn sandboxes(
+    c: &Ctx,
+    buf: &mut Buffer,
+    area: Rect,
+    regions: &mut Regions,
+    hdr: super::HeaderLine,
+) {
     let app = c.app;
     let w = area.width as usize;
     let lines = isolation_lines(c, w);

@@ -6,13 +6,15 @@ questions are [SPEC.md §19](../SPEC.md#19-open-questions). Ideas go to
 [Discussions](https://github.com/iprajax/oomtop/discussions/categories/ideas); spec changes follow the RFC-lite
 process in [GOVERNANCE.md](../GOVERNANCE.md#rfc-lite-changing-specmd-or-uxmd).
 
-Last reviewed: 2026-12-05.
+Last reviewed: 2026-12-21.
 
-## Where we are: 0.1.0 (tagged 2026-10-02, pre-1.0)
+## Where we are: 0.2.4+ (pre-1.0)
 
-Milestones **M0 to M8 are implemented**: true memory, attribution, headroom and OOM forecast, `why`, MCP and
-`serve`, model-server and sandbox adapters, personalization, themes and the settings screen. The test suite
-passes on macOS (Apple Silicon) and on Linux aarch64 and x86_64 (in a local VM). What is **not** yet true:
+Milestones **M0 to M8 are implemented across macOS, Linux and Windows**: true memory (`phys_footprint`, Linux
+`smaps_rollup` PSS/SwapPss, Windows `WorkingSetPrivateSize` + Commit Charge + DXGI/NVML), attribution, headroom
+and OOM forecast, `why`, MCP and `serve`, model-server and sandbox adapters (including local Kubernetes over
+HTTPS and Windows Docker/Podman named pipes + WSL2), staleness, ports and network graphs, personalization,
+themes and the settings screen. What is **not** yet true:
 
 | Gap | Why it matters | Status |
 |---|---|---|
@@ -28,16 +30,15 @@ passes on macOS (Apple Silicon) and on Linux aarch64 and x86_64 (in a local VM).
 
 M9 is packaging, docs and 1.0. Concretely:
 
-1. **Finish the first release's channels.** `v0.1.0` is tagged and on GitHub Releases (CI has run on GitHub
-   since the first push, 2026-10-01). Still to confirm or set up: the Homebrew tap, crates.io, npm, PyPI, the AUR.
+1. **Finish the release registries.** GitHub Releases, CI across Linux (x64/ARM64), macOS and Windows, and
+   GHCR Docker images are wired. Still to confirm or set up with owner credentials: Homebrew tap, crates.io,
+   npm, PyPI, AUR, WinGet and Scoop submissions.
 2. **Close the live acceptance gaps** above (#1, #2, #5), each with a recorded fixture so it stays covered in CI.
-3. **Signed and notarized macOS builds.**
-4. **More machines.** Fixtures and ground-truth runs from NVIDIA, AMD and Intel GPU boxes and Linux laptops.
-5. **Lower per-process cost.** Each process still carries about 20 small allocations per refresh (owned
-   `source` strings in `Measured`); moving to `Cow<'static, str>` is the next lever but changes the frozen
-   model, so it needs an RFC and belongs in a minor release.
-6. **Compressor-space forecast on macOS** (jetsam's "compressor space shortage"), not forecast today.
-7. **More channels:** `.deb`/`.rpm` repositories, nixpkgs; homebrew-core after 1.0.
+3. **Signed and notarized macOS and Windows builds.**
+4. **More machines.** Recorded fixtures and ground-truth runs from NVIDIA, AMD and Intel GPU boxes, Linux
+   laptops and Windows workstations.
+5. **Compressor-space forecast on macOS** (jetsam's "compressor space shortage"), not forecast today.
+6. **More channels:** `.deb`/`.rpm` repositories, winget-pkgs, scoop main bucket, nixpkgs; homebrew-core after 1.0.
 
 1.0 means: the public interface in [docs/RELEASING.md](RELEASING.md#what-semver-covers) is stable, every
 acceptance test in SPEC §17 has been verified on real hardware, and macOS builds are signed and notarized.
@@ -59,6 +60,6 @@ never counts as reclaim.
 ## Not planned
 
 The v1 non-goals from SPEC §2, so nobody spends time on them by accident: token or cost tracking of cloud LLM
-APIs (agtop does it), fleet or cluster monitoring (single machine only), Windows (the collector trait stays
-portable), kernel modules or eBPF as a requirement, a background daemon or launch agent, and auto-killing or
-auto-suspending anything without explicit confirmation.
+APIs (agtop does it), fleet or cluster monitoring (single machine only), kernel modules or eBPF as a
+requirement, a background daemon or launch agent, and auto-killing or auto-suspending anything without explicit
+confirmation.

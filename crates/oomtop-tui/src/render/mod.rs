@@ -9,6 +9,7 @@
 //! Widgets ask the [`Palette`] for semantic tokens only. Drawing goes straight to the frame buffer (no
 //! intermediate widgets for rows) to keep the UX layer within its 5 ms/frame budget (SPEC §14).
 
+mod clean_tools;
 mod header;
 mod meters;
 mod overlays;
@@ -233,6 +234,90 @@ impl Ctx<'_> {
     }
     pub fn fit(&self, s: &str, w: usize) -> String {
         fit_with(s, w, self.g.ellipsis)
+    }
+    pub fn sort_icon(&self, asc: bool) -> &'static str {
+        match (asc, self.g.ascii) {
+            (true, true) => "^",
+            (true, false) => "▲",
+            (false, true) => "v",
+            (false, false) => "▼",
+        }
+    }
+}
+
+/// A rendered table column header line along with clickable column hit intervals `(x_offset, width, col_id)`.
+pub(crate) struct HeaderLine {
+    pub line: Line<'static>,
+    pub hits: Vec<(u16, u16, String)>,
+}
+
+/// Attaches a sort direction icon (`▲`/`▼` or `^`/`v`) to `title` without ever truncating the icon itself.
+pub(crate) fn with_sort_icon(title: &str, icon: Option<&str>, max_w: usize) -> String {
+    match icon {
+        None => title.to_string(),
+        Some(ic) => {
+            if max_w == 0 {
+                return String::new();
+            }
+            let spaced = format!("{title} {ic}");
+            if spaced.width() <= max_w {
+                return spaced;
+            }
+            let tight = format!("{title}{ic}");
+            if tight.width() <= max_w {
+                return tight;
+            }
+            let keep = max_w.saturating_sub(ic.width());
+            if keep == 0 {
+                fit_with(ic, max_w, "")
+            } else {
+                format!("{}{ic}", fit_with(title, keep, ""))
+            }
+        }
+    }
+}
+
+/// Formats one clickable column header cell (`inner_w` display cells) with active sort icon + bold accent.
+pub(crate) fn format_header_cell(
+    c: &Ctx,
+    title: &str,
+    col_id: &str,
+    inner_w: usize,
+    right: bool,
+) -> (String, Style) {
+    let active = (!col_id.is_empty())
+        .then(|| c.app.active_sort_for_col(col_id))
+        .flatten();
+    let icon = active.map(|asc| c.sort_icon(asc));
+    let raw = with_sort_icon(title, icon, inner_w);
+    let aligned = if right && raw.width() <= inner_w {
+        rjust(&raw, inner_w)
+    } else {
+        c.fit(&raw, inner_w)
+    };
+    let style = if active.is_some() {
+        c.t("ui.accent").add_modifier(ratatui::style::Modifier::BOLD)
+    } else {
+        c.t("text.label")
+    };
+    (aligned, style)
+}
+
+/// Draws a [`HeaderLine`] at `(area.x, y)` and registers clickable [`crate::layout::HitTarget::SortColumn`] regions.
+pub(crate) fn put_header(buf: &mut Buffer, area: Rect, y: u16, hdr: &HeaderLine, regions: &mut Regions) {
+    if y < area.y || y >= area.y + area.height {
+        return;
+    }
+    put(buf, area, y, &hdr.line);
+    for (x_off, col_w, col_id) in &hdr.hits {
+        if *col_w == 0 || *x_off >= area.width {
+            continue;
+        }
+        let w = (*col_w).min(area.width - *x_off);
+        regions.hits.push((
+            Rect::new(area.x + *x_off, y, w, 1),
+            crate::layout::HitTarget::SortColumn(col_id.clone()),
+        ));
     }
 }
 

@@ -434,57 +434,87 @@ pub(super) fn time_collected(c: &Ctx) -> bool {
     c.app.snapshot.groups.iter().any(|g| g.age_s.value.is_some())
 }
 
-/// Column titles for the built-in group columns, when time columns are shown (else no header row).
-pub(super) fn group_header(c: &Ctx, w: usize) -> Option<L> {
+/// Column titles for the built-in group columns (clickable headers with asc/desc sort indicators).
+pub(super) fn group_header(c: &Ctx, w: usize) -> Option<super::HeaderLine> {
     if c.class == LayoutClass::Compact || c.app.pivot.is_some() {
         return None;
     }
-    let cols = group_cols(c.class, w.saturating_sub(0), time_collected(c));
-    if !cols.has_time() {
+    let cols = group_cols(c.class, w, time_collected(c));
+    if !cols.has_time() && w < 100 && c.app.home_sort == crate::app::HomeSort::Rank && !c.app.home_sort_asc {
         return None;
     }
-    let mut s = String::from("   ");
-    s.push_str(&c.fit("NAME", cols.name));
-    let mut col = |text: &str, width: usize, right: bool, lead: usize| {
+    let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+    let mut hits = Vec::new();
+    let mut x = 3usize;
+    let mut col = |title: &str, id: &str, width: usize, right: bool, lead: usize| {
         if width == 0 {
             return;
         }
-        s.push_str(&" ".repeat(lead));
+        if lead > 0 {
+            spans.push(Span::raw(" ".repeat(lead)));
+        }
         let inner = width - lead;
-        s.push_str(&if right {
-            rjust(text, inner)
-        } else {
-            c.fit(text, inner)
-        });
+        let (txt, st) = super::format_header_cell(c, title, id, inner, right);
+        spans.push(sp(txt, st));
+        if !id.is_empty() {
+            hits.push(((x + lead) as u16, inner as u16, id.to_string()));
+        }
+        x += width;
     };
-    col("KIND", cols.kind, false, 1);
-    col("STATE", cols.state, false, 1);
-    col("MEM", cols.mem, true, 1);
-    col("TREND", cols.spark, false, 2);
-    col("HISTORY", cols.history, false, 2);
-    col("CPU", cols.cpu, true, 1);
-    col("AGE", cols.age, true, 1);
-    col("DUTY", cols.duty, true, 1);
-    col("RENT", cols.rent, true, 1);
-    col("STALE", cols.stale, false, 2);
-    col("TAG", cols.tag, false, 2);
-    col("BECAUSE", cols.because, false, 2);
-    Some(Line::from(sp(c.fit(&s, w), c.t("text.label"))))
+    col("NAME", "name", cols.name, false, 0);
+    col("KIND", "kind", cols.kind, false, 1);
+    col("STATE", "state", cols.state, false, 1);
+    col("MEM", "footprint", cols.mem, true, 1);
+    col("TREND", "", cols.spark, false, 2);
+    col("HISTORY", "", cols.history, false, 2);
+    col("CPU", "cpu", cols.cpu, true, 1);
+    col("AGE", "age", cols.age, true, 1);
+    col("DUTY", "duty", cols.duty, true, 1);
+    col("RENT", "rent", cols.rent, true, 1);
+    col("STALE", "stale", cols.stale, false, 2);
+    col("TAG", "tag", cols.tag, false, 2);
+    col("BECAUSE", "because", cols.because, false, 2);
+    if x < w {
+        spans.push(Span::raw(" ".repeat(w - x)));
+    }
+    Some(super::HeaderLine {
+        line: Line::from(spans),
+        hits,
+    })
 }
 
 /// Column titles for a custom column set (the line under the list rule).
-fn custom_header(c: &Ctx, set: &oomtop_config::layout::ColumnSet, w: usize) -> L {
+fn custom_header(c: &Ctx, set: &oomtop_config::layout::ColumnSet, w: usize) -> super::HeaderLine {
     let cols = crate::columns::solve(set, w, 3, 12);
     let layout = c.app.layout.as_ref();
-    let spans = cells_line(c, sp("   ", Style::default()), &cols, |id, _| {
+    let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+    let mut hits = Vec::new();
+    let mut x = 3usize;
+    for (i, (id, width)) in cols.iter().enumerate() {
+        let lead = usize::from(i > 0);
+        if lead > 0 {
+            spans.push(Span::raw(" "));
+        }
+        let inner = if i == 0 { *width } else { width.saturating_sub(1) };
         let custom = layout.and_then(|l| l.custom(id));
-        (
-            crate::columns::title(id, custom),
-            c.t("text.label"),
-            crate::columns::right_aligned(id, custom),
-        )
-    });
-    Line::from(spans)
+        let title = crate::columns::title(id, custom);
+        let right = crate::columns::right_aligned(id, custom);
+        let sortable = !matches!(id.as_str(), "trend" | "history") && custom.is_none();
+        let col_id = if sortable { id.as_str() } else { "" };
+        let (txt, st) = super::format_header_cell(c, &title, col_id, inner, right);
+        spans.push(sp(txt, st));
+        if sortable && inner > 0 {
+            hits.push(((x + lead) as u16, inner as u16, id.clone()));
+        }
+        x += lead + inner;
+    }
+    if x < w {
+        spans.push(Span::raw(" ".repeat(w - x)));
+    }
+    super::HeaderLine {
+        line: Line::from(spans),
+        hits,
+    }
 }
 
 /// Field values of a process for custom columns: the process's own numbers over its group's host fields.
@@ -718,7 +748,10 @@ fn member_row(c: &Ctx, p: &Process, last: bool, selected: bool, w: usize) -> L {
         },
         c.t("ui.accent"),
     )];
-    let name = format!("{branch} {} · pid {}", p.name, p.id.pid);
+    let subrole = oomtop_core::browser::process_subrole(p)
+        .map(|r| format!(" [{r}]"))
+        .unwrap_or_default();
+    let name = format!("{branch} {}{subrole} · pid {}", p.name, p.id.pid);
     let state = match p.state {
         ProcState::Stopped => "suspended".to_string(),
         ProcState::Zombie => "zombie".to_string(),
@@ -790,64 +823,118 @@ fn proc_time_cols(c: &Ctx, w: usize) -> (usize, usize) {
     }
 }
 
-fn proc_header(c: &Ctx, w: usize) -> L {
+fn proc_header(c: &Ctx, w: usize) -> super::HeaderLine {
     if let Some(set) = c.app.layout.as_ref().and_then(|l| l.process_columns()) {
         return custom_header(c, set, w);
     }
-    let label = c.t("text.label");
     let (age_w, duty_w) = proc_time_cols(c, w);
-    let tail = format!(
-        "{}{}",
-        if age_w > 0 {
-            format!(" {:>6}", "AGE")
-        } else {
-            String::new()
-        },
-        if duty_w > 0 {
-            format!(" {:>6}", "DUTY")
-        } else {
-            String::new()
-        }
-    );
     let w_all = w;
     let w = w.saturating_sub(age_w + duty_w);
-    let s = match c.class {
-        LayoutClass::Compact => format!(
-            "   {:>7} {}{:>9}{:>6}",
-            "PID",
-            c.fit("NAME", w.saturating_sub(33)),
-            "MEM",
-            "CPU"
-        ),
-        LayoutClass::Standard => format!(
-            "   {:>7} {} {} {:>8} {:>8} {:>6} {:<9}",
-            "PID",
-            c.fit("NAME", w.saturating_sub(3 + 8 + 21 + 9 + 9 + 7 + 10 + 1)),
-            c.fit("GROUP", 20),
-            "MEM",
-            "RES",
-            "CPU",
-            "STATE"
-        ),
-        LayoutClass::Wide => format!(
-            "   {:>7} {} {} {:>8} {:>8} {:>9} {:>6} {:<9} {:>7}",
-            "PID",
-            c.fit("NAME", w.saturating_sub(3 + 8 + 25 + 9 + 9 + 10 + 7 + 10 + 8 + 1)),
-            c.fit("GROUP", 24),
-            "MEM",
-            "RES",
-            "NON-RES",
-            "CPU",
-            "STATE",
-            "IDLE"
-        ),
+    let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+    let mut hits = Vec::new();
+    let mut x = 3usize;
+    let push = |spans: &mut Vec<Span<'static>>,
+                hits: &mut Vec<(u16, u16, String)>,
+                x: &mut usize,
+                title: &str,
+                id: &str,
+                inner: usize,
+                right: bool,
+                lead: usize,
+                trail: usize| {
+        if inner == 0 {
+            return;
+        }
+        if lead > 0 {
+            spans.push(Span::raw(" ".repeat(lead)));
+        }
+        let (txt, st) = super::format_header_cell(c, title, id, inner, right);
+        spans.push(sp(txt, st));
+        hits.push(((*x + lead) as u16, inner as u16, id.to_string()));
+        if trail > 0 {
+            spans.push(Span::raw(" ".repeat(trail)));
+        }
+        *x += lead + inner + trail;
     };
-    let s = if tail.is_empty() {
-        s
-    } else {
-        format!("{}{tail}", c.fit(&s, w))
-    };
-    Line::from(sp(c.fit(&s, w_all), label))
+    match c.class {
+        LayoutClass::Compact => {
+            push(&mut spans, &mut hits, &mut x, "PID", "pid", 7, true, 0, 1);
+            push(
+                &mut spans,
+                &mut hits,
+                &mut x,
+                "NAME",
+                "name",
+                w.saturating_sub(33),
+                false,
+                0,
+                0,
+            );
+            push(&mut spans, &mut hits, &mut x, "MEM", "footprint", 9, true, 0, 0);
+            push(&mut spans, &mut hits, &mut x, "CPU", "cpu", 6, true, 0, 0);
+        }
+        LayoutClass::Standard => {
+            let name_w = w.saturating_sub(3 + 8 + 21 + 9 + 9 + 7 + 10 + 1).max(4);
+            push(&mut spans, &mut hits, &mut x, "PID", "pid", 7, true, 0, 1);
+            push(&mut spans, &mut hits, &mut x, "NAME", "name", name_w, false, 0, 0);
+            push(&mut spans, &mut hits, &mut x, "GROUP", "group", 20, false, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "MEM", "footprint", 8, true, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "RES", "resident", 8, true, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "CPU", "cpu", 6, true, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "STATE", "state", 9, false, 1, 0);
+        }
+        LayoutClass::Wide => {
+            let name_w = w.saturating_sub(3 + 8 + 25 + 9 + 9 + 10 + 7 + 10 + 8 + 1).max(4);
+            push(&mut spans, &mut hits, &mut x, "PID", "pid", 7, true, 0, 1);
+            push(&mut spans, &mut hits, &mut x, "NAME", "name", name_w, false, 0, 0);
+            push(&mut spans, &mut hits, &mut x, "GROUP", "group", 24, false, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "MEM", "footprint", 8, true, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "RES", "resident", 8, true, 1, 0);
+            push(
+                &mut spans,
+                &mut hits,
+                &mut x,
+                "NON-RES",
+                "non_resident",
+                9,
+                true,
+                1,
+                0,
+            );
+            push(&mut spans, &mut hits, &mut x, "CPU", "cpu", 6, true, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "STATE", "state", 9, false, 1, 0);
+            push(&mut spans, &mut hits, &mut x, "IDLE", "idle", 7, true, 1, 0);
+        }
+    }
+    if age_w + duty_w > 0 {
+        if x < w {
+            spans.push(Span::raw(" ".repeat(w - x)));
+            x = w;
+        }
+        if age_w > 0 {
+            push(&mut spans, &mut hits, &mut x, "AGE", "age", age_w - 1, true, 1, 0);
+        }
+        if duty_w > 0 {
+            push(
+                &mut spans,
+                &mut hits,
+                &mut x,
+                "DUTY",
+                "duty",
+                duty_w - 1,
+                true,
+                1,
+                0,
+            );
+        }
+    }
+    if x < w_all {
+        spans.push(Span::raw(" ".repeat(w_all - x)));
+    }
+    super::HeaderLine {
+        line: Line::from(spans),
+        hits,
+    }
 }
 
 fn proc_state_word(p: &Process) -> &'static str {
@@ -1132,13 +1219,29 @@ fn column_cell(c: &Ctx, col: &Column, text: &str, flex: usize, i: usize) -> Stri
     }
 }
 
-fn header_text(c: &Ctx, all: &[Column], w: usize) -> String {
+fn header_line(c: &Ctx, all: &[Column], w: usize) -> super::HeaderLine {
     let (cols, flex) = fit_columns(all, w);
-    let mut s = " ".repeat(MARKER_W);
+    let mut spans: Vec<Span<'static>> = vec![Span::raw(" ".repeat(MARKER_W))];
+    let mut hits = Vec::new();
+    let mut x = MARKER_W;
     for (i, col) in cols.iter().enumerate() {
-        s.push_str(&column_cell(c, col, col.header, flex, i));
+        let lead = usize::from(i > 0);
+        if lead > 0 {
+            spans.push(Span::raw(" "));
+        }
+        let inner = if col.width == 0 { flex } else { col.width };
+        let (txt, st) = super::format_header_cell(c, col.header, col.id, inner, col.right);
+        spans.push(sp(txt, st));
+        hits.push(((x + lead) as u16, inner as u16, col.id.to_string()));
+        x += lead + inner;
     }
-    s
+    if x < w {
+        spans.push(Span::raw(" ".repeat(w - x)));
+    }
+    super::HeaderLine {
+        line: Line::from(spans),
+        hits,
+    }
 }
 
 fn model_row(c: &Ctx, id: &str, row: &Row, selected: bool, w: usize) -> L {
@@ -1408,6 +1511,7 @@ fn row_line(c: &Ctx, rows: &[Row], i: usize, selected: bool, w: usize) -> L {
         RowKey::Past(id) => past_row(c, id, row, selected, w),
         RowKey::Bucket(k) => super::places::bucket_row(c, k, row, selected, w),
         RowKey::Listener(k) => super::places::listener_row(c, k, row, selected, w),
+        RowKey::CleanItem(_) | RowKey::ToolHub(_) | RowKey::ToolItem(_) => Line::default(),
     }
 }
 
@@ -1615,27 +1719,55 @@ pub(crate) fn body(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions)
         },
         View::Map => super::places::map(c, buf, area, regions),
         View::Network => super::places::network(c, buf, area, regions),
+        View::Clean => super::clean_tools::render_clean(c, buf, area, regions),
+        View::Tools => super::clean_tools::render_tools(c, buf, area, regions),
     }
 }
 
-fn model_header(c: &Ctx, w: usize) -> L {
-    let s = match c.class {
-        LayoutClass::Compact => format!(
-            "   {}{:>9}",
-            c.fit("SERVER / MODELS", w.saturating_sub(3 + 18)),
-            "JOB  MEM"
-        ),
-        _ => header_text(c, MODEL_COLS, w),
-    };
-    Line::from(sp(c.fit(&s, w), c.t("text.label")))
+fn model_header(c: &Ctx, w: usize) -> super::HeaderLine {
+    match c.class {
+        LayoutClass::Compact => {
+            let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+            let mut hits = Vec::new();
+            let left_w = w.saturating_sub(3 + 18).max(8);
+            let (t1, s1) = super::format_header_cell(c, "SERVER / MODELS", "models", left_w, false);
+            spans.push(sp(t1, s1));
+            hits.push((3, left_w as u16, "models".into()));
+            spans.push(Span::raw(" "));
+            let (t2, s2) = super::format_header_cell(c, "JOB", "job", 8, false);
+            spans.push(sp(t2, s2));
+            hits.push(((4 + left_w) as u16, 8, "job".into()));
+            let (t3, s3) = super::format_header_cell(c, "MEM", "mem", 9, true);
+            spans.push(sp(t3, s3));
+            hits.push(((12 + left_w) as u16, 9, "mem".into()));
+            super::HeaderLine {
+                line: Line::from(spans),
+                hits,
+            }
+        }
+        _ => header_line(c, MODEL_COLS, w),
+    }
 }
 
-fn sandbox_header(c: &Ctx, w: usize) -> L {
-    let s = match c.class {
-        LayoutClass::Compact => format!("   {}{:>9}", c.fit("SANDBOX", w.saturating_sub(12)), "HOST"),
-        _ => header_text(c, SANDBOX_COLS, w),
-    };
-    Line::from(sp(c.fit(&s, w), c.t("text.label")))
+fn sandbox_header(c: &Ctx, w: usize) -> super::HeaderLine {
+    match c.class {
+        LayoutClass::Compact => {
+            let mut spans: Vec<Span<'static>> = vec![Span::raw("   ")];
+            let mut hits = Vec::new();
+            let left_w = w.saturating_sub(12).max(8);
+            let (t1, s1) = super::format_header_cell(c, "SANDBOX", "label", left_w, false);
+            spans.push(sp(t1, s1));
+            hits.push((3, left_w as u16, "label".into()));
+            let (t2, s2) = super::format_header_cell(c, "HOST", "host", 9, true);
+            spans.push(sp(t2, s2));
+            hits.push(((3 + left_w) as u16, 9, "host".into()));
+            super::HeaderLine {
+                line: Line::from(spans),
+                hits,
+            }
+        }
+        _ => header_line(c, SANDBOX_COLS, w),
+    }
 }
 
 pub(super) fn details_height(c: &Ctx, area: Rect) -> u16 {
@@ -1750,6 +1882,20 @@ fn leftovers_card(c: &Ctx, w: usize) -> Option<L> {
 }
 
 /// Right side of the "Ranked" rule: active filter, sort, and the find/why keys.
+/// "12 system hidden (4.2G, . shows) · " while `general.show_system` is off: hidden, never silently gone.
+fn hidden_note(c: &Ctx) -> String {
+    let (n, b) = c.app.hidden_system();
+    if n == 0 {
+        return String::new();
+    }
+    let key = c.app.key_or("toggle-system", ":toggle-system");
+    format!(
+        "{n} system hidden ({}, {key} shows) {} ",
+        c.app.fmt.bytes(b),
+        c.g.sep
+    )
+}
+
 fn ranked_rule_right(c: &Ctx) -> String {
     let app = c.app;
     if let Some(p) = app.pivot {
@@ -1761,15 +1907,17 @@ fn ranked_rule_right(c: &Ctx) -> String {
             app.buckets.len()
         );
     }
-    let sort = match app.home_sort {
-        crate::app::HomeSort::Rank => String::new(),
-        other => format!("sorted by {} · ", other.as_str()),
+    let arrow = c.sort_icon(app.home_sort_asc);
+    let sort = match (app.home_sort, app.home_sort_asc) {
+        (crate::app::HomeSort::Rank, false) => String::new(),
+        (other, _) => format!("sorted by {} {arrow} · ", other.as_str()),
     };
     let filter = app
         .filter
         .as_ref()
         .map(|f| format!("filter {f} · "))
         .unwrap_or_default();
+    let filter = format!("{}{filter}", hidden_note(c));
     let hints: Vec<String> = [("filter", "filter"), ("command", "command"), ("why", "why")]
         .iter()
         .filter_map(|(a, t)| app.key_for(a).map(|k| format!("{k} {t}")))
@@ -1829,11 +1977,21 @@ fn draw_slot(c: &Ctx, buf: &mut Buffer, r: Rect, regions: &mut Regions, slot: &s
         "ranked" => {
             if rules {
                 put(buf, r, y, &rule(c, "Ranked", &ranked_rule_right(c), w));
+                regions.hits.push((
+                    Rect::new(r.x, y, 10.min(r.width), 1),
+                    HitTarget::SortColumn("rank".into()),
+                ));
                 y += 1;
             }
             if let Some(set) = app.layout.as_ref().and_then(|l| l.group_columns()) {
                 if y < r.y + r.height {
-                    put(buf, r, y, &custom_header(c, set, w));
+                    let hdr = custom_header(c, set, w);
+                    super::put_header(buf, r, y, &hdr, regions);
+                    y += 1;
+                }
+            } else if let Some(hdr) = group_header(c, w) {
+                if y < r.y + r.height {
+                    super::put_header(buf, r, y, &hdr, regions);
                     y += 1;
                 }
             }
@@ -1942,10 +2100,14 @@ fn home(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
             _ => ranked_rule_right(c),
         };
         put(buf, area, y, &rule(c, "Ranked", &right, w));
+        regions.hits.push((
+            Rect::new(area.x, y, 10.min(area.width), 1),
+            HitTarget::SortColumn("rank".into()),
+        ));
         y += 1;
     }
     if let Some(h) = group_header(c, w) {
-        put(buf, area, y, &h);
+        super::put_header(buf, area, y, &h, regions);
         y += 1;
     }
     let dh = details_height(c, area);
@@ -1968,7 +2130,14 @@ fn home(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions) {
     }
 }
 
-pub(super) fn simple(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Regions, title: &str, header: L) {
+pub(super) fn simple(
+    c: &Ctx,
+    buf: &mut Buffer,
+    area: Rect,
+    regions: &mut Regions,
+    title: &str,
+    header: super::HeaderLine,
+) {
     let app = c.app;
     let w = area.width as usize;
     let mut y = area.y;
@@ -1988,18 +2157,29 @@ pub(super) fn simple(c: &Ctx, buf: &mut Buffer, area: Rect, regions: &mut Region
             _ => String::new(),
         };
         format!(
-            " {} sorted by {} ({key}){tree}",
+            " {} sorted by {} {} ({key}){tree}",
             c.g.sep,
-            format!("{:?}", app.proc_sort).to_lowercase()
+            app.proc_sort.as_str(),
+            c.sort_icon(app.proc_sort_asc)
         )
     } else {
         String::new()
     };
     if !app.compact_density {
-        put(buf, area, y, &rule(c, title, &format!("{count}{sort}"), w));
+        let hidden = if app.view == View::Processes {
+            hidden_note(c)
+        } else {
+            String::new()
+        };
+        put(
+            buf,
+            area,
+            y,
+            &rule(c, title, &format!("{hidden}{count}{sort}"), w),
+        );
         y += 1;
     }
-    put(buf, area, y, &header);
+    super::put_header(buf, area, y, &header, regions);
     y += 1;
     let dh = details_height(c, area);
     let mut list_h = (area.y + area.height).saturating_sub(y + dh);
@@ -2511,6 +2691,19 @@ pub(crate) fn detail_lines(c: &Ctx, w: usize) -> Vec<L> {
         },
         RowKey::Bucket(k) => super::places::bucket_details(c, k, w),
         RowKey::Listener(k) => super::places::listener_details(c, k, w),
+        RowKey::CleanItem(id) => match id.strip_prefix("ram:").and_then(|gid| app.group(gid)) {
+            Some(g) => group_details(c, g, w),
+            None => vec![Line::from(sp(
+                " select a RAM process group for full process details",
+                c.t("ui.muted"),
+            ))],
+        },
+        RowKey::ToolHub(_) | RowKey::ToolItem(_) => {
+            vec![Line::from(sp(
+                " press enter to open or esc to return",
+                c.t("ui.muted"),
+            ))]
+        }
     }
 }
 

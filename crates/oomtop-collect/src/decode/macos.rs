@@ -161,11 +161,12 @@ pub fn decode_host(
     }
 
     let ncpu = h.sysctl.get("hw.ncpu").copied().unwrap_or(0).max(0) as u32;
-    let arm = h
-        .sysctl_str
-        .get("machdep.cpu.brand_string")
-        .map(|b| b.starts_with("Apple"))
-        .unwrap_or(false);
+    let brand = h.sysctl_str.get("machdep.cpu.brand_string");
+    let arm = brand.map(|b| b.starts_with("Apple")).unwrap_or(false);
+    let x86 = !arm
+        && brand
+            .map(|b| b.contains("Intel") || b.contains("x86"))
+            .unwrap_or(false);
     let model = h.sysctl_str.get("hw.model").cloned();
     let host = HostInfo {
         hostname: h.sysctl_str.get("kern.hostname").cloned().unwrap_or_default(),
@@ -175,9 +176,15 @@ pub fn decode_host(
             .get("kern.osproductversion")
             .map(|v| format!("macOS {v}"))
             .unwrap_or_default(),
-        arch: if arm { "aarch64".into() } else { String::new() },
+        arch: if arm {
+            "aarch64".into()
+        } else if x86 {
+            "x86_64".into()
+        } else {
+            String::new()
+        },
         model: model.clone(),
-        cpu_brand: h.sysctl_str.get("machdep.cpu.brand_string").cloned(),
+        cpu_brand: brand.cloned(),
         cores_logical: ncpu,
         cores_performance: h.sysctl.get("hw.perflevel0.logicalcpu").map(|v| *v as u32),
         cores_efficiency: h.sysctl.get("hw.perflevel1.logicalcpu").map(|v| *v as u32),
@@ -189,16 +196,24 @@ pub fn decode_host(
         boot_time_ms: h.boot_time_ms,
     };
 
-    // Apple GPU: budget from iogpu.wired_limit_mb (0 = OS default ≈ recommendedMaxWorkingSetSize, which
-    // needs Metal; approximated as 75 % of RAM until the M4 collector reads it).
+    // Apple GPU: budget from iogpu.wired_limit_mb, else Metal's `recommendedMaxWorkingSetSize` when read
+    // by `sensors::read_ioaccel`, else ≈2/3–3/4 of RAM for older fixtures. Intel Macs with IOAccelerator
+    // telemetry also get an Accelerator entry so collected GPU metrics are not discarded.
     let mut accelerators = Vec::new();
     if arm {
-        let budget = match (h.sysctl.get("iogpu.wired_limit_mb"), total) {
-            (Some(mb), _) if *mb > 0 => {
+        let budget = match (
+            h.sysctl.get("iogpu.wired_limit_mb"),
+            h.sysctl.get("metal.recommended_working_set_bytes"),
+            total,
+        ) {
+            (Some(mb), _, _) if *mb > 0 => {
                 Measured::exact(*mb as u64 * 1024 * 1024, "sysctl iogpu.wired_limit_mb")
             }
+            (_, Some(ws), _) if *ws > 0 => {
+                Measured::exact(*ws as u64, "MTLDevice.recommendedMaxWorkingSetSize")
+            }
             // iogpu.wired_limit_mb = 0 means "OS default" (recommendedMaxWorkingSetSize).
-            (_, Some(t)) => Measured::estimate(
+            (_, _, Some(t)) => Measured::estimate(
                 oomtop_core::headroom::unified_budget_estimate(t),
                 "≈2/3–3/4 of RAM (recommendedMaxWorkingSetSize default; iogpu.wired_limit_mb = 0)",
             ),
@@ -207,14 +222,36 @@ pub fn decode_host(
         accelerators.push(Accelerator {
             id: "gpu0".into(),
             vendor: GpuVendor::Apple,
-            name: h
-                .sysctl_str
-                .get("machdep.cpu.brand_string")
-                .map(|b| format!("{b} GPU"))
-                .unwrap_or_default(),
+            name: brand.map(|b| format!("{b} GPU")).unwrap_or_default(),
             unified: true,
             gpu_budget: budget,
             util_pct: Measured::unavailable("IOReport", "no IOReport sample"),
+            mem_used: Measured::unavailable("IOAccelerator", "no PerformanceStatistics sample"),
+            ..Default::default()
+        });
+    } else if h.sysctl_str.contains_key("ioaccel.model")
+        || h.sysctl.keys().any(|k| k.starts_with("ioaccel.stat."))
+    {
+        let gname = h.sysctl_str.get("ioaccel.model").cloned().unwrap_or_default();
+        let low = gname.to_ascii_lowercase();
+        let vendor = if low.contains("amd") || low.contains("radeon") {
+            GpuVendor::Amd
+        } else if low.contains("intel") || low.contains("iris") || low.contains("uhd") {
+            GpuVendor::Intel
+        } else {
+            GpuVendor::Other
+        };
+        let budget = match h.sysctl.get("metal.recommended_working_set_bytes") {
+            Some(ws) if *ws > 0 => Measured::exact(*ws as u64, "MTLDevice.recommendedMaxWorkingSetSize"),
+            _ => Measured::unavailable("gpu_budget", "not exposed on Intel macOS"),
+        };
+        accelerators.push(Accelerator {
+            id: "gpu0".into(),
+            vendor,
+            name: gname,
+            unified: vendor == GpuVendor::Intel,
+            gpu_budget: budget,
+            util_pct: Measured::unavailable("IOAccelerator", "no PerformanceStatistics sample"),
             mem_used: Measured::unavailable("IOAccelerator", "no PerformanceStatistics sample"),
             ..Default::default()
         });

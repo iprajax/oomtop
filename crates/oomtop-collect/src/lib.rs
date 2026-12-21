@@ -9,16 +9,16 @@
 //! data (they return [`SourceError::Unavailable`] or a partial sample), and never store environments.
 
 pub mod decode;
-#[cfg(unix)]
 pub mod linux;
 #[cfg(target_os = "macos")]
 pub mod macos;
-#[cfg(unix)]
 pub mod probe;
 pub mod raw;
 pub mod replay;
 pub mod sampler;
 pub mod signal;
+#[cfg(windows)]
+pub mod windows;
 
 pub use decode::{decode, PartialSnapshot};
 pub use raw::{RawPayload, RawSample};

@@ -9,19 +9,19 @@ expression: styled(&buf)
   E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  1 Home 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map [8 Net] ▲1  ? help      ▲ Pressure  72% speed
-bbbbbbbb.bbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbbb.eeaaaaaaaa......eeeeeeeeee..eeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  1 Home 2 Procs 3 Models 4 Boxes 5 Reclaim 6 Time 7 Map *8 Net  ▲1 9 Clean 0 Tools  ? help          ▲ Pressure
+gggggggg.bbbbbb.bbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbbb.bbbbbb.bbbbb.kkkkkkk.ee.bbbbbbb.bbbbbbbaaaaaaaa..........eeeeeeeeee
 ─ Findings ───────────────────────────────────────────────────────────────────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on all interfaces (0.0.0.0 port 7860): any machine on your netw…
@@ -33,23 +33,13 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ─ Ports ────────────────────────────────────────────────────────────────────────────────── 3 listening · enter: matrix ─
 ddaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
      PORT PROTO OWNER                                                    SCOPE            CLIENTS    AGE ROLE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+...aaaaaa.aaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaa.aaaaaaaa.aaaaaa.aaaaaaaaaaaaaa
  ▸   7860 tcp   sd-server · qwen-image-studio                            ▲ all                  2     1d model server
-jjjkkkkkkllllllmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmnnnnnnnnnnnnnnnnkkkkkkkkkllllllllllllllllllllllk
+kkkllllllmmmmmmnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnoooooooooooooooolllllllllmmmmmmmmmmmmmmmmmmmmmml
      5173 tcp   Claude Code · a90b                                       loopback               0    20h MCP server
-bbb......aaaaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaadddddddddaaaaaaaaaaaaaaaaaaaaaa
+ggg......aaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaadddddddddaaaaaaaaaaaaaaaaaaaaaa
      5433 tcp   ssh                                                      loopback               0     3h tunnel
-bbb......aaaaaa.........................................................aaaaaaaaaaaaaaaadddddddddaaaaaaaaaaaaaaaaaaaaaa
-
-
-
-
-
-
-
-
-
-
+ggg......aaaaaa.........................................................aaaaaaaaaaaaaaaadddddddddaaaaaaaaaaaaaaaaaaaaaa
 
 
 
@@ -60,32 +50,44 @@ bbb......aaaaaa.........................................................aaaaaaaa
 ddaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddaaaa
    ssh -L ssh 5433 → 5432 · open 3h · 0 clients · stale
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
-─ Who talks to whom ────────────────────────────────────────────────────────────────────────────────────────────────────
-ddaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
-                       A   Σ
+─ Who talks to whom ──────────────────────────────────────── ─ Graph  circle = group, area = memory · line = connection
+ddaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd.ddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+                       A   Σ                                                Claude Code · d4e5 383M
 .......................aaaaa
-  Claude Code · 3f…  █ 1   1
+  Claude Code · 3f…  █ 1   1                                      Claude Code · 3f2a 350M           ⡠⠤⣄
 
-  Claude Code · d4…  █ 1   1
+  Claude Code · d4…  █ 1   1                                                ⢀⣀⡀       ⡔⣭⡝⡆         ⢸⡸⠿⣸
 
-  total                2   2
-aaaaaaaaaaaaaaaaaaaa....bbbb
-A sd-server · qwen-image-studio
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
- clients are rows, servers are columns (unix sockets and loopback tcp)
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  total                2   2                                               ⢰⢱⣶⢹       ⢓⠭⠵⠃          ⠈⠉⠁
+aaaaaaaaaaaaaaaaaaaa....gggg..........................................................a
+A sd-server · qwen-image-studio                                            ⠈⠑⠒⢫      ⢠⠃   Claude Code · a90b 372M
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...............................................a......aa
+                                                                               ⠱⡀   ⢀⠇
+...............................................................................aa...aa
+                                                                                ⢘⣤⣤⣤⣎  ▲ network
+................................................................................ppggp..eeeeeeeee
+                                                                                ⣾⣿⣿⣿⣿⡆               ⢀⣤⣄
+................................................................................gggggg
+                                                                                ⢻⣿⣿⣿⣿⠋ ⠒ ⠤⢤⠖⢦        ⠘⠿⠟ ssh 9.0M
+................................................................................gggggg.e.e
+                                                                                 ⠈⠉⠉      ⠈⠓⠋
+.................................................................................ggg
+ clients are rows, servers are columns (unix sockets and lo…   ▸ ▲ sd-server · qwen-image-studio 9.9G
+aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...lllllllllllllllllllllllllllllllll
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = reverse
-l = dim reverse
-m = bold italic reverse
-n = fg:Yellow reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = reverse
+m = dim reverse
+n = bold italic reverse
+o = fg:Yellow reverse
+p = bold dim

@@ -58,16 +58,42 @@ fn re() -> &'static Re {
 }
 
 const SHELLS: &[&str] = &[
-    "sh", "bash", "zsh", "fish", "dash", "ksh", "mksh", "tcsh", "csh", "ash", "nu",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "dash",
+    "ksh",
+    "mksh",
+    "tcsh",
+    "csh",
+    "ash",
+    "nu",
+    "pwsh",
+    "powershell",
+    "cmd",
 ];
 
 fn basename(s: &str) -> &str {
-    let s = s.trim_end_matches('/');
-    s.rsplit('/').next().unwrap_or(s)
+    let s = s.trim_end_matches(['/', '\\']);
+    s.rsplit(['/', '\\']).next().unwrap_or(s)
+}
+
+fn strip_exe_ext(s: &str) -> &str {
+    if s.len() > 4 && s[s.len() - 4..].eq_ignore_ascii_case(".exe") {
+        &s[..s.len() - 4]
+    } else {
+        s
+    }
+}
+
+fn is_win_drive_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && (b[2] == b'\\' || b[2] == b'/')
 }
 
 fn strip_root<'a>(v: &'a str, root: &str) -> Option<&'a str> {
-    let root = root.trim_end_matches('/');
+    let root = root.trim_end_matches(['/', '\\']);
     if root.is_empty() {
         return None;
     }
@@ -75,7 +101,7 @@ fn strip_root<'a>(v: &'a str, root: &str) -> Option<&'a str> {
     if rest.is_empty() {
         Some(".")
     } else {
-        rest.strip_prefix('/')
+        rest.strip_prefix(['/', '\\'])
     }
 }
 
@@ -109,23 +135,30 @@ pub fn normalize_value(v: &str, project_root: Option<&str>) -> String {
     if r.addr.is_match(v) {
         return "<addr>".into();
     }
-    let pathish = v.starts_with('/') || v.starts_with('~') || v.starts_with("./") || v.starts_with("../");
+    let pathish = v.starts_with('/')
+        || v.starts_with('~')
+        || v.starts_with("./")
+        || v.starts_with("../")
+        || v.starts_with(".\\")
+        || v.starts_with("..\\")
+        || is_win_drive_path(v);
     if !pathish && v.chars().any(char::is_whitespace) {
         return "<text>".into();
     }
     if looks_like_secret(v) {
         return "<secret>".into();
     }
-    if pathish || v.contains('/') {
+    if pathish || v.contains('/') || v.contains('\\') {
         if let Some(rel) = project_root.and_then(|root| strip_root(v, root)) {
-            return stable_root(rel);
+            return stable_root(&rel.replace('\\', "/"));
         }
         // relative paths are already relative to the working directory (the project root)
-        let relative = !v.starts_with('/') && !v.starts_with('~') && !v.contains("..") && !v.contains(':');
+        let relative =
+            !v.starts_with(['/', '\\']) && !v.starts_with('~') && !v.contains("..") && !v.contains(':');
         if relative && project_root.is_some() {
-            let rel = v.trim_start_matches("./");
+            let rel = v.trim_start_matches("./").trim_start_matches(".\\");
             if !rel.is_empty() {
-                return stable_root(rel);
+                return stable_root(&rel.replace('\\', "/"));
             }
         }
         let b = basename(v);
@@ -158,8 +191,15 @@ fn java_main(argv: &[String]) -> Option<(usize, bool)> {
 
 /// For `…/node_modules/<pkg>/…` or `…/node_modules/@scope/<pkg>/…` returns the package name.
 fn node_package(script: &str) -> Option<String> {
-    let idx = script.rfind("node_modules/")?;
-    let rest = &script[idx + "node_modules/".len()..];
+    let norm;
+    let s = if script.contains('\\') {
+        norm = script.replace('\\', "/");
+        norm.as_str()
+    } else {
+        script
+    };
+    let idx = s.rfind("node_modules/")?;
+    let rest = &s[idx + "node_modules/".len()..];
     let mut parts = rest.split('/');
     let first = parts.next()?;
     if first.starts_with('@') {
@@ -245,8 +285,8 @@ fn head_of(argv: &[String], project_root: Option<&str>) -> (String, usize) {
 
 fn head_of_raw(argv: &[String], project_root: Option<&str>) -> (String, usize) {
     let r = re();
-    let exe = basename(&argv[0]).trim_start_matches('-').to_string();
-    if exe == "java" {
+    let exe = strip_exe_ext(basename(&argv[0]).trim_start_matches('-')).to_string();
+    if exe.eq_ignore_ascii_case("java") || exe.eq_ignore_ascii_case("javaw") {
         return match java_main(argv) {
             Some((i, true)) => (basename(&argv[i]).to_string(), i + 1),
             Some((i, false)) => {
@@ -333,8 +373,12 @@ fn effective_argv(argv: &[String]) -> Cow<'_, [String]> {
         return Cow::Owned(vec![name.to_string()]);
     }
     // `node server.js --port 80`, `/usr/bin/python3 /srv/app.py`
-    let first = basename(w0);
-    if re().interp.is_match(first) || SHELLS.contains(&first) || first == "java" || first == "env" {
+    let first = strip_exe_ext(basename(w0));
+    if re().interp.is_match(first)
+        || SHELLS.contains(&first)
+        || first.eq_ignore_ascii_case("java")
+        || first == "env"
+    {
         return Cow::Owned(words.iter().map(|w| w.to_string()).collect());
     }
     // `/path/with spaces/tool --flag x` → split where the options start (`App Helper (GPU)` stays whole)

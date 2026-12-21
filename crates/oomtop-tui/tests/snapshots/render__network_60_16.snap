@@ -5,25 +5,21 @@ expression: styled(&buf)
  CPU[||||||||||                                       18.0%]
 .aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+.aaab.............eeeeeeeeeeeeeeeeeeeeeedddfffffaaaaaaaaaaab
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
-.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+.aaabgggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaab
  GPU[|||||||||||||||||||||||||||||||                  58.0%]
 .aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
  Tight on memory — 223 MiB headroom. sd-server ·
-.ggggggggggggggggggggggggggggggggggggggggggggggg
- qwen-image-studio holds 9.9 GiB; 3 idle groups could free
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
- 3.0 GiB.  [r]
-.ggggggggbbbbb
- 1 Home 2 Proc 3 Model 4 Box 5 Free 6 Time 7 Map [8 Net] ▲1
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbb.bbbbb.bbbbbbb.ff
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+ 1 Hm 2 Pr 3 Md 4 Bx 5 Fr 6 Tm 7 Mp *8 Nt  ▲1 9 Cl 0 Tl
+.bbbb.bbbb.bbbb.bbbb.bbbb.bbbb.bbbb.iiiiii.gg.bbbb.bbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm
+eeeeeeeeeaaaaaaaaaaaaa..gggggggggg..ggggggggg..gggggg
 ─ Findings ───────────────────────────── 3 · exposed first ─
 ddaaaaaaaaadddddddddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaa
  ▲ A model server sd-server · qwen-image-studio listens on …
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
  · ssh -L (ssh) has been open for 3 h with no client connec…
 
    … 1 more
@@ -31,35 +27,40 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 ─ Ports ────────────────────── 3 listening · enter: matrix ─
 ddaaaaaaddddddddddddddddddddddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
      PORT OWNER             SCOPE            CLIENTS    AGE
-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+...aaaaaa.aaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaa.aaaaaaaa.aaaaaa
  ▸   7860 sd-server · qwen… ▲ all                  2     1d
-hhhiiiiiijjjjjjjjjjjjjjjjjjkkkkkkkkkkkkkkkkiiiiiiiiillllllli
+iiijjjjjjkkkkkkkkkkkkkkkkkklllllllllllllllljjjjjjjjjmmmmmmmj
      5173 Claude Code · a9… loopback               0    20h
-bbb......bbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaadddddddddaaaaaaa
+eee......eeeeeeeeeeeeeeeeeeaaaaaaaaaaaaaaaadddddddddaaaaaaa
+     5433 ssh               loopback               0     3h
+eee........................aaaaaaaaaaaaaaaadddddddddaaaaaaa
 ─ Tunnels ────────────────────────────────────────────── 1 ─
 ddaaaaaaaaddddddddddddddddddddddddddddddddddddddddddddddaaaa
    ssh -L ssh 5433 → 5432 · open 3h · 0 clients · stale
-ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
 ─ Who talks to whom ────────────────────────────────────────
 ddaaaaaaaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddd
                        A   Σ
 .......................aaaaa
-  2 other            █ 2   2
-aaaaaaaaaaaaaaaaaaa
+  Claude Code · 3f…  █ 1   1
+
+  Claude Code · d4…  █ 1   1
+
   total                2   2
-aaaaaaaaaaaaaaaaaaaa....bbbb
+aaaaaaaaaaaaaaaaaaaa....eeee
  clients are rows, servers are columns (unix sockets and lo…
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
-e = dim italic
-f = fg:Yellow
-g = fg:Yellow bold
-h = bold reverse
-i = reverse
-j = bold italic reverse
-k = fg:Yellow reverse
-l = dim reverse
+e = bold
+f = dim italic
+g = fg:Yellow
+h = fg:Yellow bold
+i = bold reverse
+j = reverse
+k = bold italic reverse
+l = fg:Yellow reverse
+m = dim reverse

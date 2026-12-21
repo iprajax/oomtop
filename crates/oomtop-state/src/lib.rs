@@ -30,11 +30,12 @@
 
 pub mod profile;
 
+pub use oomtop_core::can_fit::ActiveReservation as Reservation;
 pub use profile::{EntityScore, ProfileSummary};
 
 use oomtop_core::attribution::LineageEntry;
 use oomtop_core::ranking::frecency;
-use oomtop_core::{GroupKind, ProcId};
+use oomtop_core::{GroupKind, OomKill, PressureLevel, ProcId, Snapshot};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -66,6 +67,62 @@ pub const LINEAGE_RETENTION_MS: u64 = RETENTION_MS;
 pub const LINEAGE_MAX_ROWS: u64 = 100_000;
 /// Display names remembered in memory while learning is off (for explicit pins / mutes / renames).
 const MAX_NAMES: usize = 10_000;
+/// Post-mortem Flight Recorder sampling cadence (1 frame / 5 s).
+pub const FLIGHT_INTERVAL_MS: u64 = 5_000;
+/// Rolling post-mortem Flight Recorder retention window (15 minutes).
+pub const FLIGHT_WINDOW_MS: u64 = 15 * 60 * 1000;
+/// Maximum stored Flight Recorder frames (< 250 KiB on disk).
+pub const FLIGHT_MAX_FRAMES: usize = 200;
+
+/// One group entry inside a post-mortem [`FlightFrame`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlightGroup {
+    pub id: String,
+    pub label: String,
+    pub kind: GroupKind,
+    pub footprint: u64,
+    pub cpu_pct: f64,
+}
+
+/// One 5-second rolling black-box snapshot stored in `flight_frame`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FlightFrame {
+    pub at_ms: u64,
+    pub available: Option<u64>,
+    pub swap_used: Option<u64>,
+    pub pressure: Option<PressureLevel>,
+    pub top: Vec<FlightGroup>,
+}
+
+/// Suspected memory spike or vanished group reconstructed from the flight recorder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FlightCulprit {
+    pub id: String,
+    pub label: String,
+    pub kind: GroupKind,
+    pub start_bytes: u64,
+    pub peak_bytes: u64,
+    pub growth_bytes: i64,
+    pub peak_at_ms: u64,
+    /// True when the group existed in the flight window and is no longer alive in the current snapshot.
+    pub vanished: bool,
+}
+
+/// Reconstructed post-mortem black-box report (`oomtop why --last-oom` / TUI Flight Recorder).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct FlightReport {
+    pub frames_recorded: usize,
+    pub oldest_ms: Option<u64>,
+    pub newest_ms: Option<u64>,
+    /// `(bytes, at_ms)` of lowest available memory in the 15-minute window.
+    pub min_available: Option<(u64, u64)>,
+    /// `(bytes, at_ms)` of peak swap usage in the 15-minute window.
+    pub peak_swap: Option<(u64, u64)>,
+    pub worst_pressure: Option<PressureLevel>,
+    pub recent_kills: Vec<OomKill>,
+    pub culprits: Vec<FlightCulprit>,
+    pub summary: String,
+}
 
 #[derive(Debug, Error)]
 pub enum StateError {
@@ -221,6 +278,7 @@ struct Pending {
     impressions: Vec<Impression>,
     /// query → (count, last_ms)
     queries: BTreeMap<String, (u64, u64)>,
+    flight_frames: Vec<FlightFrame>,
 }
 
 impl Pending {
@@ -230,9 +288,14 @@ impl Pending {
             && self.events.is_empty()
             && self.impressions.is_empty()
             && self.queries.is_empty()
+            && self.flight_frames.is_empty()
     }
     fn rows(&self) -> usize {
-        self.entities.len() + self.events.len() + self.impressions.len() + self.queries.len()
+        self.entities.len()
+            + self.events.len()
+            + self.impressions.len()
+            + self.queries.len()
+            + self.flight_frames.len()
     }
 }
 
@@ -245,6 +308,7 @@ pub struct StateDb {
     last_prune: Option<Instant>,
     /// When the last flush failed (cleared by a successful one).
     last_failure: Option<Instant>,
+    last_flight_ms: Option<u64>,
     retention_ms: u64,
     log_cap_bytes: u64,
     /// fingerprint → display name seen while learning is off (never written unless the user pins, mutes or
@@ -285,6 +349,12 @@ CREATE TABLE IF NOT EXISTS impression (
 CREATE INDEX IF NOT EXISTS impression_at ON impression(at_ms);
 CREATE TABLE IF NOT EXISTS query (text TEXT PRIMARY KEY, count INTEGER NOT NULL, last_ms INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS machine_profile (id INTEGER PRIMARY KEY CHECK (id = 1), json TEXT NOT NULL, updated_ms INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS reservation (
+  id TEXT PRIMARY KEY, owner TEXT NOT NULL, bytes INTEGER NOT NULL, gpu_bytes INTEGER NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '', created_ms INTEGER NOT NULL, expires_ms INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS reservation_exp ON reservation(expires_ms);
+CREATE TABLE IF NOT EXISTS flight_frame (
+  at_ms INTEGER PRIMARY KEY, available INTEGER, swap_used INTEGER, pressure TEXT, top_json TEXT NOT NULL);
 ";
 
 /// Creates the state directory (and missing parents) as `0700` on Unix. An existing directory is left alone.
@@ -392,6 +462,7 @@ impl StateDb {
             last_flush: Instant::now(),
             last_prune: None,
             last_failure: None,
+            last_flight_ms: None,
             retention_ms: RETENTION_MS,
             log_cap_bytes: LOG_CAP_BYTES,
             names: HashMap::new(),
@@ -464,12 +535,12 @@ impl StateDb {
             .conn
             .query_row(
                 "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN
-                 ('meta', 'lineage', 'entity', 'event', 'impression', 'query', 'machine_profile')",
+                 ('meta', 'lineage', 'entity', 'event', 'impression', 'query', 'machine_profile', 'reservation', 'flight_frame')",
                 [],
                 |r| r.get(0),
             )
             .unwrap_or(0);
-        tables == 7 && self.schema_version().ok() == Some(SCHEMA_VERSION)
+        tables == 9 && self.schema_version().ok() == Some(SCHEMA_VERSION)
     }
 
     pub fn path(&self) -> Option<&Path> {
@@ -490,8 +561,10 @@ impl StateDb {
         self.learn = learn;
         if !learn {
             let lineage = std::mem::take(&mut self.pending.lineage);
+            let flight_frames = std::mem::take(&mut self.pending.flight_frames);
             self.pending = Pending {
                 lineage,
+                flight_frames,
                 ..Default::default()
             };
         }
@@ -539,6 +612,10 @@ impl StateDb {
         if p.impressions.len() > MAX_PENDING_ROWS {
             let n = p.impressions.len() - MAX_PENDING_ROWS;
             p.impressions.drain(..n);
+        }
+        if p.flight_frames.len() > FLIGHT_MAX_FRAMES {
+            let n = p.flight_frames.len() - FLIGHT_MAX_FRAMES;
+            p.flight_frames.drain(..n);
         }
         while p.queries.len() > MAX_PENDING_ROWS {
             let Some(oldest) = p.queries.iter().min_by_key(|(_, v)| v.1).map(|(k, _)| k.clone()) else {
@@ -673,6 +750,37 @@ impl StateDb {
             )?;
             for (text, (count, last)) in &p.queries {
                 st.execute(params![text, *count as i64, *last as i64])?;
+            }
+            if !p.flight_frames.is_empty() {
+                let mut st = tx.prepare_cached(
+                    "INSERT INTO flight_frame(at_ms, available, swap_used, pressure, top_json)
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(at_ms) DO UPDATE SET
+                       available = excluded.available, swap_used = excluded.swap_used,
+                       pressure = excluded.pressure, top_json = excluded.top_json",
+                )?;
+                let mut newest = 0u64;
+                for f in &p.flight_frames {
+                    newest = newest.max(f.at_ms);
+                    let p_str = f.pressure.map(|pr| match pr {
+                        PressureLevel::Normal => "normal",
+                        PressureLevel::Warn => "warn",
+                        PressureLevel::Critical => "critical",
+                    });
+                    st.execute(params![
+                        f.at_ms as i64,
+                        f.available.map(|v| v as i64),
+                        f.swap_used.map(|v| v as i64),
+                        p_str,
+                        serde_json::to_string(&f.top)?,
+                    ])?;
+                }
+                let cutoff = newest.saturating_sub(FLIGHT_WINDOW_MS) as i64;
+                tx.execute("DELETE FROM flight_frame WHERE at_ms < ?1", params![cutoff])?;
+                tx.execute(
+                    "DELETE FROM flight_frame WHERE at_ms NOT IN (SELECT at_ms FROM flight_frame ORDER BY at_ms DESC LIMIT ?1)",
+                    params![FLIGHT_MAX_FRAMES as i64],
+                )?;
             }
         }
         tx.commit()?;
@@ -1248,8 +1356,10 @@ impl StateDb {
     /// (ranking returns to salience-only defaults). The lineage journal is kept.
     pub fn reset_profile(&mut self) -> Result<()> {
         let lineage = std::mem::take(&mut self.pending.lineage);
+        let flight_frames = std::mem::take(&mut self.pending.flight_frames);
         self.pending = Pending {
             lineage,
+            flight_frames,
             ..Default::default()
         };
         let tx = self.conn.transaction()?;
@@ -1348,6 +1458,14 @@ impl StateDb {
             "UPDATE entity SET muted_until_ms = NULL WHERE muted_until_ms IS NOT NULL AND muted_until_ms <= ?1",
             params![now_ms as i64],
         )? as u64;
+        let _ = tx.execute(
+            "DELETE FROM reservation WHERE expires_ms <= ?1",
+            params![now_ms as i64],
+        );
+        let _ = tx.execute(
+            "DELETE FROM flight_frame WHERE at_ms < ?1",
+            params![now_ms.saturating_sub(FLIGHT_WINDOW_MS) as i64],
+        );
         tx.commit()?;
         rep.lineage += self.prune_lineage_rows(LINEAGE_MAX_ROWS)?;
         // size cap: drop the globally oldest log rows (impressions and positive events alike), then the least
@@ -1421,9 +1539,377 @@ impl StateDb {
         Ok(rep)
     }
 
+    /// Prunes expired state, checkpoints the WAL, and runs `VACUUM` to reclaim disk bytes. Returns bytes
+    /// freed on disk.
+    pub fn compact(&mut self, now_ms: u64) -> Result<u64> {
+        let disk_size = |p: &Path| -> u64 {
+            let mut sum = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
+            for ext in ["-wal", "-shm"] {
+                let mut s = p.as_os_str().to_os_string();
+                s.push(ext);
+                sum = sum.saturating_add(std::fs::metadata(PathBuf::from(s)).map(|m| m.len()).unwrap_or(0));
+            }
+            sum
+        };
+        let before = self.path.as_deref().map(&disk_size).unwrap_or(0);
+        self.flush()?;
+        let _ = self.prune(now_ms);
+        let _ = self.conn.execute_batch("VACUUM;");
+        if self.path.is_some() {
+            let _ = self
+                .conn
+                .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()));
+        }
+        let after = self.path.as_deref().map(&disk_size).unwrap_or(0);
+        Ok(before.saturating_sub(after))
+    }
+
     /// `oomtop profile show`.
     pub fn summary(&self, now_ms: u64, half_life_s: f64) -> Result<ProfileSummary> {
         profile::summarize(self, now_ms, half_life_s)
+    }
+
+    // ----- cross-agent memory reservations ---------------------------------------------------------------
+
+    /// Creates an immediate short-lived memory/VRAM reservation lease (`ttl_s` clamped to `5..=3600`).
+    /// Prunes expired leases first so stale crashes never hold headroom permanently.
+    pub fn reserve_memory(
+        &mut self,
+        owner: &str,
+        bytes: u64,
+        gpu_bytes: u64,
+        ttl_s: u64,
+        note: &str,
+        now_ms: u64,
+    ) -> Result<Reservation> {
+        let ttl_clamped = ttl_s.clamp(5, 3600);
+        let expires_ms = now_ms.saturating_add(ttl_clamped * 1000);
+        let clean_owner = {
+            let t = oomtop_core::redact::redact_text(owner.trim());
+            if t.is_empty() {
+                "agent".to_string()
+            } else {
+                t
+            }
+        };
+        let clean_note = oomtop_core::redact::redact_text(note.trim());
+        let seed = format!(
+            "{clean_owner}:{now_ms}:{bytes}:{gpu_bytes}:{}",
+            std::process::id()
+        );
+        let id = format!("res-{}", &oomtop_core::redact::hash_marker(&seed)[..8]);
+        let tx = self
+            .conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        tx.execute(
+            "DELETE FROM reservation WHERE expires_ms <= ?1",
+            params![now_ms as i64],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO reservation(id, owner, bytes, gpu_bytes, note, created_ms, expires_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                id,
+                clean_owner,
+                bytes.min(i64::MAX as u64) as i64,
+                gpu_bytes.min(i64::MAX as u64) as i64,
+                clean_note,
+                now_ms as i64,
+                expires_ms as i64,
+            ],
+        )?;
+        tx.commit()?;
+        Ok(Reservation {
+            id,
+            owner: clean_owner,
+            bytes,
+            gpu_bytes,
+            created_ms: now_ms,
+            expires_ms,
+            note: clean_note,
+        })
+    }
+
+    /// Releases active reservations matching either exact `id` or exact `owner` (or `"all"` / `"*"`).
+    pub fn release_reservation(&mut self, id_or_owner: &str) -> Result<u64> {
+        let key = id_or_owner.trim();
+        if key.is_empty() {
+            return Ok(0);
+        }
+        let n = if key == "all" || key == "*" {
+            self.conn.execute("DELETE FROM reservation", [])?
+        } else {
+            self.conn.execute(
+                "DELETE FROM reservation WHERE id = ?1 OR owner = ?1",
+                params![key],
+            )?
+        };
+        Ok(n as u64)
+    }
+
+    /// Unexpired reservations ordered by soonest expiration.
+    pub fn active_reservations(&self, now_ms: u64) -> Result<Vec<Reservation>> {
+        let mut st = self.conn.prepare_cached(
+            "SELECT id, owner, bytes, gpu_bytes, created_ms, expires_ms, note
+             FROM reservation WHERE expires_ms > ?1 ORDER BY expires_ms ASC, id ASC",
+        )?;
+        let rows = st.query_map(params![now_ms as i64], |r| {
+            Ok(Reservation {
+                id: r.get(0)?,
+                owner: r.get(1)?,
+                bytes: r.get::<_, i64>(2)?.max(0) as u64,
+                gpu_bytes: r.get::<_, i64>(3)?.max(0) as u64,
+                created_ms: r.get::<_, i64>(4)?.max(0) as u64,
+                expires_ms: r.get::<_, i64>(5)?.max(0) as u64,
+                note: r.get(6)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+
+    // ----- post-mortem OOM flight recorder ("black box") -------------------------------------------------
+
+    /// Records a compact 5-second rolling black-box frame of top memory groups (operational data, kept even
+    /// with learning off; labels are redacted; ring-capped to 15 minutes / 200 frames).
+    pub fn record_flight_snapshot(&mut self, s: &Snapshot) -> Result<()> {
+        if s.taken_at_ms == 0 {
+            return Ok(());
+        }
+        if let Some(last) = self.last_flight_ms {
+            if s.taken_at_ms.saturating_sub(last) < FLIGHT_INTERVAL_MS {
+                return Ok(());
+            }
+        }
+        self.last_flight_ms = Some(s.taken_at_ms);
+
+        let mut groups: Vec<FlightGroup> = s
+            .groups
+            .iter()
+            .filter(|g| !g.is_self)
+            .filter_map(|g| {
+                let fp = g
+                    .totals
+                    .footprint
+                    .value
+                    .or(g.totals.resident.value)
+                    .filter(|&b| b > 0)?;
+                Some(FlightGroup {
+                    id: g.id.clone(),
+                    label: oomtop_core::redact::redact_text(&g.label),
+                    kind: g.kind,
+                    footprint: fp,
+                    cpu_pct: g.totals.cpu_pct.value.unwrap_or(0.0),
+                })
+            })
+            .collect();
+        groups.sort_by(|a, b| b.footprint.cmp(&a.footprint).then_with(|| a.id.cmp(&b.id)));
+        groups.truncate(12);
+
+        let frame = FlightFrame {
+            at_ms: s.taken_at_ms,
+            available: s.memory.available.value,
+            swap_used: s.memory.swap_used.value,
+            pressure: s.memory.pressure.value,
+            top: groups,
+        };
+
+        let cutoff = s.taken_at_ms.saturating_sub(FLIGHT_WINDOW_MS);
+        self.pending.flight_frames.retain(|f| f.at_ms >= cutoff);
+        if let Some(existing) = self
+            .pending
+            .flight_frames
+            .iter_mut()
+            .find(|f| f.at_ms == frame.at_ms)
+        {
+            *existing = frame;
+        } else {
+            self.pending.flight_frames.push(frame);
+        }
+        if self.pending.flight_frames.len() > FLIGHT_MAX_FRAMES {
+            let drop_n = self.pending.flight_frames.len() - FLIGHT_MAX_FRAMES;
+            self.pending.flight_frames.drain(..drop_n);
+        }
+        self.after_write()
+    }
+
+    /// Reads all rolling flight frames within the 15-minute window leading up to `now_ms` (merging stored
+    /// SQLite rows and in-memory pending frames).
+    pub fn flight_frames(&self, now_ms: u64) -> Result<Vec<FlightFrame>> {
+        let cutoff = now_ms.saturating_sub(FLIGHT_WINDOW_MS);
+        let mut by_ts: BTreeMap<u64, FlightFrame> = BTreeMap::new();
+        let mut st = self.conn.prepare_cached(
+            "SELECT at_ms, available, swap_used, pressure, top_json
+             FROM flight_frame WHERE at_ms >= ?1 ORDER BY at_ms ASC",
+        )?;
+        let rows = st.query_map(params![cutoff as i64], |r| {
+            let p_str: Option<String> = r.get(3)?;
+            let pressure = p_str.as_deref().map(|p| match p {
+                "critical" => PressureLevel::Critical,
+                "warn" => PressureLevel::Warn,
+                _ => PressureLevel::Normal,
+            });
+            let top_json: String = r.get(4)?;
+            Ok(FlightFrame {
+                at_ms: r.get::<_, i64>(0)?.max(0) as u64,
+                available: r.get::<_, Option<i64>>(1)?.map(|v| v.max(0) as u64),
+                swap_used: r.get::<_, Option<i64>>(2)?.map(|v| v.max(0) as u64),
+                pressure,
+                top: serde_json::from_str(&top_json).unwrap_or_default(),
+            })
+        })?;
+        for r in rows {
+            let f = r?;
+            by_ts.insert(f.at_ms, f);
+        }
+        for f in &self.pending.flight_frames {
+            if f.at_ms >= cutoff {
+                by_ts.insert(f.at_ms, f.clone());
+            }
+        }
+        let mut v: Vec<FlightFrame> = by_ts.into_values().collect();
+        if v.len() > FLIGHT_MAX_FRAMES {
+            let drop_n = v.len() - FLIGHT_MAX_FRAMES;
+            v.drain(..drop_n);
+        }
+        Ok(v)
+    }
+
+    /// Reconstructs what happened before an OOM/Jetsam kill or the tightest memory dip in the last 15 min.
+    pub fn analyze_flight(&self, s: &Snapshot) -> Result<FlightReport> {
+        let now_ms = if s.taken_at_ms > 0 {
+            s.taken_at_ms
+        } else {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0)
+        };
+        let frames = self.flight_frames(now_ms)?;
+        let recent_kills = s.oom.recent_kills.clone();
+        let oldest_ms = frames.first().map(|f| f.at_ms);
+        let newest_ms = frames.last().map(|f| f.at_ms);
+
+        let mut min_available: Option<(u64, u64)> = None;
+        let mut peak_swap: Option<(u64, u64)> = None;
+        let mut worst_pressure: Option<PressureLevel> = None;
+
+        // id -> (label, kind, start_bytes, peak_bytes, peak_at_ms)
+        let mut tracked: BTreeMap<String, (String, GroupKind, u64, u64, u64)> = BTreeMap::new();
+
+        for f in &frames {
+            if let Some(av) = f.available {
+                if min_available.is_none_or(|(cur, _)| av < cur) {
+                    min_available = Some((av, f.at_ms));
+                }
+            }
+            if let Some(sw) = f.swap_used {
+                if peak_swap.is_none_or(|(cur, _)| sw > cur) {
+                    peak_swap = Some((sw, f.at_ms));
+                }
+            }
+            if let Some(pr) = f.pressure {
+                if worst_pressure.is_none_or(|cur| pr > cur) {
+                    worst_pressure = Some(pr);
+                }
+            }
+            for g in &f.top {
+                let entry = tracked
+                    .entry(g.id.clone())
+                    .or_insert_with(|| (g.label.clone(), g.kind, g.footprint, g.footprint, f.at_ms));
+                entry.0 = g.label.clone();
+                if g.footprint > entry.3 {
+                    entry.3 = g.footprint;
+                    entry.4 = f.at_ms;
+                }
+            }
+        }
+
+        let live_ids: HashSet<&str> = s.groups.iter().map(|g| g.id.as_str()).collect();
+        let mut culprits: Vec<FlightCulprit> = tracked
+            .into_iter()
+            .map(|(id, (label, kind, start_bytes, peak_bytes, peak_at_ms))| {
+                let growth_bytes = peak_bytes as i64 - start_bytes as i64;
+                let vanished = !live_ids.contains(id.as_str());
+                FlightCulprit {
+                    id,
+                    label,
+                    kind,
+                    start_bytes,
+                    peak_bytes,
+                    growth_bytes,
+                    peak_at_ms,
+                    vanished,
+                }
+            })
+            .collect();
+
+        culprits.sort_by(|a, b| {
+            let score = |c: &FlightCulprit| -> u64 {
+                let growth = c.growth_bytes.max(0) as u64;
+                let vanished_bonus = if c.vanished { c.peak_bytes / 2 } else { 0 };
+                growth
+                    .saturating_mul(2)
+                    .saturating_add(c.peak_bytes)
+                    .saturating_add(vanished_bonus)
+            };
+            score(b).cmp(&score(a)).then_with(|| a.id.cmp(&b.id))
+        });
+        culprits.truncate(8);
+
+        let fmt_b = |b: u64| oomtop_core::units::format_bytes(b, oomtop_core::units::UnitSystem::Iec, 1);
+        let summary = if let Some(k) = recent_kills.first() {
+            let victim = k.victim_name.as_deref().unwrap_or("unknown process");
+            if let Some(top) = culprits.first() {
+                if top.growth_bytes > 0 {
+                    format!(
+                        "{:?} killed {} · {} spiked +{} to {} peak",
+                        k.killer,
+                        victim,
+                        top.label,
+                        fmt_b(top.growth_bytes as u64),
+                        fmt_b(top.peak_bytes)
+                    )
+                } else {
+                    format!(
+                        "{:?} killed {} · top consumer {} at {}",
+                        k.killer,
+                        victim,
+                        top.label,
+                        fmt_b(top.peak_bytes)
+                    )
+                }
+            } else {
+                format!("{:?} killed {} ({})", k.killer, victim, k.source)
+            }
+        } else if frames.is_empty() {
+            "No flight frames recorded yet (leave oomtop or oomtop guard running to build a 15m black box)."
+                .into()
+        } else if let Some((av, _)) = min_available {
+            let span_s = newest_ms
+                .zip(oldest_ms)
+                .map(|(n, o)| n.saturating_sub(o) / 1000)
+                .unwrap_or(0);
+            format!(
+                "No recent OS OOM kills · lowest available {} across {} frames ({})",
+                fmt_b(av),
+                frames.len(),
+                oomtop_core::units::format_duration(span_s)
+            )
+        } else {
+            format!("{} flight frames recorded · no recent OOM kills", frames.len())
+        };
+
+        Ok(FlightReport {
+            frames_recorded: frames.len(),
+            oldest_ms,
+            newest_ms,
+            min_available,
+            peak_swap,
+            worst_pressure,
+            recent_kills,
+            culprits,
+            summary,
+        })
     }
 
     pub(crate) fn counts(&self) -> Result<(u64, u64, u64, u64)> {

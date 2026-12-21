@@ -1,20 +1,21 @@
 # syntax=docker/dockerfile:1
 #
-# oomtop as a small Linux image (distroless static + one static binary): `oomtop serve` (HTTP JSON + Prometheus /metrics) by default, or any
-# other non-interactive command (json, ndjson, headroom, why, doctor).
+# oomtop as a small Linux image (distroless cc-debian12 + glibc binary so runtime dlopen of NVIDIA NVML works):
+# `oomtop serve` (HTTP JSON + Prometheus /metrics) by default, or any other non-interactive command
+# (json, ndjson, headroom, why, doctor).
 #
 #   docker run -d --name oomtop --pid=host -p 127.0.0.1:9469:9469 ghcr.io/iprajax/oomtop
+#   docker run -d --name oomtop --gpus all --pid=host -p 127.0.0.1:9469:9469 ghcr.io/iprajax/oomtop
 #   docker run --rm --pid=host ghcr.io/iprajax/oomtop json --compact
 #
 # Host visibility: without --pid=host the container sees only its own processes. Host-wide memory (meminfo,
 # PSI, swap) is always visible. Per-process PSS/SwapPss (/proc/<pid>/smaps_rollup) of processes owned by other
 # users needs `--user 0 --cap-add SYS_PTRACE`; without it oomtop reads only their world-readable files and
-# labels each value with its source. See docs/INSTALL.md#docker.
+# labels each value with its source. Pass `--gpus all` (NVIDIA Container Toolkit) to expose libnvidia-ml.so.1
+# for NVIDIA GPU telemetry. See docs/INSTALL.md#docker.
 
-# ---- build: static musl binary (NVML can't be dlopen'ed from static musl; GPU shows "unavailable") ----
-FROM rust:1-alpine AS build
-# hadolint ignore=DL3018
-RUN apk add --no-cache musl-dev
+# ---- build: Debian 12 glibc binary (dlopen's libnvidia-ml.so.1 at runtime when present) ----
+FROM rust:1-bookworm AS build
 WORKDIR /src
 # rust-toolchain.toml is deliberately not copied: it would make rustup download clippy/rustfmt here.
 COPY Cargo.toml Cargo.lock ./
@@ -25,8 +26,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && cp target/release/oomtop /oomtop \
  && /oomtop --version
 
-# ---- runtime: distroless static (CA certs, /etc/passwd, tzdata; no shell, no package manager) ----
-FROM gcr.io/distroless/static-debian12:nonroot
+# ---- runtime: distroless cc (glibc + libgcc_s + CA certs, /etc/passwd, tzdata; nonroot, no shell) ----
+FROM gcr.io/distroless/cc-debian12:nonroot
 LABEL org.opencontainers.image.title="oomtop" \
       org.opencontainers.image.description="Know before you run out of memory: true memory accounting, attribution and headroom for local AI work" \
       org.opencontainers.image.source="https://github.com/iprajax/oomtop" \

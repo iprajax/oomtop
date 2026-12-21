@@ -227,6 +227,9 @@ pub(crate) fn enrich(
             }
         })
         .collect();
+    if ms.models.is_empty() {
+        ms.busy = Measured::exact(false, "ollama /api/ps (no models loaded)");
+    }
     ms.queue = Measured::unavailable("ollama", "not reported");
     ms.status = SourceStatus::Available;
     Ok(())

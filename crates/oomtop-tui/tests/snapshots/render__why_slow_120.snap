@@ -9,81 +9,82 @@ expression: styled(&buf)
   E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........eeeeeeeeee..eeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  *1 Home  2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+gggggggg.kkkkkkkk.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.gggg.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa....eeeeeeeeee
 ─ You╭ Why is it slow? · esc close ───────────────────────────────────────────────────────────────────────────────╮─────
-ddaaabbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbddddd
+ddaaaggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggddddd
  sd-s│1. ▲ Swapping heavily  (score 0.64)                                                                         │
-.....beeeeebbbbbbbbbbbbbbbbdddddddddddddd.........................................................................b
+.....geeeeeggggggggggggggggdddddddddddddd.........................................................................g
  ▲ Le│     · swap in +60.0M/min, out +420M/min                                                                    │
-eeeeeb............................................................................................................beeeee
+eeeeeg............................................................................................................geeeee
 ─ Ran│     · swap 6.1G / 7.0G                                                                                     │why ─
-ddaaab............................................................................................................baaaaa
- ▸ sd│     · largest: sd-server · qwen-image-studio 9.9G, KotlinCompileDaemon 3.0G, Google Chrome 2.9G            │
-jjjkkb............................................................................................................blllll
-   Ko│     fix: stop 2 idle build daemons + 1 orphan (≈3.0G)                                                      │mable
-bbbaabcccccccccccccccccccccccccccccccccccccccccccccccccccccc......................................................bccccc
-   Gr│2. ▲ Memory pressure  (score 0.60)                                                                          │mable
-bbbaabeeeeebbbbbbbbbbbbbbbdddddddddddddd..........................................................................bccccc
-   Go│     · memory pressure warn                                                                                 │
-bbb..b............................................................................................................baaaaa
-   Cl│     · memorystatus level 13% available                                                                     │
-bbbiib............................................................................................................biiiii
+ddaaag............................................................................................................gaaaaa
+   NA│     · largest: sd-server · qwen-image-studio 9.9G, KotlinCompileDaemon 3.0G, Google Chrome 2.9G            │
+...aag............................................................................................................gaaaaa
+ ▸ sd│     fix: stop 2 idle build daemons + 1 orphan (≈3.0G)                                                      │
+kkkllgcccccccccccccccccccccccccccccccccccccccccccccccccccccc......................................................gmmmmm
+   Ko│2. ▲ Memory pressure  (score 0.60)                                                                          │mable
+gggaageeeeegggggggggggggggdddddddddddddd..........................................................................gccccc
+   Gr│     · memory pressure warn                                                                                 │mable
+gggaag............................................................................................................gccccc
+   Go│     · memorystatus level 13% available                                                                     │
+ggg..g............................................................................................................gaaaaa
    Cl│     · available 3.1G                                                                                       │
-bbbbbb............................................................................................................baaaaa
-   Ch│     · swap 6.1G / 7.0G                                                                                     │
-bbb..b............................................................................................................baaaaa
-   ch│     · largest: sd-server · qwen-image-studio 9.9G, KotlinCompileDaemon 3.0G, Google Chrome 2.9G            │mable
-bbb..b............................................................................................................bccccc
-   Cl│     fix: stop 2 idle build daemons + 1 orphan (≈3.0G)                                                      │
-bbb..bcccccccccccccccccccccccccccccccccccccccccccccccccccccc......................................................baaaaa
+gggjjg............................................................................................................gjjjjj
+   Cl│     · swap 6.1G / 7.0G                                                                                     │
+gggggg............................................................................................................gaaaaa
+   Ch│     · largest: sd-server · qwen-image-studio 9.9G, KotlinCompileDaemon 3.0G, Google Chrome 2.9G            │
+ggg..g............................................................................................................gaaaaa
+   ch│     fix: stop 2 idle build daemons + 1 orphan (≈3.0G)                                                      │mable
+ggg..gcccccccccccccccccccccccccccccccccccccccccccccccccccccc......................................................gccccc
    Cl│3. ▲ Thermal throttling — running at 72% speed  (score 0.52)                                                │
-bbbbbbeeeeebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddd................................................baaaaa
-   cl│     · P-cluster at 70% of max clock (71% busy) with thermal pressure moderate                              │
-bbb..b............................................................................................................baaaaa
-   Cl│     · thermal pressure moderate                                                                            │
-bbbbbb............................................................................................................baaaaa
-   Wi│     · package power 11.8 W                                                                                 │d
-bbbaab............................................................................................................baaaaa
-   Cl│     · on battery at 29%                                                                                    │
-bbbbbb............................................................................................................baaaaa
-   oo│     fix: plug in and pause heavy work until it cools                                                       │
-bbb..bccccccccccccccccccccccccccccccccccccccccccccccccccccc.......................................................baaaaa
-     │4. ▲ On battery, low charge  (score 0.45)                                                                   │
-.....beeeeebbbbbbbbbbbbbbbbbbbbbbdddddddddddddd...................................................................b
+ggg..geeeeegggggggggggggggggggggggggggggggggggggggggdddddddddddddd................................................gaaaaa
+   Cl│     · P-cluster at 70% of max clock (71% busy) with thermal pressure moderate                              │
+gggggg............................................................................................................gaaaaa
+   cl│     · thermal pressure moderate                                                                            │
+ggg..g............................................................................................................gaaaaa
+   Cl│     · package power 11.8 W                                                                                 │
+gggggg............................................................................................................gaaaaa
+   Wi│     · on battery at 29%                                                                                    │d
+gggaag............................................................................................................gaaaaa
+   Cl│     fix: plug in and pause heavy work until it cools                                                       │
+ggggggccccccccccccccccccccccccccccccccccccccccccccccccccccc.......................................................gaaaaa
+   oo│4. ▲ On battery, low charge  (score 0.45)                                                                   │
+ggg..geeeeeggggggggggggggggggggggdddddddddddddd...................................................................gaaaaa
      │     · on battery at 29%                                                                                    │
-.....b............................................................................................................b
+.....g............................................................................................................g
      │     fix: plug in                                                                                           │
-.....bccccccccccccccccc...........................................................................................b
+.....gccccccccccccccccc...........................................................................................g
      │5. ● Apple M5 GPU is throttled  (score 0.32)                                                                │
-.....b.....bbbbbbbbbbbbbbbbbbbbbbbbbdddddddddddddd................................................................b
+.....g.....gggggggggggggggggggggggggdddddddddddddd................................................................g
      │     · Apple M5 GPU at 68% of max clock with thermal pressure moderate                                      │
-.....b............................................................................................................b
+.....g............................................................................................................g
      │     · Apple M5 GPU drawing 4 W                                                                             │
-.....b............................................................................................................b
+.....g............................................................................................................g
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-.....bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+.....gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold reverse
-k = bold italic reverse
-l = dim reverse
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
+k = bold reverse
+l = bold italic reverse
+m = dim reverse

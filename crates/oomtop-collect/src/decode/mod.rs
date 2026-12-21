@@ -6,6 +6,7 @@ pub mod macos;
 pub mod macos_extras;
 pub mod net;
 pub mod stale;
+pub mod windows;
 
 use crate::raw::{RawPayload, RawSample};
 use oomtop_core::{
@@ -207,13 +208,26 @@ pub fn decode(raw: &RawSample, prev: Option<&RawSample>) -> PartialSnapshot {
                 RawPayload::LinuxFiles(x) => Some(x),
                 _ => None,
             });
-            #[allow(unused_mut)]
             let mut part = linux::decode_files(&raw.source, f, p, dt_ms);
-            // cgroup, OOM killers, thermal, GPU, per-process GPU/io and model-file enrichment.
-            #[cfg(unix)]
+            // cgroup, OOM killers, thermal, GPU, per-process GPU/io and model-file enrichment (pure, any OS).
             crate::linux::enrich(&raw.source, f, p, dt_ms, &mut part);
             part
         }
+        RawPayload::WindowsHost(h) => {
+            let p = prev_payload.and_then(|p| match &p.payload {
+                RawPayload::WindowsHost(x) => Some(x),
+                _ => None,
+            });
+            windows::decode_host(&raw.source, h, p)
+        }
+        RawPayload::WindowsProcs(ps) => {
+            let p = prev_payload.and_then(|p| match &p.payload {
+                RawPayload::WindowsProcs(x) => Some(x),
+                _ => None,
+            });
+            windows::decode_procs(&raw.source, ps, p, dt_ms)
+        }
+        RawPayload::WindowsNet(n) => windows::decode_net(&raw.source, n),
         RawPayload::MacNet(_) | RawPayload::LinuxNet(_) => net::decode(raw)
             .unwrap_or_else(|| PartialSnapshot::unavailable(&raw.source, "not a socket sample")),
     }

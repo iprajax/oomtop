@@ -28,6 +28,23 @@ pub const BUILTIN_PROTECTED: &[&str] = &[
     "gnome-shell",
     "kwin_wayland",
     "plasmashell",
+    // Windows critical system processes
+    "System",
+    "Registry",
+    "MemCompression",
+    "Memory Compression",
+    "Secure System",
+    "smss",
+    "csrss",
+    "wininit",
+    "services",
+    "lsass",
+    "lsm",
+    "svchost",
+    "winlogon",
+    "fontdrvhost",
+    "dwm",
+    "explorer",
 ];
 
 /// Context for protection decisions.
@@ -44,10 +61,10 @@ pub struct ProtectContext {
     pub caller_group: Option<String>,
 }
 
-/// True for kernel threads, pid ≤ 1, built-in/user protected names, oomtop's own ancestry, and processes
-/// owned by another user.
-pub fn is_protected_process(p: &Process, _snapshot: &Snapshot, ctx: &ProtectContext) -> bool {
-    if p.id.pid <= 1 {
+/// True for kernel threads, pid ≤ 1 (or Windows System pid 4), built-in/user protected names, oomtop's own
+/// ancestry, and processes owned by another user.
+pub fn is_protected_process(p: &Process, snapshot: &Snapshot, ctx: &ProtectContext) -> bool {
+    if p.id.pid <= 1 || (snapshot.host.os == crate::model::OsKind::Windows && p.id.pid == 4) {
         return true;
     }
     if Some(p.id.pid) == ctx.self_pid || ctx.ancestor_pids.contains(&p.id.pid) {
@@ -63,7 +80,18 @@ pub fn is_protected_process(p: &Process, _snapshot: &Snapshot, ctx: &ProtectCont
         }
     }
     let name = p.name.as_str();
-    BUILTIN_PROTECTED.contains(&name) || ctx.protected_names.iter().any(|n| n == name)
+    let stem = if name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".exe") {
+        &name[..name.len() - 4]
+    } else {
+        name
+    };
+    BUILTIN_PROTECTED
+        .iter()
+        .any(|b| *b == name || (*b != name && b.eq_ignore_ascii_case(stem) && stem != name))
+        || ctx
+            .protected_names
+            .iter()
+            .any(|n| n == name || (stem != name && n.eq_ignore_ascii_case(stem)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -94,6 +122,10 @@ pub struct ActionTarget {
     pub expected_gain: Option<u64>,
     /// Graceful action description when `kind == Graceful`, e.g. "ollama unload llama3:8b".
     pub graceful: Option<String>,
+    /// Non-root member processes of the group (used on `Kill` escalation so multi-process workers such as
+    /// vLLM EngineCore/Ray subprocesses do not outlive a force-killed root).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub members: Vec<ProcId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -149,6 +181,12 @@ pub fn plan_group(group: &Group, kind: ActionKind, ctx: &ProtectContext) -> Resu
         ActionKind::Suspend | ActionKind::Resume => None,
         _ => group.reclaim_gain.value,
     };
+    let members: Vec<ProcId> = group
+        .members
+        .iter()
+        .map(|m| m.id)
+        .filter(|id| *id != root && Some(id.pid) != ctx.self_pid && !ctx.ancestor_pids.contains(&id.pid))
+        .collect();
     Ok(ActionTarget {
         group_id: group.id.clone(),
         label: group.label.clone(),
@@ -156,7 +194,24 @@ pub fn plan_group(group: &Group, kind: ActionKind, ctx: &ProtectContext) -> Resu
         kind,
         expected_gain,
         graceful: None,
+        members,
     })
+}
+
+/// Like [`plan_group`], preferring adapter-graceful actions (`OllamaUnload`, `LmsUnload`) when available
+/// before falling back to `SIGTERM` (SPEC §10, §13).
+pub fn plan_graceful_or_terminate(
+    group: &Group,
+    graceful_descriptions: &[String],
+    ctx: &ProtectContext,
+) -> Result<ActionTarget, Refusal> {
+    if !graceful_descriptions.is_empty() {
+        let mut t = plan_group(group, ActionKind::Graceful, ctx)?;
+        t.graceful = Some(graceful_descriptions.join("; "));
+        Ok(t)
+    } else {
+        plan_group(group, ActionKind::Terminate, ctx)
+    }
 }
 
 /// Plans stopping (SIGTERM) the given groups; unknown or refused groups are returned separately. A group

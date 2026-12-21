@@ -14,6 +14,7 @@ pub const LIST_SANDBOXES: &str = "list_sandboxes";
 pub const EXPLAIN_SLOWDOWN: &str = "explain_slowdown";
 pub const SUGGEST_RECLAIM: &str = "suggest_reclaim";
 pub const RECLAIM: &str = "reclaim";
+pub const RESERVE_MEMORY: &str = "reserve_memory";
 
 /// Read-only tools, always registered.
 pub const READ_ONLY_TOOLS: [&str; 8] = [
@@ -61,7 +62,7 @@ pub const OUTCOME_STATES: [&str; 5] = ["exited", "exiting", "still_running", "un
 
 /// Whether `name` is a registered tool for this configuration.
 pub fn is_tool(name: &str, allow_actions: bool) -> bool {
-    READ_ONLY_TOOLS.contains(&name) || (allow_actions && name == RECLAIM)
+    READ_ONLY_TOOLS.contains(&name) || (allow_actions && matches!(name, RECLAIM | RESERVE_MEMORY))
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -497,6 +498,45 @@ fn output_schema(name: &str) -> Value {
             ],
             &["status", "executed", "targets", "refused", "outcomes", "command"],
         ),
+        RESERVE_MEMORY => {
+            let lease_fields = [
+                ("id", t("string")),
+                ("owner", t("string")),
+                ("bytes", uint()),
+                ("gpu_bytes", uint()),
+                ("created_ms", uint()),
+                ("expires_ms", uint()),
+                ("note", t("string")),
+            ];
+            let lease_req = [
+                "id",
+                "owner",
+                "bytes",
+                "gpu_bytes",
+                "created_ms",
+                "expires_ms",
+                "note",
+            ];
+            with_common(
+                vec![
+                    (
+                        "action",
+                        json!({ "type": "string", "enum": ["reserved", "released", "listed"] }),
+                    ),
+                    ("reservation", nullable_obj(&lease_fields, &lease_req)),
+                    ("released_count", uint()),
+                    ("active", arr(obj(&lease_fields, &lease_req))),
+                    ("headroom_after", nullable("integer")),
+                ],
+                &[
+                    "action",
+                    "reservation",
+                    "released_count",
+                    "active",
+                    "headroom_after",
+                ],
+            )
+        }
         _ => obj(&[], &[]),
     }
 }
@@ -652,6 +692,36 @@ pub fn tool_definitions(allow_actions: bool) -> Vec<Value> {
                 "title": "Reclaim memory",
                 "readOnlyHint": false,
                 "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false,
+            }),
+        ));
+        tools.push(tool(
+            RESERVE_MEMORY,
+            "Reserve memory lease",
+            "Acquire, list, or release a short-lived cross-agent memory/VRAM lease (TTL 5..3600 s, default \
+             60 s) so parallel coding agents do not simultaneously see `can_fit: yes` and collide into OOM. \
+             Active leases are subtracted from `get_headroom` and `can_fit` across all agents and expire \
+             automatically when TTL elapses.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "bytes": { "type": "integer", "minimum": 0, "description": "Host RAM to reserve, in bytes." },
+                    "size": { "type": "string", "description": "Host RAM to reserve as a size string, e.g. \"8G\"." },
+                    "gpu_bytes": { "type": "integer", "minimum": 0, "description": "GPU/Metal memory to reserve, in bytes." },
+                    "gpu_size": { "type": "string", "description": "GPU/Metal memory to reserve as a size string, e.g. \"8G\"." },
+                    "ttl_s": { "type": "integer", "minimum": 5, "maximum": 3600, "description": "Lease duration in seconds (default 60)." },
+                    "owner": { "type": "string", "description": "Agent/task name holding the reservation." },
+                    "note": { "type": "string", "description": "Short reason shown in headroom notes." },
+                    "release": { "type": "string", "description": "Reservation id, owner name, or \"all\" to release." },
+                    "list": { "type": "boolean", "description": "When true, only list active reservations." }
+                },
+                "additionalProperties": false
+            }),
+            json!({
+                "title": "Reserve memory lease",
+                "readOnlyHint": false,
+                "destructiveHint": false,
                 "idempotentHint": false,
                 "openWorldHint": false,
             }),

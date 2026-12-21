@@ -158,6 +158,7 @@ Sections:
 | `general.live_reload` | `true` | reload config, themes, keymap and layouts on save (debounced 200 ms) |
 | `general.watch_poll_ms` | `0` | 0 = native file events; > 0 = poll every N ms (network filesystems; values under 100 are raised to 100) |
 | `general.other_users` | `true` | show other users' processes (false = only yours; host totals stay whole-machine) |
+| `general.show_system` | `true` | show system groups and protected processes (kernel_task, WindowServer, launchd, …) in the lists; false hides them like htop's `K`, the list rule says how many and how much; a filter or a pin still shows them; `.` in the TUI toggles and saves it |
 | `thresholds.idle_cpu_pct` | `0.5` | per-core CPU % below which a process counts as inactive |
 | `thresholds.idle_after_s` | `1800` | seconds without CPU/disk activity before a process is idle |
 | `thresholds.orphan_age_s` | `600` | minimum age in seconds before a leftover counts as an orphan |

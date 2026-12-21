@@ -141,7 +141,38 @@ fn render(ctx: &Ctx, s: &Snapshot, limit: usize) -> String {
     let ink = Ink::detect();
     let width = term_width().clamp(60, 200);
     let list = ranked(s);
-    let mut stale: Vec<&&Group> = list.iter().filter(|g| g.staleness.stale).collect();
+    let all_stale: Vec<&&Group> = list.iter().filter(|g| g.staleness.stale).collect();
+    // Filter out tiny (< 32 MiB) non-orphan desktop background apps/daemons when bigger stale hogs exist,
+    // so `ssh-agent` (1.5 MiB) or backgrounded Office helpers do not drown out a 6 GiB idle model server.
+    const NOISE_FLOOR_BYTES: u64 = 32 * 1024 * 1024;
+    let has_major = all_stale.iter().any(|g| {
+        g.orphan
+            || matches!(
+                g.kind,
+                oomtop_core::GroupKind::ModelServer | oomtop_core::GroupKind::AgentSession
+            )
+            || g.totals.footprint.value.unwrap_or(0) >= NOISE_FLOOR_BYTES
+    });
+    let mut hidden_minor = 0usize;
+    let mut stale: Vec<&&Group> = if has_major {
+        all_stale
+            .into_iter()
+            .filter(|g| {
+                let keep = g.orphan
+                    || matches!(
+                        g.kind,
+                        oomtop_core::GroupKind::ModelServer | oomtop_core::GroupKind::AgentSession
+                    )
+                    || g.totals.footprint.value.unwrap_or(0) >= NOISE_FLOOR_BYTES;
+                if !keep {
+                    hidden_minor += 1;
+                }
+                keep
+            })
+            .collect()
+    } else {
+        all_stale
+    };
     // Biggest first: the table answers "what is worth stopping".
     stale.sort_by_key(|g| std::cmp::Reverse(g.totals.footprint.value.unwrap_or(0)));
     // Same name twice ("Codex", "Codex"): say which one by its root pid.
@@ -210,6 +241,12 @@ fn render(ctx: &Ctx, s: &Snapshot, limit: usize) -> String {
         }
         if stale.len() > limit {
             o.push_str(&ink.dim(&format!("  … {} more (--limit N)\n", stale.len() - limit)));
+        }
+        if hidden_minor > 0 {
+            o.push_str(&ink.dim(&format!(
+                "  (+{hidden_minor} background item{} under 32 MiB omitted; see `oomtop stale --json`)\n",
+                if hidden_minor == 1 { "" } else { "s" }
+            )));
         }
     }
 

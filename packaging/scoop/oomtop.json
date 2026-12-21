@@ -1,0 +1,33 @@
+{
+  "version": "0.2.4",
+  "description": "Know before you run out of memory: true memory accounting, attribution and headroom for local AI work.",
+  "homepage": "https://github.com/iprajax/oomtop",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-x86_64-pc-windows-msvc.zip",
+      "extract_dir": "oomtop-0.2.4-x86_64-pc-windows-msvc"
+    },
+    "arm64": {
+      "url": "https://github.com/iprajax/oomtop/releases/download/v0.2.4/oomtop-0.2.4-aarch64-pc-windows-msvc.zip",
+      "extract_dir": "oomtop-0.2.4-aarch64-pc-windows-msvc"
+    }
+  },
+  "bin": "oomtop.exe",
+  "checkver": "github",
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/iprajax/oomtop/releases/download/v$version/oomtop-$version-x86_64-pc-windows-msvc.zip",
+        "extract_dir": "oomtop-$version-x86_64-pc-windows-msvc"
+      },
+      "arm64": {
+        "url": "https://github.com/iprajax/oomtop/releases/download/v$version/oomtop-$version-aarch64-pc-windows-msvc.zip",
+        "extract_dir": "oomtop-$version-aarch64-pc-windows-msvc"
+      }
+    },
+    "hash": {
+      "url": "$baseurl/SHA256SUMS"
+    }
+  }
+}

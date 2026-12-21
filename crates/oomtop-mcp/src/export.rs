@@ -5,7 +5,7 @@
 //! OOM victim, loaded model names, job labels), and they flow into summaries, `can_fit` reclaim lists and
 //! `explain_slowdown` evidence — so they are redacted here as well before any tool reads the snapshot.
 
-use oomtop_core::redact::{redact_group_id, redact_snapshot, redact_text};
+use oomtop_core::redact::{redact_group_id, redact_snapshot};
 use oomtop_core::Snapshot;
 
 /// The raw id of the group a caller means by `id`. Exports hand out redacted ids ([`redact_group_id`]:
@@ -35,35 +35,10 @@ pub fn exported_group_id(raw: &Snapshot, id: &str) -> String {
     }
 }
 
-/// A redacted copy of `s` that is safe to export. Idempotent. Ids, pids and numbers are unchanged.
+/// A redacted copy of `s` that is safe to export. Idempotent (`oomtop_core::redact::redact_snapshot`
+/// already redacts process fields, labels, model names, endpoints, and group ids in one pass).
 pub fn export_snapshot(s: &Snapshot) -> Snapshot {
-    let mut out = redact_snapshot(s);
-    for p in &mut out.processes {
-        p.name = redact_text(&p.name);
-    }
-    for g in &mut out.groups {
-        g.label = redact_text(&g.label);
-    }
-    for b in &mut out.sandboxes {
-        b.label = redact_text(&b.label);
-    }
-    for m in &mut out.model_servers {
-        for model in &mut m.models {
-            model.name = redact_text(&model.name);
-        }
-        if let Some(p) = &mut m.progress {
-            p.label = redact_text(&p.label);
-        }
-    }
-    if let Some(v) = &mut out.oom.likely_victim {
-        v.name = redact_text(&v.name);
-    }
-    for k in &mut out.oom.recent_kills {
-        if let Some(n) = &mut k.victim_name {
-            *n = redact_text(n);
-        }
-    }
-    out
+    redact_snapshot(s)
 }
 
 #[cfg(test)]

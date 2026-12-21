@@ -21,6 +21,7 @@ pub mod replies;
 pub mod settings;
 pub mod style;
 pub mod timeline;
+pub mod toolkit;
 pub mod viz;
 
 pub use app::DiskModel;
@@ -100,6 +101,9 @@ pub struct TuiExtras {
     /// arrive — high-latency SSH, a slow terminal — and are dropped instead of read as keys
     /// ([`replies::LateReplyFilter`], UX §12.10).
     pub late_replies: bool,
+    /// Optional live host toolkit for `9 Clean` (Disk + VMs) and `0 Tools` (Startup, Slimmer, Flight Recorder,
+    /// Reservations, Guard, Doctor). `None` in pure/replay tests.
+    pub toolkit: Option<Box<dyn toolkit::HostToolkit>>,
 }
 
 impl Default for TuiExtras {
@@ -113,6 +117,7 @@ impl Default for TuiExtras {
             disk_models: None,
             kitty_keyboard: None,
             late_replies: false,
+            toolkit: None,
         }
     }
 }
@@ -416,6 +421,8 @@ pub fn action_description(action: &str) -> &'static str {
         "view:timeline" => "Timeline (last 10 min; v: lifelines, strata)",
         "view:map" => "Map: treemap of groups (area = memory)",
         "view:network" => "Network: ports, tunnels, who talks to whom",
+        "view:clean" => "Clean: interactive RAM, disk cache & idle VM cleaner",
+        "view:tools" => "Tools: Startup, Model Slimmer, Flight Recorder, Reservations, Guard, Doctor",
         "pivot" => "group Home and Map by owner → project → kind → sandbox → cohort → off",
         "timeline-mode" => "timeline: list → lifelines → strata",
         "stream" => "strata: streamgraph baseline on/off",
@@ -431,6 +438,7 @@ pub fn action_description(action: &str) -> &'static str {
         "rename" => "rename (usable in queries)",
         "undo" => "undo pin / mute / rename / less",
         "pin-mode" => "pin / unpin the situation mode",
+        "toggle-system" => "hide / show system groups and protected processes (saved)",
         "why" => "why is this ranked here?",
         "watch" => "watch: focus mode",
         "compare" => "compare two entities",
@@ -727,6 +735,8 @@ fn open_path(path: &str) -> String {
     }
     let opener = if cfg!(target_os = "macos") {
         "open"
+    } else if cfg!(target_os = "windows") {
+        "explorer"
     } else {
         "xdg-open"
     };
@@ -797,6 +807,8 @@ struct Session {
     /// Settings applied for this session (`a` / enter in settings): they outlive a config reload, like the
     /// command-line flags do, until they are saved or the session ends.
     applied: Vec<(String, String)>,
+    /// Live host toolkit for `9 Clean` and `0 Tools`.
+    toolkit: Option<Box<dyn toolkit::HostToolkit>>,
 }
 
 /// Records `(key, value)`, replacing an earlier value of the same key.
@@ -1125,6 +1137,12 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
                 return Flow::Editor(path, line);
             }
         },
+        Effect::SaveSetting { key, value } => {
+            if let Err(e) = oomtop_config::write::set_value(&s.main_config, &key, &value) {
+                let st = app.status.take().map(|x| format!("{x} · ")).unwrap_or_default();
+                app.status = Some(format!("{st}not saved: {e}"));
+            }
+        }
         Effect::SaveAlias { name, query } => {
             let lit = format!("\"{}\"", query.replace('\\', "\\\\").replace('"', "\\\""));
             match oomtop_config::write::set_value(&s.main_config, &format!("aliases.{name}"), &lit) {
@@ -1152,6 +1170,111 @@ fn apply_effect(s: &mut Session, app: &mut App, eff: Effect) -> Flow {
             }
         }
         Effect::Open(path) => app.status = Some(open_path(&path)),
+        Effect::CleanSweep {
+            plan,
+            disk_ids,
+            vm_ids,
+            aggressive,
+        } => {
+            let mut msgs = Vec::new();
+            if !plan.targets.is_empty() {
+                let outcomes = match s.opts.actuator.as_mut() {
+                    Some(a) => a.execute(&plan),
+                    None => oomtop_core::actions::NoopActuator.execute(&plan),
+                };
+                app.on_outcomes(&outcomes);
+                if let Some(st) = app.status.take() {
+                    msgs.push(st);
+                }
+            }
+            if let Some(tk) = s.toolkit.as_mut() {
+                if !disk_ids.is_empty() {
+                    match tk.clean_disk(&disk_ids, aggressive) {
+                        Ok((_, _, summary)) => msgs.push(summary),
+                        Err(e) => msgs.push(format!("disk clean: {e}")),
+                    }
+                }
+                if !vm_ids.is_empty() {
+                    match tk.shrink_vms(&vm_ids) {
+                        Ok(summary) => msgs.push(summary),
+                        Err(e) => msgs.push(format!("VM shrink: {e}")),
+                    }
+                }
+                let data = tk.refresh(&app.snapshot, true, aggressive);
+                app.set_toolkit_data(data);
+            }
+            if !msgs.is_empty() {
+                app.status = Some(msgs.join(" · "));
+            }
+            s.next_refresh = Instant::now() + Duration::from_millis(600);
+            s.force_next = true;
+        }
+        Effect::Toolkit(cmd) => {
+            let aggressive = app.clean_scope == oomtop_core::clean::CleanScope::Aggressive;
+            if let Some(tk) = s.toolkit.as_mut() {
+                match cmd {
+                    toolkit::ToolkitCmd::Rescan { aggressive } => {
+                        let data = tk.refresh(&app.snapshot, true, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                    toolkit::ToolkitCmd::ToggleStartup { id, enable } => {
+                        match tk.toggle_startup(&id, enable, &app.snapshot) {
+                            Ok(msg) => app.status = Some(msg),
+                            Err(e) => app.status = Some(e),
+                        }
+                        let data = tk.refresh(&app.snapshot, false, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                    toolkit::ToolkitCmd::DeleteModel { id } => {
+                        match tk.delete_model(&id, &app.snapshot) {
+                            Ok(msg) => app.status = Some(msg),
+                            Err(e) => app.status = Some(e),
+                        }
+                        let data = tk.refresh(&app.snapshot, true, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                    toolkit::ToolkitCmd::ShrinkVm { action_id } => {
+                        match tk.shrink_vms(&[action_id]) {
+                            Ok(msg) => app.status = Some(msg),
+                            Err(e) => app.status = Some(e),
+                        }
+                        let data = tk.refresh(&app.snapshot, false, aggressive);
+                        app.set_toolkit_data(data);
+                        s.next_refresh = Instant::now() + Duration::from_millis(600);
+                        s.force_next = true;
+                    }
+                    toolkit::ToolkitCmd::Reserve {
+                        owner,
+                        bytes,
+                        gpu_bytes,
+                        ttl_s,
+                        note,
+                    } => {
+                        match tk.reserve_memory(&owner, bytes, gpu_bytes, ttl_s, &note) {
+                            Ok(msg) => app.status = Some(msg),
+                            Err(e) => app.status = Some(e),
+                        }
+                        let data = tk.refresh(&app.snapshot, false, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                    toolkit::ToolkitCmd::ReleaseReservation { key } => {
+                        match tk.release_reservation(&key) {
+                            Ok(msg) => app.status = Some(msg),
+                            Err(e) => app.status = Some(e),
+                        }
+                        let data = tk.refresh(&app.snapshot, false, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                    toolkit::ToolkitCmd::SetGuard { enabled, auto_unload } => {
+                        tk.set_guard(enabled, auto_unload);
+                        let data = tk.refresh(&app.snapshot, false, aggressive);
+                        app.set_toolkit_data(data);
+                    }
+                }
+            } else {
+                app.status = Some("host toolkit disabled in replay / headless mode".into());
+            }
+        }
     }
     Flow::Continue
 }
@@ -1409,11 +1532,16 @@ fn draw_frame(term: &mut ratatui::DefaultTerminal, s: &Session, app: &App) -> st
 }
 
 fn run_editor(path: &Path, line: Option<usize>) -> String {
+    let default_ed = if cfg!(target_os = "windows") {
+        "notepad"
+    } else {
+        "vi"
+    };
     let editor = std::env::var("VISUAL")
         .ok()
         .filter(|v| !v.trim().is_empty())
         .or_else(|| std::env::var("EDITOR").ok().filter(|v| !v.trim().is_empty()))
-        .unwrap_or_else(|| "vi".into());
+        .unwrap_or_else(|| default_ed.into());
     let mut parts = editor.split_whitespace();
     let Some(bin) = parts.next() else {
         return "no $EDITOR".into();
@@ -1423,7 +1551,8 @@ fn run_editor(path: &Path, line: Option<usize>) -> String {
     }
     let mut cmd = std::process::Command::new(bin);
     cmd.args(parts);
-    if let Some(l) = line {
+    let is_notepad = bin.eq_ignore_ascii_case("notepad") || bin.eq_ignore_ascii_case("notepad.exe");
+    if let Some(l) = line.filter(|_| !is_notepad) {
         cmd.arg(format!("+{l}"));
     }
     cmd.arg(path);
@@ -1463,6 +1592,23 @@ pub fn run(opts: TuiOptions) -> Result<(), TuiError> {
     run_with(opts, TuiExtras::default())
 }
 
+fn sync_graceful(
+    actuator: Option<&mut Box<dyn oomtop_core::actions::Actuator>>,
+    snap: &Snapshot,
+    app: &mut App,
+) {
+    let Some(act) = actuator else { return };
+    act.observe(snap);
+    let mut map = std::collections::HashMap::new();
+    for g in &snap.groups {
+        let acts = act.graceful_for(&g.id);
+        if !acts.is_empty() {
+            map.insert(g.id.clone(), acts);
+        }
+    }
+    app.set_graceful(map);
+}
+
 /// Runs the TUI with the CLI's config layers (preferred: exact origins and flag handling on reload).
 pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError> {
     let mut caps = caps::detect(opts.config.appearance.color);
@@ -1470,6 +1616,7 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
     app.set_protect(opts.protect.clone());
     app.set_keymap(&opts.keymap);
     let snap = opts.provider.snapshot();
+    sync_graceful(opts.actuator.as_mut(), &snap, &mut app);
     app.update(snap, opts.provider.history());
     if let Some(text) = plain_fallback(&opts, &caps, &app, std::io::stdout().is_terminal()) {
         print!("{text}");
@@ -1560,6 +1707,7 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
         auto_variant: Variant::Dark,
         previewed: Vec::new(),
         applied: Vec::new(),
+        toolkit: extras.toolkit,
     };
     s.auto_variant = auto_variant(
         extras.background,
@@ -1689,6 +1837,14 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
             if quit {
                 break;
             }
+            if matches!(app.view, app::View::Clean | app::View::Tools) && !app.toolkit_data.populated {
+                if let Some(tk) = s.toolkit.as_mut() {
+                    let aggr = app.clean_scope == oomtop_core::clean::CleanScope::Aggressive;
+                    let data = tk.refresh(&app.snapshot, true, aggr);
+                    app.set_toolkit_data(data);
+                    dirty = true;
+                }
+            }
             if rx.try_recv().is_ok() {
                 while rx.try_recv().is_ok() {}
                 reload_pending = true;
@@ -1709,7 +1865,18 @@ pub fn run_with(mut opts: TuiOptions, extras: TuiExtras) -> Result<(), TuiError>
                     s.opts.provider.snapshot()
                 };
                 app.input_clock_ms = Some(started.elapsed().as_millis() as u64);
+                sync_graceful(s.opts.actuator.as_mut(), &snap, &mut app);
                 app.update(snap, s.opts.provider.history());
+                if let Some(tk) = s.toolkit.as_mut() {
+                    if let Some(alert) = tk.tick_guard(&app.snapshot) {
+                        app.status = Some(alert);
+                    }
+                    if matches!(app.view, app::View::Clean | app::View::Tools) {
+                        let aggr = app.clean_scope == oomtop_core::clean::CleanScope::Aggressive;
+                        let data = tk.refresh(&app.snapshot, false, aggr);
+                        app.set_toolkit_data(data);
+                    }
+                }
                 s.next_refresh = Instant::now() + s.interval();
                 dirty = true;
             }
@@ -2058,6 +2225,7 @@ mod tests {
             auto_variant: Variant::Dark,
             previewed: Vec::new(),
             applied: Vec::new(),
+            toolkit: None,
         }
     }
 

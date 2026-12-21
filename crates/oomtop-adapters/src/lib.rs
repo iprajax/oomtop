@@ -20,6 +20,7 @@
 pub mod docker;
 pub mod env;
 pub mod http;
+pub mod junk;
 pub mod k8s;
 pub mod model_files;
 pub mod model_index;
@@ -27,6 +28,9 @@ pub mod models;
 pub mod prober;
 pub mod prom;
 pub mod sandboxes;
+pub mod slimmer;
+pub mod startup;
+pub mod vm_shrink;
 pub mod weights;
 
 pub use env::HostEnv;

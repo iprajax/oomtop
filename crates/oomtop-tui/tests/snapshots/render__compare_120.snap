@@ -9,19 +9,19 @@ expression: styled(&buf)
   E2[||                  6.7%]  E5[                    0.7%]  P8[|||||||||||||||||||93.1%]
 .aaabccddddddddddddddddddaaaab.aaabddddddddddddddddddddaaaab.aaabfffffffffffffffffffaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]  Tasks: 761, 3412 thr; 3 running
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddgggggaaaaaaaaaaab..aaaaaaabbbaabbbbaaaaaabaaaaaaaa
+.aaab.............ggggggggggggggggggggggdddhhhhhaaaaaaaaaaab..aaaaaaagggaaggggaaaaaagaaaaaaaa
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]  Load average: 3.20 2.74 2.41
-.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaabbbb
+.aaabeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeaaaaaaaaab..aaaaaaaaaaaaaagggg
  GPU[|||||||||||||||||||||||||||||||                  58.0%]  Uptime: 58 days, 11:23:04
-.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaabbbbbbbbbbbbbbbbb
+.aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab..aaaaaaaaggggggggggggggggg
  Tight on memory — 223 MiB headroom. sd-server · qwen-image-studio holds 9.9 GiB; 3 idle groups could free 3.0 GiB.  [r]
-.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhbbbbb
+.iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbbbb
  MEM |apps 5.6G #gpu 9.9G *cmp 1.6G =wired 3.0G .cache 3.8G free 100M avail 3.1G
-aaaa..aaaaa.....baaaa.....daaaa.....gaaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
+aaaa..aaaaa.....gaaaa.....daaaa.....haaaaaa.....aaaaaaa.....aaaaa.....aaaaaa
  SWAP 6.1G / 7.0G  ▲ 87% full  ⣀⣤⣤⣶⣶⣿  ▲ +360M/min   headroom 223M
-aaaaaaiiiiiiiiiiieeeeeeeeeeee........eeeeeeeeeeeee
- oomtop  [1 Home] 2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net  ? help         ▲ Pressure  72% speed
-bbbbbbbb.bbbbbbbb.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.bbbb.bbbbbb.bbbbb.bbbbbaaaaaaaa.........eeeeeeeeee..eeeeeeeee
+aaaaaajjjjjjjjjjjeeeeeeeeeeee........eeeeeeeeeeeee
+ oomtop  *1 Home  2 Procs 3 Models 1 4 Boxes 1 5 Reclaim 3.0G 6 Time 7 Map 8 Net 9 Clean 0 Tools  ? help    ▲ Pressure
+gggggggg.kkkkkkkk.bbbbbbb.bbbbbbbb.a.bbbbbbb.a.bbbbbbbbb.gggg.bbbbbb.bbbbb.bbbbb.bbbbbbb.bbbbbbbaaaaaaaa....eeeeeeeeee
 ─ Your things ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  sd-server · qwen-image-studio  9.9G  generating 3/6 · 8.1 s/step    Claude Code ×4  1.4G
@@ -29,39 +29,39 @@ ddaaaaaaaaaaaadddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd
  ▲ Leftovers: chrome-headless-shell from Claude Code · 7c11 450M · r reclaims
 eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
 ─ Ranked ─────────────╭ Compare · c/esc close ───────────────────────────────────────────────────╮ · : command · i why ─
-ddaaaaaaadddddddddddddbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaaaaaaaaaa
-   sd-server · qwen-im│              GradleDaemon 9.8      KotlinCompileDaemon   difference      │    85%
-bbbjjjjjjjjjjjjjjjjjjjb..............bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaa......b.......aaaaaaaaaaaaaaa
- ▸ KotlinCompileDaemon│kind          daemon                daemon                                │     0%  ● reclaimable
-kkklllllllllllllllllllbaaaaaaaaaaaaaa............................................................bmmmmmmmnnnnnnnnnnnnnnn
-   GradleDaemon 9.8   │footprint     2.9G                  3.0G                  +124M           │     0%  ● reclaimable
-bbbaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaa............................................aaaaa...........b.......ccccccccccccccc
-   Google Chrome (14) │resident      500M                  450M                  -50.0M          │     6%
-bbb...................baaaaaaaaaaaaaa............................................aaaaaa..........b.......aaaaaaaaaaaaaaa
-   Claude desktop VM  │gpu           n/a                   n/a                                   │     2%  sandbox
-bbbiiiiiiiiiiiiiiiiiiibaaaaaaaaaaaaaa............................................................b.......iiiiiiiiiiiiiii
-   Claude Code · d4e5 │swapped       n/a                   n/a                                   │     0%
-bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   ChatGPT / Codex (6)│cpu           0%                    0%                                    │     2%
-bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   chrome-headless-she│processes     1                     1                                     │     0%  ● reclaimable
-bbb...................baaaaaaaaaaaaaa............................................................b.......ccccccccccccccc
-   Claude             │idle          3h40m                 6h35m                                 │     1%
-bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   Claude Code · a90b │reclaim       ≈1.3G                 ≈1.3G                 +8.0M           │     0%
-bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................aaaaa...........b.......aaaaaaaaaaaaaaa
-   clang              │flags         reclaimable           reclaimable                           │    30%
-bbb...................baaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   Claude Code · 3f2a │history       ⣤⣰⣄⣦⣄⣦⣰⣦⣷⣤⣶⣼⣦⣷⣦       ⣄⣦⣰⣤⣶⣄⣦⣴⣦⣷⣤⣶⣼⣶⣷                       │     4%
-bbbbbbbbbbbbbbbbbbbbbbbaaaaaaaaaaaaaa............................................................b.......aaaaaaaaaaaaaaa
-   WindowServer       │                                                                          │     6%  protected
-bbbaaaaaaaaaaaaaaaaaaab..........................................................................b.......aaaaaaaaaaaaaaa
-   Claude Code · 7c11 ╰──────────────────────────────────────────────────────────────────────────╯     0%
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.......aaaaaaaaaaaaaaa
+ddaaaaaaadddddddddddddggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaa
+   NAME               │              GradleDaemon 9.8      KotlinCompileDaemon   difference      │    CPU  TAG
+...aaaaaaaaaaaaaaaaaaag..............ggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaa......g.aaaaaa..aaaaaaaaaaaaa
+   sd-server · qwen-im│kind          daemon                daemon                                │    85%
+ggglllllllllllllllllllgaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+ ▸ KotlinCompileDaemon│footprint     2.9G                  3.0G                  +124M           │     0%  ● reclaimable
+kkkmmmmmmmmmmmmmmmmmmmgaaaaaaaaaaaaaa............................................aaaaa...........gnnnnnnnooooooooooooooo
+   GradleDaemon 9.8   │resident      500M                  450M                  -50.0M          │     0%  ● reclaimable
+gggaaaaaaaaaaaaaaaaaaagaaaaaaaaaaaaaa............................................aaaaaa..........g.......ccccccccccccccc
+   Google Chrome (14) │gpu           n/a                   n/a                                   │     6%
+ggg...................gaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+   Claude desktop VM  │swapped       n/a                   n/a                                   │     2%  sandbox
+gggjjjjjjjjjjjjjjjjjjjgaaaaaaaaaaaaaa............................................................g.......jjjjjjjjjjjjjjj
+   Claude Code · d4e5 │cpu           0%                    0%                                    │     0%
+gggggggggggggggggggggggaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+   ChatGPT / Codex (6)│processes     1                     1                                     │     2%
+ggg...................gaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+   chrome-headless-she│idle          3h40m                 6h35m                                 │     0%  ● reclaimable
+ggg...................gaaaaaaaaaaaaaa............................................................g.......ccccccccccccccc
+   Claude             │reclaim       ≈1.3G                 ≈1.3G                 +8.0M           │     1%
+ggg...................gaaaaaaaaaaaaaa............................................aaaaa...........g.......aaaaaaaaaaaaaaa
+   Claude Code · a90b │flags         reclaimable           reclaimable                           │     0%
+gggggggggggggggggggggggaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+   clang              │history       ⣤⣰⣄⣦⣄⣦⣰⣦⣷⣤⣶⣼⣦⣷⣦       ⣄⣦⣰⣤⣶⣄⣦⣴⣦⣷⣤⣶⣼⣶⣷                       │    30%
+ggg...................gaaaaaaaaaaaaaa............................................................g.......aaaaaaaaaaaaaaa
+   Claude Code · 3f2a │                                                                          │     4%
+ggggggggggggggggggggggg..........................................................................g.......aaaaaaaaaaaaaaa
+   WindowServer       ╰──────────────────────────────────────────────────────────────────────────╯     6%  protected
+gggaaaaaaaaaaaaaaaaaaagggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg.......aaaaaaaaaaaaaaa
+   Claude Code · 7c11 (2)                                  agent                      361M  ⣶⣄⣦⣸⣦⣷     0%
+ggggggggggggggggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
    oomtop (this)                                           other                     22.0M  ⣰⣄⣷⣼⣦⣼     1%  this
-bbb.......................................................aaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
-
-
+ggg.......................................................aaaaaaaaaaaaaaaaaaaaaaa........................aaaaaaaaaaaaaaa
 
 
 
@@ -76,16 +76,17 @@ bbb.......................................................aaaaaaaaaaaaaaaaaaaaaa
 
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
 e = fg:Yellow
 f = fg:Red bold
-g = dim italic
-h = fg:Yellow bold
-i = italic
-j = bold italic
+g = bold
+h = dim italic
+i = fg:Yellow bold
+j = italic
 k = bold reverse
-l = dim reverse
-m = reverse
-n = fg:Green reverse
+l = bold italic
+m = dim reverse
+n = reverse
+o = fg:Green reverse

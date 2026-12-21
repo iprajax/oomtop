@@ -152,7 +152,9 @@ pub fn headroom(ctx: &Ctx, a: HeadroomArgs) -> Result<i32> {
     };
     let mut e = ctx.engine(true)?;
     let s = e.snapshot();
-    let h = compute(&s, &e.headroom_config());
+    let mut h = compute(&s, &e.headroom_config());
+    let leases = e.active_reservations(s.taken_at_ms);
+    oomtop_core::can_fit::apply_reservations(&mut h, &leases, s.taken_at_ms);
 
     let need = match (&estimate, a.need, a.gpu) {
         (Some(est), _, gpu) => {
@@ -162,7 +164,8 @@ pub fn headroom(ctx: &Ctx, a: HeadroomArgs) -> Result<i32> {
                 .and_then(|p| p.file_name())
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| "model".into());
-            let mut n = Need::from_estimate(est, gpu_resident(a.offload, &s), label);
+            let mut n =
+                Need::from_estimate_for_host(est, gpu_resident(a.offload, &s), h.unified_memory, label);
             if gpu.is_some() {
                 n.gpu_bytes = gpu;
             }
@@ -267,7 +270,10 @@ pub fn headroom(ctx: &Ctx, a: HeadroomArgs) -> Result<i32> {
     Ok(code)
 }
 
-pub fn why(ctx: &Ctx, json: bool) -> Result<i32> {
+pub fn why(ctx: &Ctx, json: bool, last_oom: bool) -> Result<i32> {
+    if last_oom {
+        return why_last_oom(ctx, json);
+    }
     let mut e = ctx.engine(true)?;
     let mut s = e.snapshot();
     // Swap in/out rates need two samples (a replay's first frame has none): take one more so a swap storm
@@ -306,6 +312,74 @@ pub fn why(ctx: &Ctx, json: bool) -> Result<i32> {
             "(not measured: {} — see `oomtop doctor`)\n",
             unavailable.join(", ")
         ));
+    }
+    Ok(0)
+}
+
+fn why_last_oom(ctx: &Ctx, json: bool) -> Result<i32> {
+    let mut e = ctx.engine(true)?;
+    let s = e.snapshot();
+    let rep = match e.state() {
+        Some(db) => db.analyze_flight(&s)?,
+        None => oomtop_state::FlightReport {
+            recent_kills: s.oom.recent_kills.clone(),
+            summary: "Flight recorder unavailable in replay / stateless mode.".into(),
+            ..Default::default()
+        },
+    };
+    if json {
+        out(&json_pretty(&rep)?);
+        return Ok(0);
+    }
+    out(&format!("Post-Mortem Flight Recorder — {}\n", rep.summary));
+    if let Some((min_av, _)) = rep.min_available {
+        let swap_part = rep
+            .peak_swap
+            .map(|(sw, _)| format!(" · peak swap {}", ctx.fmt(sw)))
+            .unwrap_or_default();
+        let pr_part = rep
+            .worst_pressure
+            .map(|p| format!(" · worst pressure {}", pressure_word(Some(p))))
+            .unwrap_or_default();
+        out(&format!(
+            "Window: {} frames · lowest available {}{}{}\n",
+            rep.frames_recorded,
+            ctx.fmt(min_av),
+            swap_part,
+            pr_part
+        ));
+    }
+    if !rep.recent_kills.is_empty() {
+        out("\nRecent OS OOM / Jetsam kills:\n");
+        for k in &rep.recent_kills {
+            let who = match (&k.victim_name, k.victim_pid) {
+                (Some(n), Some(pid)) => format!("{n} (pid {pid})"),
+                (Some(n), None) => n.clone(),
+                (None, Some(pid)) => format!("pid {pid}"),
+                (None, None) => "unknown process".into(),
+            };
+            out(&format!("  · {:?} killed {} ({})\n", k.killer, who, k.source));
+        }
+    }
+    if !rep.culprits.is_empty() {
+        out("\nTop memory spikes & peak consumers in flight window:\n");
+        for (i, c) in rep.culprits.iter().enumerate() {
+            let growth = if c.growth_bytes > 0 {
+                format!(" (+{})", ctx.fmt(c.growth_bytes as u64))
+            } else {
+                String::new()
+            };
+            let tag = if c.vanished { " [VANISHED]" } else { "" };
+            out(&format!(
+                "  {}. {:<28}  peak {:>10}{}  [{}]{}\n",
+                i + 1,
+                c.label,
+                ctx.fmt(c.peak_bytes),
+                growth,
+                c.kind.alias(),
+                tag
+            ));
+        }
     }
     Ok(0)
 }

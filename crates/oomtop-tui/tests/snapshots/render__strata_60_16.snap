@@ -5,45 +5,45 @@ expression: styled(&buf)
  CPU[||||||||||                                       18.0%]
 .aaabccccccccccdddddddddddddddddddddddddddddddddddddddaaaaab
  Mem[|||||||||||||######################***=====20.1G/24.0G]
-.aaab.............bbbbbbbbbbbbbbbbbbbbbbdddeeeeeaaaaaaaaaaab
+.aaab.............eeeeeeeeeeeeeeeeeeeeeedddfffffaaaaaaaaaaab
  Swp[|||||||||||||||||||||||||||||||||||||||||||||6.1G/7.0G]
-.aaabfffffffffffffffffffffffffffffffffffffffffffffaaaaaaaaab
+.aaabgggggggggggggggggggggggggggggggggggggggggggggaaaaaaaaab
  GPU[|||||||||||||||||||||||||||||||                  58.0%]
 .aaabcccccccccccccccccccccccccccccccddddddddddddddddddaaaaab
  Tight on memory — 223 MiB headroom. sd-server ·
-.ggggggggggggggggggggggggggggggggggggggggggggggg
- qwen-image-studio holds 9.9 GiB; 3 idle groups could free
-.ggggggggggggggggggggggggggggggggggggggggggggggggggggggggg
- 3.0 GiB.  [r]
-.ggggggggbbbbb
- 1 Home 2 Proc 3 Model 4 Box 5 Free [6 Time] 7 Map 8 Net ▲1
-.bbbbbb.bbbbbb.bbbbbbb.bbbbb.bbbbbb.bbbbbbbb.bbbbb.bbbbb.ff
- mode pressure  ▲ Pressure  72% speed  ▲ warm  bat 29%
-.aaaaaaaaaaaaa..ffffffffff..fffffffff..ffffff
+.hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+ 1 Hm 2 Pr 3 Md 4 Bx 5 Fr *6 Tm  7 Mp 8 Nt ▲1 9 Cl 0 Tl
+.bbbb.bbbb.bbbb.bbbb.bbbb.iiiiii.bbbb.bbbb.gg.bbbb.bbbb
+ oomtop  mode pressure  ▲ Pressure  72% speed  ▲ warm
+eeeeeeeeeaaaaaaaaaaaaa..gggggggggg..ggggggggg..gggggg
 ─ Timeline · strata ── stacked from zero (s) · v next mode ─
 ddaaaaaaaaaaaaaaaaaaddaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
                                              ├─────────────┤
-.............................................bbbbbbbbbbbbbbb
+.............................................eeeeeeeeeeeeeee
 ceiling 24.0G ──────────────────────────────────────────────
-hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
-▃▃▃▃▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▅▆▆▆▆▆▆▆▆▆ margin 2.9G
-................................................ffffffffffff
-▓▓▓▓▓▓▓▓▓▓▓▓█░▓▓▓▓██▓▓▓▓▓▓██░▓▓░███░███████░░░███████▒█████▒
-.............a..............a..a...a.......aaa.......b.....b
-▒▒████▒▒▒██▒▒▒▒▒▒▒▒▒▒▒▒▒█▒▒▒▒↺ GradleDaemon 9.8 2.4G ▒▒▒▒▒▒▓
-bb....bbb..bbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
-▓▓▒▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Google Chrome 2.5G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓░
-..bbb................................................b.....b
-░░░░░░░░░░░░↺ KotlinCompileDaemon 2.8G ░░░░░░░░░░░░░░█░░░░░█
-bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbb
+jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj
+┄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▂▂▂▂▂▂▂▂▂▂▂▂▂▂▃▃▃▃▃▃▃▃▃▃▃▃▃▃▄▄▄▄▄ margin 2.9G
+g...............................................gggggggggggg
+▓▓▓▓▓▓▓ everything else 1016M ▓▓▓▓▓▓▓▓░░▓▓▓▓▓▓▓░▓░▓▓░██░░▓██
+......................................aa.......a.a..a..aa
+▓▓▓▓▓▓██░░░█████████████░████████▒████▒▒▒██████▒▒███▒▒▒▒▒▒▒▒
+........aaa.............a........e....eee......ee...eeeeeeee
+▒▒▒██▒▒▒▒↺ GradleDaemon 9.8 2.4G ▒▒▒▒▒▒▓▒▒▒▒▒▒▒▒▒▒▒▒▒▓▓▓▒▒▓▓
+eee..eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.eeeeeeeeeeeee...ee
+▓▓▓▒▒▓▓▓▓▓▓▓▓▓▓▓▓▓▓ Google Chrome 2.5G ▓▓▓▓▓▓▓▓▓▓▓▓▓▓░▓▓▓▓▓░
+...ee................................................e.....e
+░░▓▓▓░░░░░░░░░░░░░↺ KotlinCompileDaemon 2.8G ░░░░░░░░░░░░░░░
+ee...eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+██░░░░███░░█████░███████░███████████████████████████████████
+..eeee...ee.....e.......e
 ████████████████████████████████████████████████████████████
 
 ████████████████████████████████████████████████████████████
 
 ███████████▸ sd-server · qwen-image-studio 9.9G ████████████
-...........iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii
-▓ everything else 1016M  ░ ChatGPT / Codex 922M
-..aaaaaaaaaaaaaaaaaaaaaa.a.aaaaaaaaaaaaaaaaaaaaa
+...........kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk
+░ ChatGPT / Codex 922M  █ Claude desktop VM 1.4G
+a.aaaaaaaaaaaaaaaaaaaaa...aaaaaaaaaaaaaaaaaaaaaaa
  brush 14s (←/→ move, </> width): sd-server · qwen-image-st…
 
  ceiling = RAM · dashed = safety margin · dots = OOM foreca…
@@ -52,11 +52,13 @@ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 --- legend
 a = dim
-b = bold
+b = fg:Cyan bold
 c = fg:Green
 d = fg:DarkGray
-e = dim italic
-f = fg:Yellow
-g = fg:Yellow bold
-h = fg:Red bold
-i = reverse
+e = bold
+f = dim italic
+g = fg:Yellow
+h = fg:Yellow bold
+i = bold reverse
+j = fg:Red bold
+k = reverse

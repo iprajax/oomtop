@@ -56,10 +56,14 @@ pub enum View {
     Map,
     /// Ports, tunnels, findings and the client × server matrix (SPEC §5 "Network").
     Network,
+    /// CCleaner-style interactive checkbox cleaner for RAM, Disk caches, and idle VMs.
+    Clean,
+    /// Unified interactive hub for Startup, Model Slimmer, VMs/Browsers, Flight Recorder, Reservations, Guard, Stale & Doctor.
+    Tools,
 }
 
 impl View {
-    pub const ALL: [View; 8] = [
+    pub const ALL: [View; 10] = [
         View::Home,
         View::Processes,
         View::Models,
@@ -68,6 +72,8 @@ impl View {
         View::Timeline,
         View::Map,
         View::Network,
+        View::Clean,
+        View::Tools,
     ];
     pub fn title(self) -> &'static str {
         match self {
@@ -79,6 +85,8 @@ impl View {
             View::Timeline => "Timeline",
             View::Map => "Map",
             View::Network => "Network",
+            View::Clean => "Clean",
+            View::Tools => "Tools",
         }
     }
     pub fn from_action(a: &str) -> Option<View> {
@@ -91,6 +99,8 @@ impl View {
             "view:timeline" => View::Timeline,
             "view:map" => View::Map,
             "view:network" | "view:ports" => View::Network,
+            "view:clean" => View::Clean,
+            "view:tools" => View::Tools,
             _ => return None,
         })
     }
@@ -145,12 +155,26 @@ pub enum Effect {
         name: String,
         query: String,
     },
+    /// Write one setting to the user config file (a toggle that should outlive the session).
+    SaveSetting {
+        key: String,
+        value: String,
+    },
     /// Open a path (cwd, model file) with the OS opener.
     Open(String),
     /// Sample now instead of waiting for the refresh interval (`ctrl-l`).
     Refresh,
     /// Switch to a named layout (`:layout NAME`, or a saved view's `layout`); the loop reads the file.
     Layout(String),
+    /// Execute a confirmed `9 Clean` multi-domain sweep (RAM groups + Disk cache buckets + VM shrinkers).
+    CleanSweep {
+        plan: ActionPlan,
+        disk_ids: Vec<String>,
+        vm_ids: Vec<String>,
+        aggressive: bool,
+    },
+    /// Execute a host toolkit command (Startup toggle, Model Slimmer delete, VM shrink, Reservation, Guard, Rescan).
+    Toolkit(crate::toolkit::ToolkitCmd),
 }
 
 /// What the input line is collecting.
@@ -191,6 +215,24 @@ pub enum RowKey {
     Bucket(String),
     /// A listening socket in the Network view: `proto/port/pid/path`.
     Listener(String),
+    /// One checkbox item in `9 Clean` (`ram:<group_id>`, `disk:<id>`, `vm:<action_id>`).
+    CleanItem(String),
+    /// One tool entry in the `0 Tools` hub index.
+    ToolHub(crate::toolkit::ToolKind),
+    /// One interactive row inside an opened `0 Tools` sub-tool.
+    ToolItem(String),
+}
+
+/// One row of the `9 Clean` catalog (RAM group, Disk cache bucket, or shrinkable VM).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CleanRowInfo {
+    pub id: String,
+    pub area: &'static str,
+    pub area_badge: String,
+    pub label: String,
+    pub bytes: u64,
+    pub safe_default: bool,
+    pub reason: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -222,6 +264,14 @@ pub enum ConfirmOrigin {
     Suspend,
     /// Stop every reclaim candidate.
     ReclaimAll,
+    /// CCleaner-style Smart Clean across orphans, abandoned servers, broken/stopped processes, idle models and daemons.
+    CleanRam(oomtop_core::clean::CleanScope),
+    /// Confirmed checkbox sweep from the `9 Clean` tab (RAM + Disk + VMs).
+    CleanChecked,
+    /// Confirmed deletion of an unloaded duplicate/cold model from `0 Tools -> Model Slimmer`.
+    DeleteSlimModel(usize),
+    /// Confirmed stop/shrink of a container/Linux VM from `0 Tools -> VMs & Browsers`.
+    ShrinkVm(usize),
 }
 
 /// Where the last frame put the confirmation prompt in the list.
@@ -347,9 +397,15 @@ enum Undo {
 pub enum HomeSort {
     Rank,
     Footprint,
+    Resident,
     Cpu,
     Name,
+    Kind,
+    State,
+    Tag,
+    Members,
     Gpu,
+    Swapped,
     Idle,
     Reclaim,
     /// Time and staleness (SPEC §5): oldest, least-used (duty ascending), most idle rent, most stale first.
@@ -360,15 +416,20 @@ pub enum HomeSort {
 }
 
 impl HomeSort {
-    /// Parses a sort key (`:sort`, layout `sort`): rank | footprint | gpu | cpu | name | idle | reclaim |
-    /// age | duty | rent | stale.
+    /// Parses a sort key (`:sort`, layout `sort`, or column header id).
     pub fn parse(s: &str) -> Option<HomeSort> {
         Some(match s.to_lowercase().as_str() {
-            "rank" => HomeSort::Rank,
+            "rank" | "because" => HomeSort::Rank,
             "footprint" | "mem" | "memory" => HomeSort::Footprint,
+            "resident" | "res" | "rss" => HomeSort::Resident,
             "cpu" => HomeSort::Cpu,
             "name" => HomeSort::Name,
+            "kind" => HomeSort::Kind,
+            "state" => HomeSort::State,
+            "tag" => HomeSort::Tag,
+            "members" | "procs" => HomeSort::Members,
             "gpu" => HomeSort::Gpu,
+            "swapped" | "swap" => HomeSort::Swapped,
             "idle" => HomeSort::Idle,
             "reclaim" => HomeSort::Reclaim,
             other => match oomtop_core::query::TimeMetric::parse(other)? {
@@ -378,6 +439,38 @@ impl HomeSort {
                 TimeMetric::Stale => HomeSort::Stale,
             },
         })
+    }
+
+    /// Natural initial direction by column data type: `true` = Ascending (▲) for strings/categories/duty,
+    /// `false` = Descending (▼) for numeric byte/CPU/rank/age/staleness magnitudes.
+    pub fn default_asc(self) -> bool {
+        matches!(
+            self,
+            HomeSort::Name | HomeSort::Kind | HomeSort::State | HomeSort::Tag | HomeSort::Duty
+        )
+    }
+
+    /// Canonical column header id highlighted on `1 Home`.
+    pub fn col_id(self) -> &'static str {
+        match self {
+            HomeSort::Rank => "because",
+            HomeSort::Footprint => "footprint",
+            HomeSort::Resident => "resident",
+            HomeSort::Cpu => "cpu",
+            HomeSort::Name => "name",
+            HomeSort::Kind => "kind",
+            HomeSort::State => "state",
+            HomeSort::Tag => "tag",
+            HomeSort::Members => "members",
+            HomeSort::Gpu => "gpu",
+            HomeSort::Swapped => "swapped",
+            HomeSort::Idle => "idle",
+            HomeSort::Reclaim => "reclaim",
+            HomeSort::Age => "age",
+            HomeSort::Duty => "duty",
+            HomeSort::Rent => "rent",
+            HomeSort::Stale => "stale",
+        }
     }
 
     /// The time metric of a time sort.
@@ -395,9 +488,15 @@ impl HomeSort {
         match self {
             HomeSort::Rank => "rank",
             HomeSort::Footprint => "memory",
+            HomeSort::Resident => "resident",
             HomeSort::Cpu => "cpu",
             HomeSort::Name => "name",
+            HomeSort::Kind => "kind",
+            HomeSort::State => "state",
+            HomeSort::Tag => "tag",
+            HomeSort::Members => "members",
             HomeSort::Gpu => "gpu",
+            HomeSort::Swapped => "swapped",
             HomeSort::Idle => "idle",
             HomeSort::Reclaim => "reclaim",
             HomeSort::Age => "age",
@@ -412,15 +511,102 @@ impl HomeSort {
 pub enum ProcSort {
     Footprint,
     Resident,
+    NonResident,
+    Gpu,
+    Swapped,
     Cpu,
     Pid,
     Name,
+    Group,
+    State,
+    Idle,
     /// Oldest first.
     Age,
     /// Least CPU time per hour of life first.
     Duty,
     /// Most idle rent (GiB-hours) first.
     Rent,
+    User,
+    Cmdline,
+}
+
+impl ProcSort {
+    pub fn parse(s: &str) -> Option<ProcSort> {
+        Some(match s.to_lowercase().as_str() {
+            "footprint" | "mem" | "memory" => ProcSort::Footprint,
+            "resident" | "res" | "rss" => ProcSort::Resident,
+            "non_resident" | "non-res" | "nonres" => ProcSort::NonResident,
+            "gpu" => ProcSort::Gpu,
+            "swapped" | "swap" => ProcSort::Swapped,
+            "cpu" => ProcSort::Cpu,
+            "pid" => ProcSort::Pid,
+            "name" => ProcSort::Name,
+            "group" => ProcSort::Group,
+            "state" => ProcSort::State,
+            "idle" => ProcSort::Idle,
+            "age" | "uptime" | "oldest" => ProcSort::Age,
+            "duty" | "duty-cycle" => ProcSort::Duty,
+            "rent" | "idle-rent" => ProcSort::Rent,
+            "user" => ProcSort::User,
+            "cmdline" | "command" => ProcSort::Cmdline,
+            _ => return None,
+        })
+    }
+
+    pub fn default_asc(self) -> bool {
+        matches!(
+            self,
+            ProcSort::Pid
+                | ProcSort::Name
+                | ProcSort::Group
+                | ProcSort::State
+                | ProcSort::Duty
+                | ProcSort::User
+                | ProcSort::Cmdline
+        )
+    }
+
+    pub fn col_id(self) -> &'static str {
+        match self {
+            ProcSort::Footprint => "footprint",
+            ProcSort::Resident => "resident",
+            ProcSort::NonResident => "non_resident",
+            ProcSort::Gpu => "gpu",
+            ProcSort::Swapped => "swapped",
+            ProcSort::Cpu => "cpu",
+            ProcSort::Pid => "pid",
+            ProcSort::Name => "name",
+            ProcSort::Group => "group",
+            ProcSort::State => "state",
+            ProcSort::Idle => "idle",
+            ProcSort::Age => "age",
+            ProcSort::Duty => "duty",
+            ProcSort::Rent => "rent",
+            ProcSort::User => "user",
+            ProcSort::Cmdline => "cmdline",
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ProcSort::Footprint => "footprint",
+            ProcSort::Resident => "resident",
+            ProcSort::NonResident => "non-res",
+            ProcSort::Gpu => "gpu",
+            ProcSort::Swapped => "swapped",
+            ProcSort::Cpu => "cpu",
+            ProcSort::Pid => "pid",
+            ProcSort::Name => "name",
+            ProcSort::Group => "group",
+            ProcSort::State => "state",
+            ProcSort::Idle => "idle",
+            ProcSort::Age => "age",
+            ProcSort::Duty => "duty",
+            ProcSort::Rent => "rent",
+            ProcSort::User => "user",
+            ProcSort::Cmdline => "command",
+        }
+    }
 }
 
 /// What the Timeline view draws (`v` cycles): the scrubbable ranked list, lifelines, or memory strata.
@@ -518,6 +704,17 @@ pub const COMMANDS: &[(&str, &str)] = &[
     ("headroom", "can I load SIZE now? e.g. :headroom 13G"),
     ("why", "why is it slow / under pressure"),
     ("pin", "pin an entity: :pin sd-server"),
+    ("clean", "open 9 Clean checkbox cleaner (or :clean [analyze | aggressive])"),
+    ("tools", "open 0 Tools hub (Startup, Model Slimmer, Flight Recorder, Guard, Doctor…)"),
+    ("startup", "open Startup & Login Bloat Manager inside TUI"),
+    ("slim", "open Smart Model Slimmer & Hardware Fit Advisor"),
+    ("vms", "open VM RAM Shrinker & Browser/Electron Helper Breakdown"),
+    ("browsers", "open Browser & Electron Helper Sub-Role Breakdown"),
+    ("last-oom", "open Post-Mortem 15m OOM Flight Recorder"),
+    ("reserve", "manage cross-agent memory leases: :reserve [8G | release ID | clear]"),
+    ("guard", "toggle Pressure Guard watchdog: :guard [on | off | auto]"),
+    ("stale", "open Staleness, Leftovers & Duplicates inspector"),
+    ("doctor", "open System & Source Doctor inside TUI"),
     ("mute", "mute an entity: :mute chrome"),
     ("rename", "rename the selected entity"),
     ("mode", "pin a mode: :mode pressure | auto"),
@@ -606,6 +803,8 @@ pub fn fkey_label(action: &str) -> &'static str {
         "view:timeline" => "Timeline",
         "view:map" => "Map",
         "view:network" => "Net",
+        "view:clean" => "Clean",
+        "view:tools" => "Tools",
         "pivot" => "GroupBy",
         "timeline-mode" => "Mode",
         "headline-action" => "Action",
@@ -698,6 +897,9 @@ const DEFAULT_HINTS: &[(&str, &str)] = &[
 
 /// Double-click window.
 const DOUBLE_CLICK_MS: u64 = 400;
+
+/// Status line while the tab row has the keyboard.
+const TABS_HINT: &str = "tabs: ← → switch views · ↓ or enter back to the list";
 /// After this long without exiting, a SIGTERM target gets the SIGKILL offer hint.
 const KILL_OFFER_AFTER_MS: u64 = 5_000;
 /// Sparkline points kept per group.
@@ -794,6 +996,63 @@ pub fn listener_key(l: &oomtop_core::net::Listener) -> String {
         l.owner.pid,
         l.path.as_deref().unwrap_or("")
     )
+}
+
+/// Typed option comparator with `None` always last (`NULLS LAST`) regardless of direction.
+fn cmp_opt_ord<T: Ord>(a: Option<T>, b: Option<T>, asc: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (a, b) {
+        (Some(x), Some(y)) => {
+            if asc {
+                x.cmp(&y)
+            } else {
+                y.cmp(&x)
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// Typed `f64` comparator with `None` / NaN always last (`NULLS LAST`).
+fn cmp_opt_f64(a: Option<f64>, b: Option<f64>, asc: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let clean = |v: Option<f64>| v.filter(|x| x.is_finite());
+    match (clean(a), clean(b)) {
+        (Some(x), Some(y)) => {
+            let o = x.partial_cmp(&y).unwrap_or(Ordering::Equal);
+            if asc {
+                o
+            } else {
+                o.reverse()
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
+}
+
+/// Case-insensitive string comparator with empty / `"-"` values always last (`NULLS LAST`).
+fn cmp_nonempty_str(a: &str, b: &str, asc: bool) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let norm = |s: &str| {
+        let t = s.trim();
+        (!t.is_empty() && t != "-").then(|| t.to_lowercase())
+    };
+    match (norm(a), norm(b)) {
+        (Some(x), Some(y)) => {
+            if asc {
+                x.cmp(&y)
+            } else {
+                y.cmp(&x)
+            }
+        }
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
 }
 
 /// Order of two time-metric values (SPEC §5): larger first except `duty` (least used first); unknown last.
@@ -923,7 +1182,13 @@ pub struct App {
     pub ranked: Vec<RankedRow>,
     pub parts: HashMap<String, ScoreParts>,
     pub home_sort: HomeSort,
+    pub home_sort_asc: bool,
     pub proc_sort: ProcSort,
+    pub proc_sort_asc: bool,
+    pub model_sort: Option<(String, bool)>,
+    pub sandbox_sort: Option<(String, bool)>,
+    pub net_sort: Option<(String, bool)>,
+    pub clean_sort: (String, bool),
     group_idx: HashMap<String, usize>,
     proc_idx: HashMap<ProcId, usize>,
     first_seen: HashMap<String, u64>,
@@ -962,6 +1227,10 @@ pub struct App {
     pub details_scroll_row: Option<RowKey>,
     /// Last scroll position that still shows new details rows (set by the renderer).
     pub details_max_scroll: Cell<usize>,
+    /// The tab row has the keyboard (up from the first row): left/right switch views, down returns.
+    pub tabs_focus: bool,
+    /// `general.show_system`: system groups and protected processes are listed (`.` toggles).
+    pub show_system: bool,
     pub focus: Option<RowKey>,
     pub compare: Option<(RowKey, Option<RowKey>)>,
     pub input: Option<Input>,
@@ -1049,6 +1318,21 @@ pub struct App {
     pub glide: Option<Glide>,
     /// Clock of the frame being drawn (input clock ms), set by the loop before each draw.
     pub frame_ms: Cell<Option<u64>>,
+    /// Adapter-native graceful actions per group id (e.g. Ollama unload, Docker stop).
+    graceful: HashMap<String, Vec<String>>,
+    /// True when the key currently handled by `on_key` is the literal Up arrow (`"up"`), so `k` at row 0
+    /// does not accidentally focus the tab bar and hijack `h`/`l`.
+    last_key_is_up: bool,
+    /// Host toolkit snapshot (Disk caches, VMs, Startup items, Slimmer, Flight Recorder, Reservations, Guard, Doctor).
+    pub toolkit_data: crate::toolkit::ToolkitData,
+    /// Checked item IDs (`ram:...`, `disk:...`, `vm:...`) in `9 Clean`.
+    pub clean_checked: HashSet<String>,
+    /// Item IDs already seen once by `9 Clean` (so newly discovered safe items auto-check once without overriding user unchecks).
+    clean_seen: HashSet<String>,
+    /// Active scope in `9 Clean` (`Safe` vs `Aggressive`).
+    pub clean_scope: oomtop_core::clean::CleanScope,
+    /// Currently opened tool inside `0 Tools` (`None` = hub index).
+    pub active_tool: Option<crate::toolkit::ToolKind>,
 }
 
 impl App {
@@ -1085,7 +1369,13 @@ impl App {
             ranked: Vec::new(),
             parts: HashMap::new(),
             home_sort: HomeSort::Rank,
+            home_sort_asc: false,
             proc_sort: ProcSort::Footprint,
+            proc_sort_asc: false,
+            model_sort: None,
+            sandbox_sort: None,
+            net_sort: None,
+            clean_sort: ("recover".into(), false),
             group_idx: HashMap::new(),
             proc_idx: HashMap::new(),
             first_seen: HashMap::new(),
@@ -1112,6 +1402,8 @@ impl App {
             details_scroll: 0,
             details_scroll_row: None,
             details_max_scroll: Cell::new(0),
+            tabs_focus: false,
+            show_system: true,
             focus: None,
             compare: None,
             input: None,
@@ -1163,6 +1455,13 @@ impl App {
             glide_allowed: false,
             glide: None,
             frame_ms: Cell::new(None),
+            graceful: HashMap::new(),
+            last_key_is_up: false,
+            toolkit_data: crate::toolkit::ToolkitData::default(),
+            clean_checked: HashSet::new(),
+            clean_seen: HashSet::new(),
+            clean_scope: oomtop_core::clean::CleanScope::Safe,
+            active_tool: None,
         };
         app.apply_config(cfg);
         app
@@ -1176,6 +1475,11 @@ impl App {
         self.motion = cfg.appearance.motion;
         self.sparklines = cfg.appearance.sparklines;
         self.compact_density = cfg.appearance.density == oomtop_config::model::Density::Compact;
+        if self.show_system != cfg.general.show_system {
+            self.show_system = cfg.general.show_system;
+            self.rank_home();
+            self.rebuild_rows();
+        }
         self.header_rows = cfg.appearance.header.clone();
         self.aliases = cfg.aliases.clone();
         self.views = cfg.views.clone();
@@ -1196,6 +1500,11 @@ impl App {
                 self.protect.protected_names.push(n);
             }
         }
+    }
+
+    /// Updates the adapter-native graceful actions available per group id (e.g. Ollama unload, Docker stop).
+    pub fn set_graceful(&mut self, map: HashMap<String, Vec<String>>) {
+        self.graceful = map;
     }
 
     /// Adopts the active keymap: the `?` help lines and the key shown next to each action in the footer and
@@ -1262,15 +1571,15 @@ impl App {
                 .and_then(HomeSort::parse)
             {
                 self.home_sort = sort;
+                self.home_sort_asc = sort.default_asc();
             }
-            if let Some(sort) = l.process_columns().and_then(|c| c.sort.as_deref()) {
-                self.proc_sort = match sort {
-                    "cpu" => ProcSort::Cpu,
-                    "name" => ProcSort::Name,
-                    "pid" => ProcSort::Pid,
-                    "resident" => ProcSort::Resident,
-                    _ => ProcSort::Footprint,
-                };
+            if let Some(sort) = l
+                .process_columns()
+                .and_then(|c| c.sort.as_deref())
+                .and_then(ProcSort::parse)
+            {
+                self.proc_sort = sort;
+                self.proc_sort_asc = sort.default_asc();
             }
         }
         self.layout = layout;
@@ -1347,7 +1656,8 @@ impl App {
                 let sb = self.snapshot.sandboxes.iter().find(|s| s.id == *id)?;
                 sb.host_pids.first().and_then(|p| self.snapshot.group_of(*p))
             }
-            RowKey::ReclaimAll | RowKey::Bucket(_) => None,
+            RowKey::ReclaimAll | RowKey::Bucket(_) | RowKey::ToolHub(_) | RowKey::ToolItem(_) => None,
+            RowKey::CleanItem(id) => id.strip_prefix("ram:").and_then(|gid| self.group(gid)),
             RowKey::Listener(k) => self
                 .listener(k)
                 .and_then(|l| l.group_id.as_deref())
@@ -1675,6 +1985,26 @@ impl App {
         .with_process_times(p)
     }
 
+    /// Hidden by `general.show_system = false`: system groups and protected processes. A filter shows what
+    /// it matches regardless (`kind:system` must not come back empty), and a pinned group always shows.
+    pub fn hidden_as_system(&self, g: &Group) -> bool {
+        !self.show_system
+            && self.filter_expr.is_none()
+            && (g.kind == GroupKind::System || g.protected)
+            && !self.pinned.contains(&g.fingerprint)
+    }
+
+    /// Groups hidden as system and the memory they hold (for the list rule: hidden, not gone).
+    pub fn hidden_system(&self) -> (usize, u64) {
+        self.snapshot
+            .groups
+            .iter()
+            .filter(|g| self.hidden_as_system(g))
+            .fold((0, 0), |(n, b), g| {
+                (n + 1, b + g.totals.footprint.value.unwrap_or(0))
+            })
+    }
+
     fn matches_filter_group(&self, g: &Group) -> bool {
         match &self.filter_expr {
             Some(e) => eval(e, &self.entity_view(g)),
@@ -1765,13 +2095,14 @@ impl App {
             .into_iter()
             .filter(|(id, _)| {
                 self.group(id)
-                    .map(|g| self.matches_filter_group(g))
+                    .map(|g| self.matches_filter_group(g) && !self.hidden_as_system(g))
                     .unwrap_or(false)
             })
             .map(|(id, p)| (id, p.total))
             .collect();
+        let asc = self.home_sort_asc;
         match self.home_sort {
-            HomeSort::Rank => {
+            HomeSort::Rank if !asc => {
                 let sel_group = self.selected_key.as_ref().and_then(|k| match k {
                     RowKey::Group(id) | RowKey::Member(id, _) => Some(id.clone()),
                     _ => None,
@@ -1783,10 +2114,32 @@ impl App {
                     }
                 }
             }
+            HomeSort::Rank => {
+                scored.sort_by(|(a, sa), (b, sb)| {
+                    cmp_opt_f64(Some(*sa), Some(*sb), true).then_with(|| a.cmp(b))
+                });
+                self.ranked = scored
+                    .into_iter()
+                    .map(|(id, score)| RankedRow {
+                        id,
+                        score,
+                        moved: false,
+                    })
+                    .collect();
+            }
             other if other.time_metric().is_some() => {
                 let m = other.time_metric().unwrap_or(TimeMetric::Age);
-                let val = |id: &str| self.group(id).and_then(|g| m.of_group(g));
-                scored.sort_by(|(a, _), (b, _)| cmp_time(m, val(a), val(b)).then(a.cmp(b)));
+                let val = |id: &str| {
+                    self.group(id).and_then(|g| {
+                        let v = m.of_group(g)?;
+                        if m == TimeMetric::Stale && v <= 0.0 {
+                            None
+                        } else {
+                            Some(v)
+                        }
+                    })
+                };
+                scored.sort_by(|(a, _), (b, _)| cmp_opt_f64(val(a), val(b), asc).then_with(|| a.cmp(b)));
                 self.ranked = scored
                     .into_iter()
                     .map(|(id, score)| RankedRow {
@@ -1797,33 +2150,71 @@ impl App {
                     .collect();
             }
             other => {
-                let key = |id: &str| -> (i64, String) {
-                    let g = self.group(id);
-                    match other {
-                        HomeSort::Footprint => (
-                            -(g.and_then(|g| g.totals.footprint.value).unwrap_or(0) as i64),
-                            id.to_string(),
+                scored.sort_by(|(a, _), (b, _)| {
+                    let ga = self.group(a);
+                    let gb = self.group(b);
+                    let ord = match other {
+                        HomeSort::Footprint => cmp_opt_ord(
+                            ga.and_then(|g| g.totals.footprint.value),
+                            gb.and_then(|g| g.totals.footprint.value),
+                            asc,
                         ),
-                        HomeSort::Cpu => (
-                            -(g.and_then(|g| g.totals.cpu_pct.value).unwrap_or(0.0) * 100.0) as i64,
-                            id.to_string(),
+                        HomeSort::Resident => cmp_opt_ord(
+                            ga.and_then(|g| g.totals.resident.value),
+                            gb.and_then(|g| g.totals.resident.value),
+                            asc,
                         ),
-                        HomeSort::Gpu => (
-                            -(g.and_then(|g| g.totals.gpu.value).unwrap_or(0) as i64),
-                            id.to_string(),
+                        HomeSort::Cpu => cmp_opt_f64(
+                            ga.and_then(|g| g.totals.cpu_pct.value),
+                            gb.and_then(|g| g.totals.cpu_pct.value),
+                            asc,
                         ),
-                        HomeSort::Idle => (
-                            -(g.and_then(|g| g.idle_for_s).unwrap_or(0) as i64),
-                            id.to_string(),
+                        HomeSort::Gpu => cmp_opt_ord(
+                            ga.and_then(|g| g.totals.gpu.value),
+                            gb.and_then(|g| g.totals.gpu.value),
+                            asc,
                         ),
-                        HomeSort::Reclaim => (
-                            -(g.and_then(|g| g.reclaim_gain.value).unwrap_or(0) as i64),
-                            id.to_string(),
+                        HomeSort::Swapped => cmp_opt_ord(
+                            ga.and_then(|g| g.totals.swapped.value),
+                            gb.and_then(|g| g.totals.swapped.value),
+                            asc,
                         ),
-                        _ => (0, g.map(|g| g.label.to_lowercase()).unwrap_or_default()),
-                    }
-                };
-                scored.sort_by_key(|(id, _)| key(id));
+                        HomeSort::Idle => {
+                            cmp_opt_ord(ga.and_then(|g| g.idle_for_s), gb.and_then(|g| g.idle_for_s), asc)
+                        }
+                        HomeSort::Reclaim => cmp_opt_ord(
+                            ga.and_then(|g| g.reclaim_gain.value),
+                            gb.and_then(|g| g.reclaim_gain.value),
+                            asc,
+                        ),
+                        HomeSort::Members => cmp_opt_ord(
+                            ga.map(|g| g.totals.process_count),
+                            gb.map(|g| g.totals.process_count),
+                            asc,
+                        ),
+                        HomeSort::Kind => cmp_nonempty_str(
+                            ga.map(|g| g.kind.alias()).unwrap_or(""),
+                            gb.map(|g| g.kind.alias()).unwrap_or(""),
+                            asc,
+                        ),
+                        HomeSort::State => cmp_opt_ord(
+                            ga.and_then(|g| self.group_state_sort_key(g)),
+                            gb.and_then(|g| self.group_state_sort_key(g)),
+                            asc,
+                        ),
+                        HomeSort::Tag => cmp_opt_ord(
+                            ga.and_then(|g| self.group_tag_sort_key(g)),
+                            gb.and_then(|g| self.group_tag_sort_key(g)),
+                            asc,
+                        ),
+                        _ => {
+                            let la = ga.map(|g| self.label(g)).unwrap_or_default();
+                            let lb = gb.map(|g| self.label(g)).unwrap_or_default();
+                            cmp_nonempty_str(&la, &lb, asc)
+                        }
+                    };
+                    ord.then_with(|| a.cmp(b))
+                });
                 self.ranked = scored
                     .into_iter()
                     .map(|(id, score)| RankedRow {
@@ -2031,6 +2422,7 @@ impl App {
         let avail = self.headroom.available_now.value;
         let mut msgs = Vec::new();
         let proc_idx = &self.proc_idx;
+        let graceful = &self.graceful;
         let fmt = self.fmt.clone();
         let again = match self.key_for("stop") {
             Some(k) => format!("press {k} again"),
@@ -2049,6 +2441,19 @@ impl App {
                         format!("{} exited ({e}; freed memory not yet visible)", p.target.label)
                     }
                     _ => format!("{} exited", p.target.label),
+                });
+                false
+            } else if p.target.kind == ActionKind::Graceful
+                && now > p.sent_ms
+                && !graceful.contains_key(&p.target.group_id)
+            {
+                let freed = match (p.available_before, avail) {
+                    (Some(b), Some(a)) if a > b => Some(a - b),
+                    _ => None,
+                };
+                msgs.push(match freed {
+                    Some(f) => format!("{} unloaded — freed {}", p.target.label, fmt.bytes(f)),
+                    None => format!("{} unloaded", p.target.label),
                 });
                 false
             } else {
@@ -2150,42 +2555,92 @@ impl App {
                         Some(e) => eval(e, &self.process_view(p)),
                         None => true,
                     })
+                    .filter(|p| {
+                        !self
+                            .snapshot
+                            .group_of(p.id)
+                            .is_some_and(|g| self.hidden_as_system(g))
+                    })
                     .collect();
-                match self.proc_sort {
-                    ProcSort::Footprint => procs.sort_by_key(|p| {
-                        (
-                            std::cmp::Reverse(p.mem.footprint_or_pss.value.unwrap_or(0)),
-                            p.id.pid,
-                        )
-                    }),
-                    ProcSort::Resident => procs
-                        .sort_by_key(|p| (std::cmp::Reverse(p.mem.resident.value.unwrap_or(0)), p.id.pid)),
-                    ProcSort::Cpu => procs.sort_by(|a, b| {
-                        b.cpu_pct
-                            .value
-                            .unwrap_or(0.0)
-                            .partial_cmp(&a.cpu_pct.value.unwrap_or(0.0))
-                            .unwrap_or(std::cmp::Ordering::Equal)
-                            .then(a.id.pid.cmp(&b.id.pid))
-                    }),
-                    ProcSort::Pid => procs.sort_by_key(|p| p.id.pid),
-                    ProcSort::Age | ProcSort::Duty | ProcSort::Rent => {
-                        let m = match self.proc_sort {
-                            ProcSort::Age => TimeMetric::Age,
-                            ProcSort::Duty => TimeMetric::Duty,
-                            _ => TimeMetric::Rent,
-                        };
-                        procs.sort_by(|a, b| {
-                            cmp_time(m, process_time(a, m), process_time(b, m)).then(a.id.pid.cmp(&b.id.pid))
-                        })
-                    }
-                    ProcSort::Name => procs.sort_by(|a, b| {
-                        a.name
-                            .to_lowercase()
-                            .cmp(&b.name.to_lowercase())
-                            .then(a.id.pid.cmp(&b.id.pid))
-                    }),
-                }
+                let asc = self.proc_sort_asc;
+                let ps = self.proc_sort;
+                procs.sort_by(|a, b| {
+                    let ord = match ps {
+                        ProcSort::Footprint => {
+                            cmp_opt_ord(a.mem.footprint_or_pss.value, b.mem.footprint_or_pss.value, asc)
+                        }
+                        ProcSort::Resident => cmp_opt_ord(a.mem.resident.value, b.mem.resident.value, asc),
+                        ProcSort::NonResident => {
+                            cmp_opt_ord(a.mem.non_resident_est.value, b.mem.non_resident_est.value, asc)
+                        }
+                        ProcSort::Gpu => cmp_opt_ord(a.mem.gpu.value, b.mem.gpu.value, asc),
+                        ProcSort::Swapped => cmp_opt_ord(a.mem.swapped.value, b.mem.swapped.value, asc),
+                        ProcSort::Cpu => cmp_opt_f64(a.cpu_pct.value, b.cpu_pct.value, asc),
+                        ProcSort::Pid => {
+                            if asc {
+                                a.id.pid.cmp(&b.id.pid)
+                            } else {
+                                b.id.pid.cmp(&a.id.pid)
+                            }
+                        }
+                        ProcSort::Name => cmp_nonempty_str(&a.name, &b.name, asc),
+                        ProcSort::Group => {
+                            let ga = self
+                                .snapshot
+                                .group_of(a.id)
+                                .map(|g| self.label(g))
+                                .unwrap_or_default();
+                            let gb = self
+                                .snapshot
+                                .group_of(b.id)
+                                .map(|g| self.label(g))
+                                .unwrap_or_default();
+                            cmp_nonempty_str(&ga, &gb, asc)
+                        }
+                        ProcSort::State => {
+                            let sw = |s: ProcState| match s {
+                                ProcState::Running => "running",
+                                ProcState::Sleeping => "sleeping",
+                                ProcState::Idle => "idle",
+                                ProcState::Stopped => "suspended",
+                                ProcState::Zombie => "zombie",
+                                ProcState::Unknown => "",
+                            };
+                            cmp_nonempty_str(sw(a.state), sw(b.state), asc)
+                        }
+                        ProcSort::Idle => cmp_opt_ord(
+                            a.idle_for_s.value.filter(|&s| s >= 60),
+                            b.idle_for_s.value.filter(|&s| s >= 60),
+                            asc,
+                        ),
+                        ProcSort::Age => cmp_opt_f64(
+                            process_time(a, TimeMetric::Age),
+                            process_time(b, TimeMetric::Age),
+                            asc,
+                        ),
+                        ProcSort::Duty => cmp_opt_f64(
+                            process_time(a, TimeMetric::Duty),
+                            process_time(b, TimeMetric::Duty),
+                            asc,
+                        ),
+                        ProcSort::Rent => cmp_opt_f64(
+                            process_time(a, TimeMetric::Rent),
+                            process_time(b, TimeMetric::Rent),
+                            asc,
+                        ),
+                        ProcSort::User => {
+                            let ua = a.user.as_deref().unwrap_or("");
+                            let ub = b.user.as_deref().unwrap_or("");
+                            cmp_nonempty_str(ua, ub, asc)
+                        }
+                        ProcSort::Cmdline => {
+                            let ca = a.cmdline.join(" ");
+                            let cb = b.cmdline.join(" ");
+                            cmp_nonempty_str(&ca, &cb, asc)
+                        }
+                    };
+                    ord.then_with(|| a.id.pid.cmp(&b.id.pid))
+                });
                 if self.proc_tree {
                     rows.extend(process_tree(&procs).into_iter().map(|(depth, id)| Row {
                         key: RowKey::Proc(id),
@@ -2201,14 +2656,116 @@ impl App {
                 }
             }
             View::Models => {
-                rows.extend(self.snapshot.model_servers.iter().map(|m| Row {
+                let mut models: Vec<&oomtop_core::ModelServer> = self.snapshot.model_servers.iter().collect();
+                if let Some((col, asc)) = &self.model_sort {
+                    let asc = *asc;
+                    models.sort_by(|a, b| {
+                        let mem_of = |m: &oomtop_core::ModelServer| {
+                            m.group_id
+                                .as_deref()
+                                .and_then(|gid| self.group(gid))
+                                .and_then(|g| g.totals.footprint.value)
+                        };
+                        let weights_of = |m: &oomtop_core::ModelServer| -> Option<u64> {
+                            let sum: u64 = m.models.iter().filter_map(|x| x.weights_bytes.value).sum();
+                            (sum > 0).then_some(sum)
+                        };
+                        let kv_of = |m: &oomtop_core::ModelServer| -> Option<u64> {
+                            let v: Vec<u64> = m.models.iter().filter_map(|x| x.kv_bytes.value).collect();
+                            (!v.is_empty()).then(|| v.iter().sum())
+                        };
+                        let ord = match col.as_str() {
+                            "kind" => {
+                                cmp_nonempty_str(&format!("{:?}", a.kind), &format!("{:?}", b.kind), asc)
+                            }
+                            "endpoint" => cmp_nonempty_str(
+                                a.endpoint.as_deref().unwrap_or(""),
+                                b.endpoint.as_deref().unwrap_or(""),
+                                asc,
+                            ),
+                            "models" => {
+                                let ma: Vec<&str> = a.models.iter().map(|x| x.name.as_str()).collect();
+                                let mb: Vec<&str> = b.models.iter().map(|x| x.name.as_str()).collect();
+                                cmp_nonempty_str(&ma.join(", "), &mb.join(", "), asc)
+                            }
+                            "weights" => cmp_opt_ord(weights_of(a), weights_of(b), asc),
+                            "kv" => cmp_opt_ord(kv_of(a), kv_of(b), asc),
+                            "device" => {
+                                let da = a
+                                    .models
+                                    .first()
+                                    .map(|x| format!("{:?}", x.device))
+                                    .unwrap_or_default();
+                                let db = b
+                                    .models
+                                    .first()
+                                    .map(|x| format!("{:?}", x.device))
+                                    .unwrap_or_default();
+                                cmp_nonempty_str(&da, &db, asc)
+                            }
+                            "speed" => cmp_opt_f64(a.tok_s.value, b.tok_s.value, asc),
+                            "job" => {
+                                let ja = match (&a.progress, a.busy.value) {
+                                    (Some(p), _) => p.label.as_str(),
+                                    (None, Some(true)) => "busy",
+                                    (None, Some(false)) => "idle",
+                                    _ => "",
+                                };
+                                let jb = match (&b.progress, b.busy.value) {
+                                    (Some(p), _) => p.label.as_str(),
+                                    (None, Some(true)) => "busy",
+                                    (None, Some(false)) => "idle",
+                                    _ => "",
+                                };
+                                cmp_nonempty_str(ja, jb, asc)
+                            }
+                            _ => cmp_opt_ord(mem_of(a), mem_of(b), asc),
+                        };
+                        ord.then_with(|| a.id.cmp(&b.id))
+                    });
+                }
+                rows.extend(models.into_iter().map(|m| Row {
                     key: RowKey::Model(m.id.clone()),
                     depth: 0,
                     moved: false,
                 }));
             }
             View::Sandboxes => {
-                rows.extend(self.snapshot.sandboxes.iter().map(|s| Row {
+                let mut boxes: Vec<&oomtop_core::Sandbox> = self.snapshot.sandboxes.iter().collect();
+                if let Some((col, asc)) = &self.sandbox_sort {
+                    let asc = *asc;
+                    boxes.sort_by(|a, b| {
+                        let host_of = |sb: &oomtop_core::Sandbox| -> Option<u64> {
+                            let vals: Vec<u64> = sb
+                                .host_pids
+                                .iter()
+                                .filter_map(|p| self.process(*p))
+                                .filter_map(|p| p.mem.footprint_or_pss.value)
+                                .collect();
+                            (!vals.is_empty()).then(|| vals.iter().sum())
+                        };
+                        let owner_of = |sb: &oomtop_core::Sandbox| -> String {
+                            sb.started_by_group
+                                .as_deref()
+                                .and_then(|gid| self.group(gid))
+                                .map(|g| self.label(g))
+                                .unwrap_or_default()
+                        };
+                        let ord = match col.as_str() {
+                            "kind" => {
+                                cmp_nonempty_str(&format!("{:?}", a.kind), &format!("{:?}", b.kind), asc)
+                            }
+                            "runtime" => cmp_nonempty_str(&a.runtime, &b.runtime, asc),
+                            "label" => cmp_nonempty_str(&a.label, &b.label, asc),
+                            "config" => cmp_opt_ord(a.configured_mem.value, b.configured_mem.value, asc),
+                            "guest" => cmp_opt_ord(a.guest_mem.value, b.guest_mem.value, asc),
+                            "started_by" => cmp_nonempty_str(&owner_of(a), &owner_of(b), asc),
+                            _ => cmp_opt_ord(host_of(a), host_of(b), asc),
+                        };
+                        ord.then_with(|| a.id.cmp(&b.id))
+                    });
+                }
+                rows.extend(boxes.into_iter().map(|s| Row {
                     key: RowKey::Sandbox(s.id.clone()),
                     depth: 0,
                     moved: false,
@@ -2291,6 +2848,37 @@ impl App {
                     moved: false,
                 }));
             }
+            View::Clean => {
+                self.sync_clean_checks();
+                for item in self.clean_catalog() {
+                    rows.push(Row {
+                        key: RowKey::CleanItem(item.id),
+                        depth: 0,
+                        moved: false,
+                    });
+                }
+            }
+            View::Tools => match self.active_tool {
+                None => {
+                    for kind in crate::toolkit::ToolKind::ALL {
+                        rows.push(Row {
+                            key: RowKey::ToolHub(kind),
+                            depth: 0,
+                            moved: false,
+                        });
+                    }
+                }
+                Some(tool) => {
+                    let count = self.tool_display_rows(tool).len();
+                    for idx in 0..count {
+                        rows.push(Row {
+                            key: RowKey::ToolItem(format!("{}:{idx}", tool.id())),
+                            depth: 0,
+                            moved: false,
+                        });
+                    }
+                }
+            },
         }
         self.start_glide(&rows);
         self.rows = rows;
@@ -2417,15 +3005,56 @@ impl App {
     /// Listeners in display order: reachable from other machines first (all interfaces, then a specific
     /// address), then loopback; by port within each. Keys as in [`listener_key`].
     pub fn listener_order(&self) -> Vec<String> {
-        // The order `oomtop ports` prints (core): exposed servers first, unix sockets last.
         let mut ls: Vec<&oomtop_core::net::Listener> = self.snapshot.net.listeners.iter().collect();
-        ls.sort_by_key(|l| {
-            (
-                l.display_rank(),
-                l.proto != oomtop_core::net::Proto::Tcp,
-                l.owner.pid,
-            )
-        });
+        if let Some((col, asc)) = &self.net_sort {
+            let asc = *asc;
+            ls.sort_by(|a, b| {
+                let port_of = |l: &oomtop_core::net::Listener| -> Option<u16> {
+                    (l.proto != oomtop_core::net::Proto::Unix).then_some(l.port)
+                };
+                let owner_of = |l: &oomtop_core::net::Listener| -> String {
+                    l.group_id
+                        .as_deref()
+                        .and_then(|gid| self.group(gid))
+                        .map(|g| self.label(g))
+                        .or_else(|| self.process(l.owner).map(|p| p.name.clone()))
+                        .unwrap_or_default()
+                };
+                let age_of = |l: &oomtop_core::net::Listener| -> Option<u64> {
+                    self.process(l.owner).and_then(|p| p.age_s.value)
+                };
+                let ord = match col.as_str() {
+                    "port" => cmp_opt_ord(port_of(a), port_of(b), asc),
+                    "proto" => cmp_nonempty_str(a.proto.as_str(), b.proto.as_str(), asc),
+                    "owner" => cmp_nonempty_str(&owner_of(a), &owner_of(b), asc),
+                    "scope" => cmp_nonempty_str(&format!("{:?}", a.scope), &format!("{:?}", b.scope), asc),
+                    "clients" => cmp_opt_ord(a.clients.value, b.clients.value, asc),
+                    "age" => cmp_opt_ord(age_of(a), age_of(b), asc),
+                    "role" => {
+                        let role_str = |r: oomtop_core::net::ServerRole| {
+                            if r == oomtop_core::net::ServerRole::Other {
+                                ""
+                            } else {
+                                r.as_str()
+                            }
+                        };
+                        cmp_nonempty_str(role_str(a.role), role_str(b.role), asc)
+                    }
+                    _ => a.display_rank().cmp(&b.display_rank()),
+                };
+                ord.then_with(|| a.owner.pid.cmp(&b.owner.pid))
+                    .then_with(|| a.port.cmp(&b.port))
+            });
+        } else {
+            // The order `oomtop ports` prints (core): exposed servers first, unix sockets last.
+            ls.sort_by_key(|l| {
+                (
+                    l.display_rank(),
+                    l.proto != oomtop_core::net::Proto::Tcp,
+                    l.owner.pid,
+                )
+            });
+        }
         ls.into_iter().map(listener_key).collect()
     }
 
@@ -2779,6 +3408,7 @@ impl App {
     /// One key through raw handling, then the keymap, then the headline action key.
     pub fn on_key(&mut self, key: &str, km: &Keymap) -> Option<Effect> {
         self.keystrokes = self.keystrokes.saturating_add(1);
+        self.last_key_is_up = key == "up";
         let (consumed, eff) = self.on_raw_key(key);
         if consumed {
             return eff;
@@ -2860,6 +3490,37 @@ impl App {
             }
             None => {}
         }
+        if self.tabs_focus {
+            if self.overlay.is_some() {
+                self.tabs_focus = false;
+            } else {
+                match key {
+                    "left" | "h" | "backtab" => {
+                        self.on_action("view:prev");
+                        self.tabs_focus = true;
+                        self.status = Some(TABS_HINT.into());
+                        return (true, None);
+                    }
+                    "right" | "l" | "tab" => {
+                        self.on_action("view:next");
+                        self.tabs_focus = true;
+                        self.status = Some(TABS_HINT.into());
+                        return (true, None);
+                    }
+                    "up" | "k" => return (true, None),
+                    "down" | "j" | "enter" | "esc" => {
+                        self.tabs_focus = false;
+                        self.status = None;
+                        return (true, None);
+                    }
+                    // any other key leaves the tab row and does what it always does
+                    _ => {
+                        self.tabs_focus = false;
+                        self.status = None;
+                    }
+                }
+            }
+        }
         if self.overlay.is_none() && self.focus.is_none() {
             let handled = match self.view {
                 View::Timeline if self.timeline_mode == TimelineMode::Strata => match key {
@@ -2883,6 +3544,8 @@ impl App {
                 },
                 View::Map => self.map_key(key),
                 View::Network => self.net_key(key),
+                View::Clean => self.clean_key(key),
+                View::Tools => self.tools_key(key),
                 _ => None,
             };
             if let Some(eff) = handled {
@@ -2962,9 +3625,11 @@ impl App {
         };
         match target {
             Some(k) => self.select_key(k),
-            // Not drawn yet, or at the edge: up/down still step through the list order.
+            // Not drawn yet, or at the edge: up/down still step through the list order; up off the top edge
+            // goes to the tab row.
             None => match d {
                 Dir::Up if self.map_nav.borrow().is_none() => self.move_sel(-1),
+                Dir::Up if self.last_key_is_up => self.focus_tabs(),
                 Dir::Down if self.map_nav.borrow().is_none() => self.move_sel(1),
                 _ => {}
             },
@@ -3247,6 +3912,35 @@ impl App {
             }
         }
         let c = self.confirm.take()?;
+        match c.origin {
+            ConfirmOrigin::CleanChecked => {
+                let (mut plan, disk_ids, vm_ids) = self.build_clean_checked_parts();
+                plan.confirmed = true;
+                return Some(Effect::CleanSweep {
+                    plan,
+                    disk_ids,
+                    vm_ids,
+                    aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+                });
+            }
+            ConfirmOrigin::DeleteSlimModel(idx) => {
+                if let Some(m) = self.toolkit_data.slim_models.get(idx) {
+                    return Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::DeleteModel {
+                        id: m.id.clone(),
+                    }));
+                }
+                return None;
+            }
+            ConfirmOrigin::ShrinkVm(idx) => {
+                if let Some(vm) = self.toolkit_data.vm_items.get(idx) {
+                    return Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::ShrinkVm {
+                        action_id: vm.action_id.clone(),
+                    }));
+                }
+                return None;
+            }
+            _ => {}
+        }
         let mut plan = c.plan;
         plan.confirmed = true;
         plan.confirmed_kill = plan.targets.iter().any(|t| t.kind == ActionKind::Kill);
@@ -3747,6 +4441,26 @@ impl App {
         let rest = args.join(" ");
         match name.as_str() {
             "" => None,
+            "clean" | "clean?" => {
+                let first = args.first().copied().unwrap_or("");
+                if name == "clean?" || matches!(first, "analyze" | "dry-run" | "?") {
+                    let scope = if args.contains(&"aggressive") {
+                        oomtop_core::clean::CleanScope::Aggressive
+                    } else {
+                        oomtop_core::clean::CleanScope::Safe
+                    };
+                    let lines = self.clean_analyze_lines(scope);
+                    self.overlay = Some(Overlay::Answer("Smart Clean — RAM Analysis".into(), lines));
+                } else {
+                    let scope = if matches!(first, "aggressive" | "all") {
+                        oomtop_core::clean::CleanScope::Aggressive
+                    } else {
+                        oomtop_core::clean::CleanScope::Safe
+                    };
+                    self.begin_clean_ram(scope);
+                }
+                None
+            }
             "reclaim" => {
                 self.set_view(View::Reclaim);
                 None
@@ -3906,12 +4620,84 @@ impl App {
             "settings" => self.on_action("settings"),
             "help" => self.on_action("help"),
             "quit" | "q" => Some(Effect::Quit),
-            "home" | "processes" | "models" | "sandboxes" | "timeline" | "map" | "network" | "ports" => {
+            "home" | "processes" | "models" | "sandboxes" | "timeline" | "map" | "network" | "ports"
+            | "tools" => {
+                if name == "tools" {
+                    self.active_tool = None;
+                }
                 if let Some(v) = View::from_action(&format!("view:{name}")) {
                     self.set_view(v);
                 }
+                if name == "tools" {
+                    return Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::Rescan {
+                        aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+                    }));
+                }
                 None
             }
+            "startup" => self.open_tool(crate::toolkit::ToolKind::Startup),
+            "slim" => self.open_tool(crate::toolkit::ToolKind::ModelSlimmer),
+            "vms" | "browsers" => self.open_tool(crate::toolkit::ToolKind::VmsAndBrowsers),
+            "last-oom" | "flight" => self.open_tool(crate::toolkit::ToolKind::FlightRecorder),
+            "stale" => self.open_tool(crate::toolkit::ToolKind::Stale),
+            "doctor" => self.open_tool(crate::toolkit::ToolKind::Doctor),
+            "reserve" => {
+                let sub = rest.trim();
+                if sub.is_empty() || sub == "list" {
+                    return self.open_tool(crate::toolkit::ToolKind::Reservations);
+                }
+                if sub == "clear" || sub == "release all" {
+                    return Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::ReleaseReservation {
+                        key: "all".into(),
+                    }));
+                }
+                if let Some(id) = sub.strip_prefix("release ") {
+                    return Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::ReleaseReservation {
+                        key: id.trim().to_string(),
+                    }));
+                }
+                match parse_bytes(sub) {
+                    Ok(bytes) if bytes > 0 => Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::Reserve {
+                        owner: "oomtop-tui".into(),
+                        bytes,
+                        gpu_bytes: if self.headroom.unified_memory { bytes } else { 0 },
+                        ttl_s: 120,
+                        note: "reserved from TUI".into(),
+                    })),
+                    _ => {
+                        self.status = Some("usage: :reserve [8G | release <id> | clear]".into());
+                        None
+                    }
+                }
+            }
+            "guard" => match rest.trim() {
+                "" => self.open_tool(crate::toolkit::ToolKind::PressureGuard),
+                "on" => {
+                    self.status = Some("Pressure Guard ON (desktop alerts armed)".into());
+                    Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::SetGuard {
+                        enabled: true,
+                        auto_unload: self.toolkit_data.guard_auto_unload,
+                    }))
+                }
+                "auto" => {
+                    self.status = Some("Pressure Guard ON + gentle auto-unload of idle models".into());
+                    Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::SetGuard {
+                        enabled: true,
+                        auto_unload: true,
+                    }))
+                }
+                "off" => {
+                    self.status = Some("Pressure Guard OFF".into());
+                    Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::SetGuard {
+                        enabled: false,
+                        auto_unload: false,
+                    }))
+                }
+                _ => {
+                    self.status = Some("usage: :guard [on | auto | off]".into());
+                    None
+                }
+            },
             "pivot" | "group-by" => {
                 match rest.trim() {
                     "" => self.cycle_pivot(),
@@ -3957,35 +4743,57 @@ impl App {
     }
 
     fn apply_sort(&mut self, what: &str) {
-        let w = what.to_lowercase();
-        let procs = self.view == View::Processes;
-        match w.as_str() {
-            "rank" => self.home_sort = HomeSort::Rank,
-            // keys both lists have: sort the one on screen, leave the other view's order alone
-            "footprint" | "mem" | "memory" if procs => self.proc_sort = ProcSort::Footprint,
-            "footprint" | "mem" | "memory" => self.home_sort = HomeSort::Footprint,
-            "cpu" if procs => self.proc_sort = ProcSort::Cpu,
-            "cpu" => self.home_sort = HomeSort::Cpu,
-            "name" if procs => self.proc_sort = ProcSort::Name,
-            "name" => self.home_sort = HomeSort::Name,
-            "gpu" => self.home_sort = HomeSort::Gpu,
-            "idle" => self.home_sort = HomeSort::Idle,
-            "reclaim" => self.home_sort = HomeSort::Reclaim,
-            "pid" => self.proc_sort = ProcSort::Pid,
-            "resident" | "rss" => self.proc_sort = ProcSort::Resident,
-            "age" if procs => self.proc_sort = ProcSort::Age,
-            "duty" if procs => self.proc_sort = ProcSort::Duty,
-            "rent" if procs => self.proc_sort = ProcSort::Rent,
-            "age" | "uptime" | "oldest" => self.home_sort = HomeSort::Age,
-            "duty" | "duty-cycle" => self.home_sort = HomeSort::Duty,
-            "rent" | "idle-rent" => self.home_sort = HomeSort::Rent,
-            "stale" | "staleness" => self.home_sort = HomeSort::Stale,
-            _ => {
-                self.status = Some(format!("unknown sort {what:?}"));
+        let parts: Vec<String> = what.split_whitespace().map(|s| s.to_lowercase()).collect();
+        let Some(w) = parts.first().map(String::as_str) else {
+            return;
+        };
+        let explicit_dir = match parts.get(1).map(String::as_str) {
+            Some("asc" | "up") => Some(true),
+            Some("desc" | "down") => Some(false),
+            Some(bad) => {
+                self.status = Some(format!("unknown sort direction {bad:?}: use asc or desc"));
                 return;
             }
+            None => None,
+        };
+        if self.view == View::Processes {
+            if let Some(ps) = ProcSort::parse(w) {
+                self.proc_sort = ps;
+                self.proc_sort_asc = explicit_dir.unwrap_or_else(|| ps.default_asc());
+                self.status = Some(format!(
+                    "sorted by {} ({})",
+                    ps.as_str(),
+                    if self.proc_sort_asc { "asc" } else { "desc" }
+                ));
+                self.rebuild_rows();
+                return;
+            }
+        } else if let Some(hs) = HomeSort::parse(w) {
+            self.home_sort = hs;
+            self.home_sort_asc = explicit_dir.unwrap_or_else(|| hs.default_asc());
+            self.status = Some(format!(
+                "sorted by {} ({})",
+                hs.as_str(),
+                if self.home_sort_asc { "asc" } else { "desc" }
+            ));
+            self.rank_state = RankState::new();
+            self.rank_home();
+            self.rebuild_rows();
+            return;
         }
-        self.status = Some(format!("sorted by {w}"));
+        // Fallback when e.g. `:sort pid` is typed on Home or `:sort rank` on Processes:
+        if let Some(ps) = ProcSort::parse(w) {
+            self.proc_sort = ps;
+            self.proc_sort_asc = explicit_dir.unwrap_or_else(|| ps.default_asc());
+            self.status = Some(format!("sorted by {w}"));
+        } else if let Some(hs) = HomeSort::parse(w) {
+            self.home_sort = hs;
+            self.home_sort_asc = explicit_dir.unwrap_or_else(|| hs.default_asc());
+            self.status = Some(format!("sorted by {w}"));
+        } else {
+            self.status = Some(format!("unknown sort {what:?}"));
+            return;
+        }
         self.rank_state = RankState::new();
         self.rank_home();
         self.rebuild_rows();
@@ -4109,6 +4917,12 @@ impl App {
         self.rebuild_rows();
     }
 
+    /// Gives the tab row the keyboard (up from the first row, like leaving a page for the browser's tabs).
+    fn focus_tabs(&mut self) {
+        self.tabs_focus = true;
+        self.status = Some(TABS_HINT.into());
+    }
+
     fn move_sel(&mut self, delta: isize) {
         if self.rows.is_empty() {
             return;
@@ -4190,6 +5004,14 @@ impl App {
                     Some(Overlay::Help)
                 };
                 self.help_scroll = 0;
+            }
+            "move:up"
+                if self.last_key_is_up
+                    && self.selected == 0
+                    && self.overlay.is_none()
+                    && self.focus.is_none() =>
+            {
+                self.focus_tabs()
             }
             "move:up" => self.move_sel(-1),
             "move:down" => self.move_sel(1),
@@ -4306,6 +5128,26 @@ impl App {
                 self.input = Some(Input::Rename(cur));
             }
             "undo" => return self.undo_last(),
+            "toggle-system" => {
+                self.show_system = !self.show_system;
+                self.rank_home();
+                self.rebuild_rows();
+                let key = self.key_or("toggle-system", ":toggle-system");
+                self.status = Some(if self.show_system {
+                    format!("showing system groups and protected processes ({key} hides them, saved)")
+                } else {
+                    let (n, b) = self.hidden_system();
+                    format!(
+                        "hid {n} system group{} ({}) — {key} shows them, saved; host totals still count them",
+                        if n == 1 { "" } else { "s" },
+                        self.fmt.bytes(b)
+                    )
+                });
+                return Some(Effect::SaveSetting {
+                    key: "general.show_system".into(),
+                    value: self.show_system.to_string(),
+                });
+            }
             "pin-mode" => {
                 if self.modes.is_pinned() {
                     self.modes.pin(None);
@@ -4385,11 +5227,10 @@ impl App {
                         ProcSort::Cpu => ProcSort::Resident,
                         ProcSort::Resident => ProcSort::Pid,
                         ProcSort::Pid => ProcSort::Name,
-                        ProcSort::Name | ProcSort::Age | ProcSort::Duty | ProcSort::Rent => {
-                            ProcSort::Footprint
-                        }
+                        _ => ProcSort::Footprint,
                     };
-                    self.status = Some(format!("sorted by {:?}", self.proc_sort).to_lowercase());
+                    self.proc_sort_asc = self.proc_sort.default_asc();
+                    self.status = Some(format!("sorted by {}", self.proc_sort.as_str()));
                 } else {
                     self.home_sort = match self.home_sort {
                         HomeSort::Rank => HomeSort::Footprint,
@@ -4397,7 +5238,8 @@ impl App {
                         HomeSort::Cpu => HomeSort::Name,
                         _ => HomeSort::Rank,
                     };
-                    self.status = Some(format!("sorted by {:?}", self.home_sort).to_lowercase());
+                    self.home_sort_asc = self.home_sort.default_asc();
+                    self.status = Some(format!("sorted by {}", self.home_sort.as_str()));
                     self.rank_state = RankState::new();
                     self.rank_home();
                 }
@@ -4704,6 +5546,13 @@ impl App {
             Some("A job is running.")
         } else if m.queue.value.unwrap_or(0) > 0 {
             Some("Requests are queued.")
+        } else if matches!(
+            m.kind,
+            oomtop_core::ModelServerKind::Ollama | oomtop_core::ModelServerKind::LmStudio
+        ) && m.status == oomtop_core::SourceStatus::Available
+            && m.models.is_empty()
+        {
+            None
         } else if m.busy.quality != Quality::Exact {
             Some("Idle state not confirmed by the server.")
         } else {
@@ -4717,9 +5566,1195 @@ impl App {
     fn build_confirm(&self, origin: ConfirmOrigin, row: Option<&RowKey>) -> Result<Confirm, String> {
         match origin {
             ConfirmOrigin::ReclaimAll => self.build_reclaim_all(),
+            ConfirmOrigin::CleanRam(scope) => self.build_clean_ram(scope),
+            ConfirmOrigin::CleanChecked => self.build_clean_checked(),
+            ConfirmOrigin::DeleteSlimModel(idx) => self.build_delete_slim_model(idx),
+            ConfirmOrigin::ShrinkVm(idx) => self.build_shrink_vm(idx),
             ConfirmOrigin::Stop => self.build_stop(row.ok_or("nothing selected")?),
             ConfirmOrigin::Suspend => self.build_suspend(row.ok_or("nothing selected")?),
         }
+    }
+
+    pub fn clean_ram_targets(
+        &self,
+        scope: oomtop_core::clean::CleanScope,
+    ) -> (
+        Vec<ActionTarget>,
+        Vec<String>,
+        oomtop_core::clean::RamCleanAnalysis,
+    ) {
+        let analysis = oomtop_core::clean::analyze_ram(&self.snapshot, &self.protect, scope);
+        let mut targets = Vec::new();
+        let mut refused = Vec::new();
+        for item in &analysis.items {
+            let Some(g) = self.group(&item.group_id) else {
+                continue;
+            };
+            if !self.matches_filter_group(g) {
+                continue;
+            }
+            let graceful = self
+                .graceful
+                .get(&g.id)
+                .filter(|a| !a.is_empty())
+                .map(|a| a.join("; "));
+            let kind = if graceful.is_some() {
+                ActionKind::Graceful
+            } else {
+                ActionKind::Terminate
+            };
+            match self.plan_for(g, kind) {
+                Ok(mut t) => {
+                    t.graceful = graceful;
+                    t.expected_gain = Some(item.gain);
+                    targets.push(t);
+                }
+                Err(e) => refused.push(e),
+            }
+        }
+        (targets, refused, analysis)
+    }
+
+    pub fn clean_analyze_lines(&self, scope: oomtop_core::clean::CleanScope) -> Vec<String> {
+        let (targets, _, analysis) = self.clean_ram_targets(scope);
+        let f = &self.fmt;
+        let tag = match scope {
+            oomtop_core::clean::CleanScope::Safe => "safe sweep",
+            oomtop_core::clean::CleanScope::Aggressive => "aggressive sweep",
+        };
+        if targets.is_empty() {
+            return vec![
+                format!("Smart Clean ({tag}): RAM is already clean — no orphans, abandoned servers or idle daemons."),
+                "Run `oomtop clean` in a terminal to also scan and clean unwanted disk caches & partial model downloads.".into(),
+            ];
+        }
+        let gain: u64 = targets.iter().filter_map(|t| t.expected_gain).sum();
+        let mut lines = vec![format!(
+            "Smart Clean ({tag}): ≈{} recoverable across {} process group{}",
+            f.bytes(gain),
+            targets.len(),
+            if targets.len() == 1 { "" } else { "s" }
+        )];
+        for cat in &analysis.categories {
+            lines.push(format!(
+                "[{}] {} — {} · ≈{}",
+                cat.category.as_str(),
+                cat.title,
+                cat.count,
+                f.bytes(cat.gain)
+            ));
+            for it in analysis
+                .items
+                .iter()
+                .filter(|i| i.category == cat.category && targets.iter().any(|t| t.group_id == i.group_id))
+            {
+                lines.push(format!(
+                    "  • {} (≈{}) — {}",
+                    it.label,
+                    f.bytes(it.gain),
+                    it.reason
+                ));
+            }
+        }
+        lines.push(
+            "Run `:clean` to confirm & clean RAM now, or `oomtop clean` in your shell for RAM + Disk caches."
+                .into(),
+        );
+        lines
+    }
+
+    fn build_clean_ram(&self, scope: oomtop_core::clean::CleanScope) -> Result<Confirm, String> {
+        let (targets, refused, _) = self.clean_ram_targets(scope);
+        if targets.is_empty() {
+            return Err(if refused.is_empty() {
+                "Smart Clean: RAM is already clean (run `oomtop clean` in a terminal for disk caches)".into()
+            } else {
+                refused.join("; ")
+            });
+        }
+        let gain: u64 = targets.iter().filter_map(|t| t.expected_gain).sum();
+        let mut names: Vec<&str> = targets
+            .iter()
+            .take(RECLAIM_NAMES)
+            .map(|t| t.label.as_str())
+            .collect();
+        let more = targets.len().saturating_sub(RECLAIM_NAMES);
+        let more_text = format!("+{more} more");
+        if more > 0 {
+            names.push(&more_text);
+        }
+        let question = format!(
+            "Smart Clean {} RAM group{} ({}; ≈{} freed)?",
+            targets.len(),
+            if targets.len() == 1 { "" } else { "s" },
+            names.join(", "),
+            self.fmt.bytes(gain)
+        );
+        let warnings: Vec<String> = targets
+            .iter()
+            .filter_map(|t| {
+                self.server_warning(&t.group_id)
+                    .map(|w| format!("{}: {w}", t.label))
+            })
+            .collect();
+        Ok(Confirm::new(
+            ActionPlan {
+                targets,
+                ..Default::default()
+            },
+            question,
+            &warnings.join(" "),
+            self.selected_row().map(|r| r.key.clone()),
+            ConfirmOrigin::CleanRam(scope),
+        ))
+    }
+
+    fn begin_clean_ram(&mut self, scope: oomtop_core::clean::CleanScope) {
+        self.set_view(View::Clean);
+        let row = self.selected_row().map(|r| r.key.clone());
+        match self.build_confirm(ConfirmOrigin::CleanRam(scope), row.as_ref()) {
+            Ok(mut c) => {
+                c.opened_ms = self.input_clock_ms;
+                self.overlay = None;
+                self.input = None;
+                self.rename_target = None;
+                self.palette.clear();
+                self.pending_chord = None;
+                self.confirm = Some(c);
+            }
+            Err(why) => self.status = Some(why),
+        }
+    }
+
+    // -----------------------------------------------------------------------------------------------------
+    // 9 Clean & 0 Tools Hub
+    // -----------------------------------------------------------------------------------------------------
+
+    /// Updates host toolkit state (Disk caches, VMs, Startup items, Slimmer, Flight Recorder, Reservations,
+    /// Guard, Doctor) and refreshes rows when viewing `Clean` or `Tools`.
+    pub fn set_toolkit_data(&mut self, data: crate::toolkit::ToolkitData) {
+        self.toolkit_data = data;
+        self.sync_clean_checks();
+        if matches!(self.view, View::Clean | View::Tools) {
+            self.rebuild_rows();
+        }
+    }
+
+    /// Unified catalog of cleanable RAM groups, Disk cache buckets, and shrinkable VMs for `9 Clean`.
+    pub fn clean_catalog(&self) -> Vec<CleanRowInfo> {
+        let mut out = Vec::new();
+        let (_, _, ram_analysis) = self.clean_ram_targets(self.clean_scope);
+        for it in &ram_analysis.items {
+            let safe_default = !matches!(
+                it.category,
+                oomtop_core::clean::RamCategory::StaleAgent
+                    | oomtop_core::clean::RamCategory::DuplicateInstance
+            );
+            let badge = match it.category {
+                oomtop_core::clean::RamCategory::Orphan => "RAM:orphan",
+                oomtop_core::clean::RamCategory::BrokenProcess => "RAM:broken",
+                oomtop_core::clean::RamCategory::Stopped => "RAM:frozen",
+                oomtop_core::clean::RamCategory::AbandonedServer => "RAM:server",
+                oomtop_core::clean::RamCategory::IdleModel => "RAM:model",
+                oomtop_core::clean::RamCategory::IdleDaemon => "RAM:daemon",
+                oomtop_core::clean::RamCategory::StaleAgent => "RAM:agent",
+                oomtop_core::clean::RamCategory::DuplicateInstance => "RAM:dup",
+            };
+            out.push(CleanRowInfo {
+                id: format!("ram:{}", it.group_id),
+                area: "RAM",
+                area_badge: badge.into(),
+                label: it.label.clone(),
+                bytes: it.gain,
+                safe_default,
+                reason: it.reason.clone(),
+            });
+        }
+        for d in &self.toolkit_data.disk_items {
+            if self.clean_scope == oomtop_core::clean::CleanScope::Safe && !d.safe_default {
+                continue;
+            }
+            out.push(CleanRowInfo {
+                id: format!("disk:{}", d.id),
+                area: "DISK",
+                area_badge: format!("DISK:{}", d.category),
+                label: d.label.clone(),
+                bytes: d.bytes,
+                safe_default: d.safe_default,
+                reason: format!("{} ({} files)", d.reason, d.files),
+            });
+        }
+        for vm in &self.toolkit_data.vm_items {
+            let gain = if vm.slack_bytes > 0 {
+                vm.slack_bytes
+            } else {
+                vm.host_footprint
+            };
+            out.push(CleanRowInfo {
+                id: format!("vm:{}", vm.action_id),
+                area: "VM",
+                area_badge: if vm.idle {
+                    "VM:idle".into()
+                } else {
+                    "VM:active".into()
+                },
+                label: vm.label.clone(),
+                bytes: gain,
+                safe_default: false,
+                reason: vm.reason.clone(),
+            });
+        }
+        let (col, asc) = (&self.clean_sort.0, self.clean_sort.1);
+        out.sort_by(|a, b| {
+            let ord = match col.as_str() {
+                "sel" => {
+                    let ca = self.clean_checked.contains(&a.id);
+                    let cb = self.clean_checked.contains(&b.id);
+                    if asc {
+                        ca.cmp(&cb)
+                    } else {
+                        cb.cmp(&ca)
+                    }
+                }
+                "area" => cmp_nonempty_str(&a.area_badge, &b.area_badge, asc),
+                "target" => cmp_nonempty_str(&a.label, &b.label, asc),
+                "why" => cmp_nonempty_str(&a.reason, &b.reason, asc),
+                _ => cmp_opt_ord(Some(a.bytes), Some(b.bytes), asc),
+            };
+            ord.then_with(|| a.id.cmp(&b.id))
+        });
+        out
+    }
+
+    fn group_state_sort_key(&self, g: &Group) -> Option<(u8, u64)> {
+        if let Some(m) = self
+            .snapshot
+            .model_servers
+            .iter()
+            .find(|m| m.group_id.as_deref() == Some(g.id.as_str()))
+        {
+            if m.busy.value == Some(true) {
+                return Some((0, 0));
+            }
+        }
+        if g.root
+            .and_then(|r| self.process(r))
+            .is_some_and(|p| p.state == ProcState::Stopped)
+        {
+            return Some((1, 0));
+        }
+        if g.orphan {
+            return Some((2, 0));
+        }
+        if g.idle {
+            return Some((3, u64::MAX - g.idle_for_s.unwrap_or(0)));
+        }
+        None
+    }
+
+    fn group_tag_sort_key(&self, g: &Group) -> Option<&'static str> {
+        if is_reclaim_candidate(g) {
+            Some("reclaimable")
+        } else if g.kind == GroupKind::Sandbox {
+            Some("sandbox")
+        } else if g.protected || g.kind == GroupKind::System {
+            Some("protected")
+        } else if g.is_self {
+            Some("this")
+        } else {
+            None
+        }
+    }
+
+    /// Returns `Some(ascending)` when `col_id` is currently the active sort column on `self.view`.
+    pub fn active_sort_for_col(&self, col_id: &str) -> Option<bool> {
+        match self.view {
+            View::Home => (self.home_sort.col_id() == col_id).then_some(self.home_sort_asc),
+            View::Processes => (self.proc_sort.col_id() == col_id).then_some(self.proc_sort_asc),
+            View::Models => self
+                .model_sort
+                .as_ref()
+                .filter(|(c, _)| c == col_id)
+                .map(|(_, asc)| *asc),
+            View::Sandboxes => self
+                .sandbox_sort
+                .as_ref()
+                .filter(|(c, _)| c == col_id)
+                .map(|(_, asc)| *asc),
+            View::Network => self
+                .net_sort
+                .as_ref()
+                .filter(|(c, _)| c == col_id)
+                .map(|(_, asc)| *asc),
+            View::Clean => (self.clean_sort.0 == col_id).then_some(self.clean_sort.1),
+            _ => None,
+        }
+    }
+
+    /// Clicks a column header on the active view: selects that column's typed sort (or flips asc/desc on repeat click).
+    pub fn click_sort_column(&mut self, col_id: &str) {
+        let dir_word = |asc: bool, ascii: bool| match (asc, ascii) {
+            (true, true) => "ascending ^",
+            (true, false) => "ascending ▲",
+            (false, true) => "descending v",
+            (false, false) => "descending ▼",
+        };
+        let ascii = self.ascii;
+        match self.view {
+            View::Home => {
+                if let Some(hs) = HomeSort::parse(col_id) {
+                    if self.home_sort == hs {
+                        self.home_sort_asc = !self.home_sort_asc;
+                    } else {
+                        self.home_sort = hs;
+                        self.home_sort_asc = hs.default_asc();
+                    }
+                    self.status = Some(format!(
+                        "sorted by {} ({})",
+                        hs.as_str(),
+                        dir_word(self.home_sort_asc, ascii)
+                    ));
+                    self.rank_state = RankState::new();
+                    self.rank_home();
+                    self.rebuild_rows();
+                }
+            }
+            View::Processes => {
+                if let Some(ps) = ProcSort::parse(col_id) {
+                    if self.proc_sort == ps {
+                        self.proc_sort_asc = !self.proc_sort_asc;
+                    } else {
+                        self.proc_sort = ps;
+                        self.proc_sort_asc = ps.default_asc();
+                    }
+                    self.status = Some(format!(
+                        "sorted by {} ({})",
+                        ps.as_str(),
+                        dir_word(self.proc_sort_asc, ascii)
+                    ));
+                    self.rebuild_rows();
+                }
+            }
+            View::Models => {
+                let default_asc = matches!(col_id, "kind" | "endpoint" | "models" | "device" | "job");
+                let next_asc = match &self.model_sort {
+                    Some((cur, asc)) if cur == col_id => !*asc,
+                    _ => default_asc,
+                };
+                self.model_sort = Some((col_id.to_string(), next_asc));
+                self.status = Some(format!(
+                    "sorted models by {col_id} ({})",
+                    dir_word(next_asc, ascii)
+                ));
+                self.rebuild_rows();
+            }
+            View::Sandboxes => {
+                let default_asc = matches!(col_id, "kind" | "runtime" | "label" | "started_by");
+                let next_asc = match &self.sandbox_sort {
+                    Some((cur, asc)) if cur == col_id => !*asc,
+                    _ => default_asc,
+                };
+                self.sandbox_sort = Some((col_id.to_string(), next_asc));
+                self.status = Some(format!(
+                    "sorted sandboxes by {col_id} ({})",
+                    dir_word(next_asc, ascii)
+                ));
+                self.rebuild_rows();
+            }
+            View::Network => {
+                let default_asc = matches!(col_id, "port" | "proto" | "owner" | "scope" | "role");
+                let next_asc = match &self.net_sort {
+                    Some((cur, asc)) if cur == col_id => !*asc,
+                    _ => default_asc,
+                };
+                self.net_sort = Some((col_id.to_string(), next_asc));
+                self.status = Some(format!(
+                    "sorted ports by {col_id} ({})",
+                    dir_word(next_asc, ascii)
+                ));
+                self.rebuild_rows();
+            }
+            View::Clean => {
+                let default_asc = matches!(col_id, "area" | "target" | "why");
+                let next_asc = if self.clean_sort.0 == col_id {
+                    !self.clean_sort.1
+                } else {
+                    default_asc
+                };
+                self.clean_sort = (col_id.to_string(), next_asc);
+                self.status = Some(format!(
+                    "sorted clean items by {col_id} ({})",
+                    dir_word(next_asc, ascii)
+                ));
+                self.rebuild_rows();
+            }
+            _ => {}
+        }
+    }
+
+    /// Auto-checks newly discovered `safe_default` items once without re-checking items the user unchecked.
+    pub fn sync_clean_checks(&mut self) {
+        let catalog = self.clean_catalog();
+        let active_ids: HashSet<String> = catalog.iter().map(|c| c.id.clone()).collect();
+        self.clean_checked.retain(|id| active_ids.contains(id));
+        self.clean_seen.retain(|id| active_ids.contains(id));
+        for c in catalog {
+            if self.clean_seen.insert(c.id.clone()) && c.safe_default {
+                self.clean_checked.insert(c.id);
+            }
+        }
+    }
+
+    /// `(checked_count, checked_ram_plus_vm_bytes, checked_disk_bytes)`.
+    pub fn clean_checked_totals(&self, catalog: &[CleanRowInfo]) -> (usize, u64, u64) {
+        let mut n = 0usize;
+        let mut ram = 0u64;
+        let mut disk = 0u64;
+        for c in catalog {
+            if self.clean_checked.contains(&c.id) {
+                n += 1;
+                if c.area == "DISK" {
+                    disk = disk.saturating_add(c.bytes);
+                } else {
+                    ram = ram.saturating_add(c.bytes);
+                }
+            }
+        }
+        (n, ram, disk)
+    }
+
+    fn build_clean_checked_parts(&self) -> (ActionPlan, Vec<String>, Vec<String>) {
+        let (all_ram, _, _) = self.clean_ram_targets(self.clean_scope);
+        let targets: Vec<ActionTarget> = all_ram
+            .into_iter()
+            .filter(|t| self.clean_checked.contains(&format!("ram:{}", t.group_id)))
+            .collect();
+        let disk_ids: Vec<String> = self
+            .toolkit_data
+            .disk_items
+            .iter()
+            .filter(|d| self.clean_checked.contains(&format!("disk:{}", d.id)))
+            .map(|d| d.id.clone())
+            .collect();
+        let vm_ids: Vec<String> = self
+            .toolkit_data
+            .vm_items
+            .iter()
+            .filter(|v| self.clean_checked.contains(&format!("vm:{}", v.action_id)))
+            .map(|v| v.action_id.clone())
+            .collect();
+        (
+            ActionPlan {
+                targets,
+                ..Default::default()
+            },
+            disk_ids,
+            vm_ids,
+        )
+    }
+
+    fn build_clean_checked(&self) -> Result<Confirm, String> {
+        let catalog = self.clean_catalog();
+        let (count, ram_bytes, disk_bytes) = self.clean_checked_totals(&catalog);
+        if count == 0 {
+            return Err("nothing checked — press space to check items or a to select safe defaults".into());
+        }
+        let (plan, disk_ids, vm_ids) = self.build_clean_checked_parts();
+        if plan.targets.is_empty() && disk_ids.is_empty() && vm_ids.is_empty() {
+            return Err("checked items are no longer present".into());
+        }
+        let mut parts = Vec::new();
+        if !plan.targets.is_empty() {
+            parts.push(format!(
+                "{} RAM group{}",
+                plan.targets.len(),
+                if plan.targets.len() == 1 { "" } else { "s" }
+            ));
+        }
+        if !disk_ids.is_empty() {
+            parts.push(format!(
+                "{} cache bucket{} ({})",
+                disk_ids.len(),
+                if disk_ids.len() == 1 { "" } else { "s" },
+                self.fmt.bytes(disk_bytes)
+            ));
+        }
+        if !vm_ids.is_empty() {
+            parts.push(format!(
+                "{} VM{}",
+                vm_ids.len(),
+                if vm_ids.len() == 1 { "" } else { "s" }
+            ));
+        }
+        let ram_note = if ram_bytes > 0 {
+            format!("; ≈{} RAM freed", self.fmt.bytes(ram_bytes))
+        } else {
+            String::new()
+        };
+        let question = format!("Smart Clean {}{}?", parts.join(" + "), ram_note);
+        let warnings: Vec<String> = plan
+            .targets
+            .iter()
+            .filter_map(|t| {
+                self.server_warning(&t.group_id)
+                    .map(|w| format!("{}: {w}", t.label))
+            })
+            .collect();
+        Ok(Confirm::new(
+            plan,
+            question,
+            &warnings.join(" "),
+            self.selected_row().map(|r| r.key.clone()),
+            ConfirmOrigin::CleanChecked,
+        ))
+    }
+
+    fn build_delete_slim_model(&self, idx: usize) -> Result<Confirm, String> {
+        let m = self
+            .toolkit_data
+            .slim_models
+            .get(idx)
+            .ok_or_else(|| "model no longer listed".to_string())?;
+        if !m.safe_to_delete {
+            return Err(format!(
+                "refusing to delete '{}': only unloaded duplicate or cold models are deletable here",
+                m.name
+            ));
+        }
+        let question = format!(
+            "Delete {} ({}, {}) from disk?",
+            m.name,
+            self.fmt.bytes(m.size),
+            m.tag
+        );
+        Ok(Confirm::new(
+            ActionPlan::default(),
+            question,
+            "",
+            self.selected_row().map(|r| r.key.clone()),
+            ConfirmOrigin::DeleteSlimModel(idx),
+        ))
+    }
+
+    fn build_shrink_vm(&self, idx: usize) -> Result<Confirm, String> {
+        let vm = self
+            .toolkit_data
+            .vm_items
+            .get(idx)
+            .ok_or_else(|| "VM no longer listed".to_string())?;
+        let warn = if vm.running_containers > 0 {
+            format!("stops {} running container(s).", vm.running_containers)
+        } else {
+            String::new()
+        };
+        let question = format!(
+            "Stop {} (`{}`, ≈{} RAM)?",
+            vm.label,
+            vm.command_preview,
+            self.fmt.bytes(vm.host_footprint.max(vm.slack_bytes))
+        );
+        Ok(Confirm::new(
+            ActionPlan::default(),
+            question,
+            &warn,
+            self.selected_row().map(|r| r.key.clone()),
+            ConfirmOrigin::ShrinkVm(idx),
+        ))
+    }
+
+    fn open_custom_confirm(&mut self, origin: ConfirmOrigin) {
+        let row = self.selected_row().map(|r| r.key.clone());
+        match self.build_confirm(origin, row.as_ref()) {
+            Ok(mut c) => {
+                c.opened_ms = self.input_clock_ms;
+                self.overlay = None;
+                self.input = None;
+                self.rename_target = None;
+                self.palette.clear();
+                self.pending_chord = None;
+                self.confirm = Some(c);
+            }
+            Err(why) => self.status = Some(why),
+        }
+    }
+
+    fn clean_key(&mut self, key: &str) -> Option<Option<Effect>> {
+        match key {
+            "space" => {
+                if let Some(RowKey::CleanItem(id)) = self.selected_row().map(|r| r.key.clone()) {
+                    if !self.clean_checked.remove(&id) {
+                        self.clean_checked.insert(id);
+                    }
+                }
+                Some(None)
+            }
+            "a" => {
+                let catalog = self.clean_catalog();
+                if catalog.is_empty() {
+                    self.status = Some("nothing to select".into());
+                    return Some(None);
+                }
+                let has_safe = catalog.iter().any(|c| c.safe_default);
+                let all_safe_checked = has_safe
+                    && catalog
+                        .iter()
+                        .filter(|c| c.safe_default)
+                        .all(|c| self.clean_checked.contains(&c.id));
+                let all_checked = catalog.iter().all(|c| self.clean_checked.contains(&c.id));
+                if all_checked {
+                    self.clean_checked.clear();
+                    self.status = Some("unchecked all items".into());
+                } else if !all_safe_checked && has_safe {
+                    for c in catalog.iter().filter(|c| c.safe_default) {
+                        self.clean_checked.insert(c.id.clone());
+                    }
+                    let has_extra = catalog.iter().any(|c| !c.safe_default);
+                    self.status = Some(if has_extra {
+                        "checked all safe RAM & Disk items (press a again to include VMs/all)".into()
+                    } else {
+                        "checked all items".into()
+                    });
+                } else {
+                    for c in catalog {
+                        self.clean_checked.insert(c.id);
+                    }
+                    self.status = Some("checked all items (including VMs)".into());
+                }
+                Some(None)
+            }
+            "c" => {
+                let catalog = self.clean_catalog();
+                for c in catalog {
+                    self.clean_checked.insert(c.id);
+                }
+                self.open_custom_confirm(ConfirmOrigin::CleanChecked);
+                Some(None)
+            }
+            "A" => {
+                self.clean_scope = match self.clean_scope {
+                    oomtop_core::clean::CleanScope::Safe => oomtop_core::clean::CleanScope::Aggressive,
+                    oomtop_core::clean::CleanScope::Aggressive => oomtop_core::clean::CleanScope::Safe,
+                };
+                self.rebuild_rows();
+                let aggressive = self.clean_scope == oomtop_core::clean::CleanScope::Aggressive;
+                self.status = Some(format!(
+                    "Smart Clean scope: {}",
+                    if aggressive { "aggressive" } else { "safe" }
+                ));
+                Some(Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::Rescan {
+                    aggressive,
+                })))
+            }
+            "r" => {
+                self.status = Some("rescanning RAM, disk caches & VMs…".into());
+                Some(Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::Rescan {
+                    aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+                })))
+            }
+            "enter" | "x" => {
+                self.open_custom_confirm(ConfirmOrigin::CleanChecked);
+                Some(None)
+            }
+            _ => None,
+        }
+    }
+
+    pub fn open_tool(&mut self, kind: crate::toolkit::ToolKind) -> Option<Effect> {
+        match kind {
+            crate::toolkit::ToolKind::SmartClean => {
+                self.set_view(View::Clean);
+            }
+            crate::toolkit::ToolKind::Ports => {
+                self.set_view(View::Network);
+                return None;
+            }
+            other => {
+                if self.view != View::Tools {
+                    self.set_view(View::Tools);
+                }
+                self.active_tool = Some(other);
+                self.selected = 0;
+                self.selected_key = None;
+                self.list_offset.set(0);
+                self.rebuild_rows();
+            }
+        }
+        Some(Effect::Toolkit(crate::toolkit::ToolkitCmd::Rescan {
+            aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+        }))
+    }
+
+    fn tools_key(&mut self, key: &str) -> Option<Option<Effect>> {
+        use crate::toolkit::{ToolKind, ToolkitCmd};
+        match self.active_tool {
+            None => match key {
+                "enter" | "right" | "l" => {
+                    if let Some(RowKey::ToolHub(kind)) = self.selected_row().map(|r| r.key.clone()) {
+                        return Some(self.open_tool(kind));
+                    }
+                    Some(None)
+                }
+                "r" => {
+                    self.status = Some("refreshing tools…".into());
+                    Some(Some(Effect::Toolkit(ToolkitCmd::Rescan {
+                        aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+                    })))
+                }
+                _ => None,
+            },
+            Some(tool) => match key {
+                "esc" | "backspace" | "left" | "h" => {
+                    self.active_tool = None;
+                    self.selected = ToolKind::ALL.iter().position(|t| *t == tool).unwrap_or(0);
+                    self.selected_key = None;
+                    self.list_offset.set(0);
+                    self.rebuild_rows();
+                    self.status = Some("returned to Tools hub".into());
+                    Some(None)
+                }
+                "r" => {
+                    self.status = Some("refreshing…".into());
+                    Some(Some(Effect::Toolkit(ToolkitCmd::Rescan {
+                        aggressive: self.clean_scope == oomtop_core::clean::CleanScope::Aggressive,
+                    })))
+                }
+                "space" | "x" | "enter" if tool == ToolKind::Startup => {
+                    if let Some(st) = self.toolkit_data.startup_items.get(self.selected) {
+                        if !st.user_toggleable {
+                            self.status = Some(
+                                "system startup item cannot be modified without admin privileges".into(),
+                            );
+                            return Some(None);
+                        }
+                        return Some(Some(Effect::Toolkit(ToolkitCmd::ToggleStartup {
+                            id: st.id.clone(),
+                            enable: !st.enabled,
+                        })));
+                    }
+                    Some(None)
+                }
+                "x" | "enter" if tool == ToolKind::ModelSlimmer => {
+                    if self.selected < self.toolkit_data.slim_models.len() {
+                        self.open_custom_confirm(ConfirmOrigin::DeleteSlimModel(self.selected));
+                    }
+                    Some(None)
+                }
+                "x" if tool == ToolKind::VmsAndBrowsers => {
+                    if self.selected < self.toolkit_data.vm_items.len() {
+                        self.open_custom_confirm(ConfirmOrigin::ShrinkVm(self.selected));
+                    } else {
+                        self.status = Some("select a VM row at the top to stop/shrink it".into());
+                    }
+                    Some(None)
+                }
+                "n" | "enter" if tool == ToolKind::Reservations => {
+                    let bytes = 4 * oomtop_core::units::GIB;
+                    Some(Some(Effect::Toolkit(ToolkitCmd::Reserve {
+                        owner: "oomtop-tui".into(),
+                        bytes,
+                        gpu_bytes: if self.headroom.unified_memory { bytes } else { 0 },
+                        ttl_s: 120,
+                        note: "quick 4 GiB TUI lease".into(),
+                    })))
+                }
+                "x" if tool == ToolKind::Reservations => {
+                    if let Some(res) = self.toolkit_data.reservations.get(self.selected) {
+                        return Some(Some(Effect::Toolkit(ToolkitCmd::ReleaseReservation {
+                            key: res.id.clone(),
+                        })));
+                    }
+                    Some(None)
+                }
+                "c" if tool == ToolKind::Reservations => {
+                    Some(Some(Effect::Toolkit(ToolkitCmd::ReleaseReservation {
+                        key: "all".into(),
+                    })))
+                }
+                "space" | "enter" if tool == ToolKind::PressureGuard => {
+                    let next = !self.toolkit_data.guard_enabled;
+                    let auto = self.toolkit_data.guard_auto_unload;
+                    self.toolkit_data.guard_enabled = next;
+                    self.status = Some(format!("Pressure Guard {}", if next { "ON" } else { "OFF" }));
+                    Some(Some(Effect::Toolkit(ToolkitCmd::SetGuard {
+                        enabled: next,
+                        auto_unload: auto,
+                    })))
+                }
+                "a" if tool == ToolKind::PressureGuard => {
+                    let next_auto = !self.toolkit_data.guard_auto_unload;
+                    self.toolkit_data.guard_enabled = true;
+                    self.toolkit_data.guard_auto_unload = next_auto;
+                    self.status = Some(format!(
+                        "Pressure Guard auto-unload idle models: {}",
+                        if next_auto { "ON" } else { "OFF" }
+                    ));
+                    Some(Some(Effect::Toolkit(ToolkitCmd::SetGuard {
+                        enabled: true,
+                        auto_unload: next_auto,
+                    })))
+                }
+                "enter" if tool == ToolKind::Stale => {
+                    let stale_ids = self.stale_group_ids();
+                    if let Some(gid) = stale_ids.get(self.selected).cloned() {
+                        self.set_view(View::Home);
+                        self.select_key(RowKey::Group(gid));
+                    }
+                    Some(None)
+                }
+                _ => None,
+            },
+        }
+    }
+
+    fn stale_group_ids(&self) -> Vec<String> {
+        let mut groups: Vec<&Group> = self
+            .snapshot
+            .groups
+            .iter()
+            .filter(|g| !g.is_self && !g.protected && g.staleness.score > 0.0)
+            .collect();
+        groups.sort_by(|a, b| {
+            b.staleness
+                .stale
+                .cmp(&a.staleness.stale)
+                .then_with(|| {
+                    b.staleness
+                        .score
+                        .partial_cmp(&a.staleness.score)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .then_with(|| b.totals.footprint.value.cmp(&a.totals.footprint.value))
+        });
+        groups.into_iter().take(30).map(|g| g.id.clone()).collect()
+    }
+
+    pub fn tool_subtitle(&self, tool: crate::toolkit::ToolKind) -> String {
+        use crate::toolkit::ToolKind;
+        let f = &self.fmt;
+        match tool {
+            ToolKind::Startup => {
+                let en = self
+                    .toolkit_data
+                    .startup_items
+                    .iter()
+                    .filter(|s| s.enabled)
+                    .count();
+                let ram: u64 = self
+                    .toolkit_data
+                    .startup_items
+                    .iter()
+                    .filter(|s| s.enabled)
+                    .map(|s| s.live_bytes)
+                    .sum();
+                format!(
+                    "{} startup items ({} enabled) · live RAM footprint ≈{}",
+                    self.toolkit_data.startup_items.len(),
+                    en,
+                    f.bytes(ram)
+                )
+            }
+            ToolKind::ModelSlimmer => format!(
+                "{} models indexed · slim reclaimable ≈{} (duplicates + cold >30d)",
+                self.toolkit_data.slim_models.len(),
+                f.bytes(self.toolkit_data.slim_reclaimable)
+            ),
+            ToolKind::VmsAndBrowsers => {
+                let apps = oomtop_core::browser::browser_breakdowns(&self.snapshot);
+                let idle_tabs: u64 = apps.iter().map(|a| a.idle_renderer_bytes).sum();
+                format!(
+                    "{} shrinkable VMs · {} multi-process browser/Electron apps (idle tabs ≈{})",
+                    self.toolkit_data.vm_items.len(),
+                    apps.len(),
+                    f.bytes(idle_tabs)
+                )
+            }
+            ToolKind::FlightRecorder => self.toolkit_data.flight.summary.clone(),
+            ToolKind::Reservations => {
+                let sum: u64 = self.toolkit_data.reservations.iter().map(|r| r.bytes).sum();
+                format!(
+                    "{} active lease(s) reserving {} · use :reserve 8G for custom sizes",
+                    self.toolkit_data.reservations.len(),
+                    f.bytes(sum)
+                )
+            }
+            ToolKind::PressureGuard => format!(
+                "Watchdog: {} · Gentle idle model auto-unload: {}{}",
+                if self.toolkit_data.guard_enabled {
+                    "ON"
+                } else {
+                    "OFF"
+                },
+                if self.toolkit_data.guard_auto_unload {
+                    "ON"
+                } else {
+                    "OFF"
+                },
+                self.toolkit_data
+                    .guard_last_alert
+                    .as_ref()
+                    .map(|a| format!(" · last alert: {a}"))
+                    .unwrap_or_default()
+            ),
+            ToolKind::Stale => format!(
+                "{} ended-session cohorts · {} duplicate sets",
+                self.snapshot.cohorts.len(),
+                self.snapshot.duplicates.len()
+            ),
+            ToolKind::Doctor => format!(
+                "{} · {} processes · {} groups",
+                oomtop_core::machine::display_name(&self.snapshot.host),
+                self.snapshot.processes.len(),
+                self.snapshot.groups.len()
+            ),
+            ToolKind::SmartClean | ToolKind::Ports => String::new(),
+        }
+    }
+
+    /// Structured display rows `(badge, badge_token, title, right_metric, detail)` for an open `ToolKind`.
+    pub fn tool_display_rows(
+        &self,
+        tool: crate::toolkit::ToolKind,
+    ) -> Vec<(String, &'static str, String, String, String)> {
+        use crate::toolkit::ToolKind;
+        let f = &self.fmt;
+        let mut out = Vec::new();
+        match tool {
+            ToolKind::Startup => {
+                for st in &self.toolkit_data.startup_items {
+                    let badge = if st.enabled { "[ON] " } else { "[OFF]" }.to_string();
+                    let tok = if st.broken_target {
+                        "state.warn"
+                    } else if st.enabled {
+                        "state.ok"
+                    } else {
+                        "ui.muted"
+                    };
+                    let right = if st.live_bytes > 0 {
+                        f.bytes(st.live_bytes)
+                    } else {
+                        "-".into()
+                    };
+                    let mut notes = vec![
+                        if st.user_scope { "user" } else { "system" }.to_string(),
+                        st.kind_title.clone(),
+                    ];
+                    if st.keep_alive {
+                        notes.push("keep-alive".into());
+                    }
+                    if st.broken_target {
+                        notes.push("BROKEN BINARY".into());
+                    }
+                    if let Some(d) = st.duty_pct {
+                        notes.push(format!("duty {d:.1}%"));
+                    }
+                    out.push((badge, tok, st.label.clone(), right, notes.join(" · ")));
+                }
+            }
+            ToolKind::ModelSlimmer => {
+                for m in &self.toolkit_data.slim_models {
+                    let tok = if m.loaded {
+                        "state.info"
+                    } else if m.safe_to_delete {
+                        "state.warn"
+                    } else {
+                        "state.ok"
+                    };
+                    out.push((
+                        m.tag.clone(),
+                        tok,
+                        m.name.clone(),
+                        f.bytes(m.size),
+                        format!("{} · {}", m.format, m.fit_summary),
+                    ));
+                }
+            }
+            ToolKind::VmsAndBrowsers => {
+                for vm in &self.toolkit_data.vm_items {
+                    let badge = if vm.idle { "[VM:IDLE]" } else { "[VM:BUSY]" }.to_string();
+                    let tok = if vm.idle { "state.warn" } else { "kind.sandbox" };
+                    out.push((
+                        badge,
+                        tok,
+                        vm.label.clone(),
+                        f.bytes(vm.host_footprint.max(vm.slack_bytes)),
+                        vm.reason.clone(),
+                    ));
+                }
+                for app in oomtop_core::browser::browser_breakdowns(&self.snapshot) {
+                    let roles: Vec<String> = app
+                        .roles
+                        .iter()
+                        .take(4)
+                        .map(|r| format!("{} {} ({})", r.role, f.bytes(r.bytes), r.processes))
+                        .collect();
+                    let idle_note = if app.idle_renderer_count > 0 {
+                        format!(
+                            " · {} idle tabs ({})",
+                            app.idle_renderer_count,
+                            f.bytes(app.idle_renderer_bytes)
+                        )
+                    } else {
+                        String::new()
+                    };
+                    out.push((
+                        "[APP]".into(),
+                        "kind.app",
+                        format!("{} ({} procs)", app.label, app.process_count),
+                        f.bytes(app.total_bytes),
+                        format!("{}{idle_note}", roles.join(", ")),
+                    ));
+                }
+            }
+            ToolKind::FlightRecorder => {
+                for k in &self.toolkit_data.flight.recent_kills {
+                    let who = k.victim_name.as_deref().unwrap_or("unknown");
+                    out.push((
+                        "[OOM KILL]".into(),
+                        "state.warn",
+                        format!("{:?} killed {}", k.killer, who),
+                        k.victim_pid.map(|p| format!("pid {p}")).unwrap_or_default(),
+                        k.source.clone(),
+                    ));
+                }
+                for c in &self.toolkit_data.flight.culprits {
+                    let badge = if c.vanished {
+                        "[VANISHED]"
+                    } else if c.growth_bytes > 0 {
+                        "[SPIKE]"
+                    } else {
+                        "[PEAK]"
+                    }
+                    .to_string();
+                    let tok = if c.vanished || c.growth_bytes > 0 {
+                        "state.warn"
+                    } else {
+                        "ui.muted"
+                    };
+                    let detail = if c.growth_bytes > 0 {
+                        format!(
+                            "[{}] grew +{} from {}",
+                            c.kind.alias(),
+                            f.bytes(c.growth_bytes as u64),
+                            f.bytes(c.start_bytes)
+                        )
+                    } else {
+                        format!("[{}] steady peak consumer", c.kind.alias())
+                    };
+                    out.push((badge, tok, c.label.clone(), f.bytes(c.peak_bytes), detail));
+                }
+            }
+            ToolKind::Reservations => {
+                let now = self.snapshot.taken_at_ms;
+                for r in &self.toolkit_data.reservations {
+                    let left_s = r.expires_ms.saturating_sub(now).div_ceil(1000);
+                    out.push((
+                        "[LEASE]".into(),
+                        "state.info",
+                        format!("{} ({})", r.owner, r.id),
+                        f.bytes(r.bytes.max(r.gpu_bytes)),
+                        format!("{left_s}s left · {}", r.note),
+                    ));
+                }
+                if out.is_empty() {
+                    out.push((
+                        "[READY]".into(),
+                        "state.ok",
+                        "Press n (or enter) to reserve 4 GiB, or :reserve 12G".into(),
+                        "-".into(),
+                        "Prevents parallel coding agents from colliding into OOM".into(),
+                    ));
+                }
+            }
+            ToolKind::PressureGuard => {
+                out.push((
+                    if self.toolkit_data.guard_enabled {
+                        "[ON]".into()
+                    } else {
+                        "[OFF]".into()
+                    },
+                    if self.toolkit_data.guard_enabled {
+                        "state.ok"
+                    } else {
+                        "ui.muted"
+                    },
+                    "Desktop Memory Pressure Notifications".into(),
+                    "space".into(),
+                    "Alerts when OOM ETA <= 3m or Critical pressure hits".into(),
+                ));
+                out.push((
+                    if self.toolkit_data.guard_auto_unload {
+                        "[ON]".into()
+                    } else {
+                        "[OFF]".into()
+                    },
+                    if self.toolkit_data.guard_auto_unload {
+                        "state.ok"
+                    } else {
+                        "ui.muted"
+                    },
+                    "Gentle Idle Model Auto-Unload on Critical Pressure".into(),
+                    "a".into(),
+                    "Unloads idle Ollama / LM Studio weights via API (never kills processes)".into(),
+                ));
+            }
+            ToolKind::Stale => {
+                for gid in self.stale_group_ids() {
+                    if let Some(g) = self.group(&gid) {
+                        let badge = if g.staleness.stale {
+                            format!("[STALE {:.0}%]", g.staleness.score * 100.0)
+                        } else {
+                            format!("[{:.0}%]", g.staleness.score * 100.0)
+                        };
+                        let tok = if g.staleness.stale {
+                            "state.warn"
+                        } else {
+                            "ui.muted"
+                        };
+                        let ev: Vec<&str> = g
+                            .staleness
+                            .evidence
+                            .iter()
+                            .take(2)
+                            .map(|e| e.sentence.as_str())
+                            .collect();
+                        out.push((
+                            badge,
+                            tok,
+                            self.label(g),
+                            f.opt_bytes(g.totals.footprint.value),
+                            ev.join(" · "),
+                        ));
+                    }
+                }
+            }
+            ToolKind::Doctor => {
+                for (name, st) in &self.snapshot.source_status {
+                    let (badge, tok, detail) = match st {
+                        oomtop_core::SourceStatus::Available => {
+                            ("[OK]".into(), "state.ok", "available".into())
+                        }
+                        oomtop_core::SourceStatus::Partial(why) => {
+                            ("[PARTIAL]".into(), "state.warn", why.clone())
+                        }
+                        oomtop_core::SourceStatus::Unavailable(why) => {
+                            ("[UNAVAIL]".into(), "ui.muted", why.clone())
+                        }
+                    };
+                    out.push((badge, tok, name.clone(), String::new(), detail));
+                }
+                for line in &self.toolkit_data.doctor_lines {
+                    out.push((
+                        "[INFO]".into(),
+                        "ui.accent",
+                        line.clone(),
+                        String::new(),
+                        String::new(),
+                    ));
+                }
+            }
+            ToolKind::SmartClean | ToolKind::Ports => {}
+        }
+        out
     }
 
     fn build_reclaim_all(&self) -> Result<Confirm, String> {
@@ -4742,13 +6777,24 @@ impl App {
         if more > 0 {
             names.push(&more_text);
         }
-        let question = format!(
-            "Stop {} group{} ({}; ≈{} freed) with SIGTERM?",
-            targets.len(),
-            if targets.len() == 1 { "" } else { "s" },
-            names.join(", "),
-            self.fmt.bytes(gain)
-        );
+        let has_graceful = targets.iter().any(|t| t.kind == ActionKind::Graceful);
+        let question = if has_graceful {
+            format!(
+                "Reclaim {} group{} ({}; ≈{} freed)?",
+                targets.len(),
+                if targets.len() == 1 { "" } else { "s" },
+                names.join(", "),
+                self.fmt.bytes(gain)
+            )
+        } else {
+            format!(
+                "Stop {} group{} ({}; ≈{} freed) with SIGTERM?",
+                targets.len(),
+                if targets.len() == 1 { "" } else { "s" },
+                names.join(", "),
+                self.fmt.bytes(gain)
+            )
+        };
         // every model server in the list gets the caveat the single stop shows, with its name
         let warnings: Vec<String> = targets
             .iter()
@@ -4807,6 +6853,25 @@ impl App {
                 f.opt_bytes(t.expected_gain)
             );
             return Ok(one(t, question, ""));
+        }
+        let had_graceful = self
+            .pending
+            .iter()
+            .any(|p| Some(p.target.root) == g.root && p.target.kind == ActionKind::Graceful);
+        if !had_graceful {
+            if let Some(acts) = self.graceful.get(&g.id).filter(|a| !a.is_empty()) {
+                let mut t = self
+                    .plan_for(g, ActionKind::Graceful)
+                    .map_err(|e| format!("can't stop: {e}"))?;
+                let desc = acts.join("; ");
+                t.graceful = Some(desc.clone());
+                let gain = match t.expected_gain {
+                    Some(b) => format!("≈{} freed", f.bytes(b)),
+                    None => "gain unknown".into(),
+                };
+                let warn = self.server_warning(&g.id).unwrap_or("");
+                return Ok(one(t, format!("Unload {label} ({desc}; {gain})?"), warn));
+            }
         }
         let t = self
             .plan_for(g, ActionKind::Terminate)
@@ -4924,8 +6989,27 @@ impl App {
             if !self.matches_filter_group(g) {
                 continue;
             }
-            match self.plan_for(g, ActionKind::Terminate) {
+            let server_busy = self.snapshot.model_servers.iter().any(|m| {
+                m.group_id.as_deref() == Some(g.id.as_str())
+                    && (m.busy.value == Some(true) || m.queue.value.unwrap_or(0) > 0)
+            });
+            if server_busy {
+                refused.push(format!("{}: a job is running or queued", self.label(g)));
+                continue;
+            }
+            let graceful = self
+                .graceful
+                .get(&g.id)
+                .filter(|a| !a.is_empty())
+                .map(|a| a.join("; "));
+            let kind = if graceful.is_some() {
+                ActionKind::Graceful
+            } else {
+                ActionKind::Terminate
+            };
+            match self.plan_for(g, kind) {
                 Ok(mut t) => {
+                    t.graceful = graceful;
                     // The candidate's gain is the one can_fit and the headline use.
                     t.expected_gain = t.expected_gain.or(Some(c.gain));
                     targets.push(t)
@@ -4954,7 +7038,12 @@ impl App {
         let mut msgs = Vec::new();
         for o in outcomes {
             msgs.push(format!("{}: {}", o.target.label, o.message));
-            if o.ok && matches!(o.target.kind, ActionKind::Terminate | ActionKind::Kill) {
+            if o.ok
+                && matches!(
+                    o.target.kind,
+                    ActionKind::Graceful | ActionKind::Terminate | ActionKind::Kill
+                )
+            {
                 self.pending.retain(|p| p.target.root != o.target.root);
                 self.pending.push(Pending {
                     target: o.target.clone(),
@@ -5025,6 +7114,10 @@ impl App {
     // -----------------------------------------------------------------------------------------------------
 
     pub fn on_mouse(&mut self, m: MouseInput) -> Option<Effect> {
+        if m.kind == MouseKind::Down && self.tabs_focus {
+            self.tabs_focus = false;
+            self.status = None;
+        }
         // A pending confirmation only accepts `y` from the keyboard: a click cancels it (like any other key)
         // and scrolling is ignored, so the row it names never slides away under the prompt.
         if self.confirm.is_some() {
@@ -5122,6 +7215,10 @@ impl App {
                         }
                         HitTarget::Help => self.on_action("help"),
                         HitTarget::Action(a) => self.on_action(&a),
+                        HitTarget::SortColumn(col) => {
+                            self.click_sort_column(&col);
+                            None
+                        }
                         HitTarget::Chip(id) => {
                             if self.view != View::Home {
                                 self.set_view(View::Home);
@@ -5190,6 +7287,14 @@ impl App {
                     self.last_click = Some((m.at_ms, m.col, m.row));
                     let was_selected = self.selected == i;
                     self.select(i);
+                    if let Some(RowKey::CleanItem(id)) = self.rows.get(i).map(|r| r.key.clone()) {
+                        if m.col < 8 || was_selected {
+                            if !self.clean_checked.remove(&id) {
+                                self.clean_checked.insert(id);
+                            }
+                            return None;
+                        }
+                    }
                     if double {
                         self.last_click = None;
                         self.overlay = Some(Overlay::Details);
@@ -5317,6 +7422,95 @@ pub(crate) mod tests {
         press(&mut app, &["x"]);
         assert_eq!(app.overlay, None, "any other key closes, and starts nothing");
         assert!(app.confirm.is_none());
+    }
+
+    /// `.` hides system groups and protected processes from Home, Map and Processes (saved to the config),
+    /// says how many and how much; a filter or a pin still shows them; `.` again brings them back.
+    #[test]
+    fn dot_hides_system_and_protected_groups() {
+        let mut app = app_with(fixture());
+        let sys = |app: &App| {
+            app.rows
+                .iter()
+                .filter_map(|r| match &r.key {
+                    RowKey::Group(id) => app.group(id),
+                    _ => None,
+                })
+                .filter(|g| g.kind == GroupKind::System || g.protected)
+                .count()
+        };
+        assert!(sys(&app) > 0, "the fixture lists system groups");
+        let before = app.rows.len();
+        let eff = press(&mut app, &["."]);
+        assert_eq!(
+            eff,
+            vec![Effect::SaveSetting {
+                key: "general.show_system".into(),
+                value: "false".into()
+            }]
+        );
+        assert_eq!(sys(&app), 0);
+        assert!(app.rows.len() < before);
+        let (n, b) = app.hidden_system();
+        assert!(n > 0 && b > 0);
+        assert!(
+            app.status.as_deref().unwrap().contains("hid "),
+            "{:?}",
+            app.status
+        );
+        // Processes: their processes go too
+        press(&mut app, &["2"]);
+        assert!(app.rows.iter().all(|r| match &r.key {
+            RowKey::Proc(pid) => !app
+                .snapshot
+                .group_of(*pid)
+                .is_some_and(|g| g.kind == GroupKind::System || g.protected),
+            _ => true,
+        }));
+        // an explicit filter shows what it matches
+        press(&mut app, &["1"]);
+        app.set_filter(Some("kind:system".into()));
+        assert!(!app.rows.is_empty(), "kind:system must not come back empty");
+        app.set_filter(None);
+        assert_eq!(sys(&app), 0);
+        // back
+        let eff = press(&mut app, &["."]);
+        assert!(matches!(&eff[..], [Effect::SaveSetting { value, .. }] if value == "true"));
+        assert_eq!(app.rows.len(), before);
+        assert_eq!(app.hidden_system(), (0, 0));
+    }
+
+    /// Up from the first row gives the tab row the keyboard: left/right switch views there (wrapping), down,
+    /// enter or esc return to the list, any other key leaves it and does its usual job.
+    #[test]
+    fn up_from_the_top_row_moves_into_the_tabs() {
+        let mut app = app_with(fixture());
+        press(&mut app, &["down", "up"]);
+        assert!(!app.tabs_focus, "up inside the list moves the selection");
+        assert_eq!(app.selected, 0);
+        press(&mut app, &["up"]);
+        assert!(app.tabs_focus);
+        assert!(app.status.as_deref().unwrap_or("").contains("switch views"));
+        press(&mut app, &["right"]);
+        assert_eq!(app.view, View::Processes);
+        assert!(app.tabs_focus, "the tab row keeps the keyboard");
+        press(&mut app, &["left", "left"]);
+        assert_eq!(app.view, View::Tools, "wraps around");
+        press(&mut app, &["l", "h"]);
+        assert_eq!(app.view, View::Tools);
+        press(&mut app, &["down"]);
+        assert!(!app.tabs_focus);
+        assert_eq!(app.view, View::Tools);
+        press(&mut app, &["down"]);
+        assert!(!app.tabs_focus);
+        // any other key leaves the tabs and works as usual
+        press(&mut app, &["1", "up", "up", "?"]);
+        assert!(!app.tabs_focus);
+        assert_eq!(app.overlay, Some(Overlay::Help));
+        press(&mut app, &["esc"]);
+        // left/right in the list keep collapsing and expanding rows
+        press(&mut app, &["right"]);
+        assert_eq!(app.view, View::Home);
     }
 
     /// `esc` is a back button: it closes what is open first, then returns to the previous view with the row
@@ -6767,5 +8961,119 @@ pub(crate) mod tests {
         n.taken_at_ms += 2000;
         app.update(n, &History::default());
         assert_eq!(app.selected_group().unwrap().id, "agent:claude-code:4242");
+    }
+
+    #[test]
+    fn vim_k_at_top_row_never_traps_hl_in_tabs() {
+        let mut app = app_with(fixture());
+        assert_eq!(app.selected, 0);
+        press(&mut app, &["k"]);
+        assert!(
+            !app.tabs_focus,
+            "vim k at row 0 must stay in the list so h/l collapse and expand"
+        );
+        press(&mut app, &["l"]);
+        assert_eq!(app.view, View::Home);
+        // Up arrow still moves into the tab bar when pressed at row 0.
+        press(&mut app, &["h", "up"]);
+        assert!(app.tabs_focus);
+    }
+
+    #[test]
+    fn graceful_unload_comes_before_sigterm_and_empty_servers_omit_warning() {
+        let mut s = fixture();
+        idle_server(&mut s, false);
+        let mut app = app_with(s.clone());
+        let mut gmap = HashMap::new();
+        gmap.insert(
+            "model:sd-server".to_string(),
+            vec!["unload qwen-image-Q4_K".to_string()],
+        );
+        app.set_graceful(gmap);
+        select_group(&mut app, "model:sd-server");
+        press(&mut app, &["x"]);
+        let c = app.confirm.clone().unwrap();
+        assert!(c.prompt.starts_with("Unload sd-server"), "{}", c.prompt);
+        assert_eq!(c.plan.targets[0].kind, ActionKind::Graceful);
+        let eff = press(&mut app, &["y"]);
+        let [Effect::Execute(plan)] = &eff[..] else {
+            panic!("{eff:?}");
+        };
+        app.on_outcomes(&[ActionOutcome {
+            target: plan.targets[0].clone(),
+            ok: true,
+            message: "unloading".into(),
+            measured_gain: None,
+        }]);
+        // Pressing x again while the process is still running escalates to SIGTERM.
+        press(&mut app, &["x"]);
+        let c2 = app.confirm.clone().unwrap();
+        assert!(c2.prompt.starts_with("Stop sd-server"), "{}", c2.prompt);
+        assert_eq!(c2.plan.targets[0].kind, ActionKind::Terminate);
+        press(&mut app, &["n"]);
+
+        // An available Ollama server with zero loaded models has no false idle-heuristic warning.
+        for m in s.model_servers.iter_mut() {
+            m.kind = oomtop_core::ModelServerKind::Ollama;
+            m.models.clear();
+        }
+        let app_empty = app_with(s);
+        assert_eq!(app_empty.server_warning("model:sd-server"), None);
+    }
+
+    #[test]
+    fn smart_clean_command_analyzes_and_confirms_orphans_and_idle_ram() {
+        let mut app = app_with(fixture());
+        app.run_command("clean analyze");
+        match &app.overlay {
+            Some(Overlay::Answer(title, lines)) => {
+                assert!(title.contains("Smart Clean"));
+                assert!(lines
+                    .iter()
+                    .any(|l| l.contains("GradleDaemon") || l.contains("chrome-headless")));
+            }
+            other => panic!("{other:?}"),
+        }
+        app.run_command("clean");
+        let c = app.confirm.clone().unwrap();
+        assert!(c.prompt.starts_with("Smart Clean "), "{}", c.prompt);
+        assert!(matches!(
+            c.origin,
+            ConfirmOrigin::CleanRam(oomtop_core::clean::CleanScope::Safe)
+        ));
+    }
+
+    #[test]
+    fn clean_tab_checkboxes_and_tools_hub_work_in_tui() {
+        let mut app = app_with(fixture());
+        press(&mut app, &["9"]);
+        assert_eq!(app.view, View::Clean);
+        assert!(!app.rows.is_empty(), "fixture has safe RAM clean items");
+        let initial_checked = app.clean_checked.len();
+        assert!(initial_checked > 0);
+        // Space unchecks selected item
+        press(&mut app, &["space"]);
+        assert_eq!(app.clean_checked.len(), initial_checked - 1);
+        // Space checks it back
+        press(&mut app, &["space"]);
+        assert_eq!(app.clean_checked.len(), initial_checked);
+        // Enter opens confirmation for checked items
+        press(&mut app, &["enter"]);
+        assert_eq!(
+            app.confirm.as_ref().map(|c| c.origin),
+            Some(ConfirmOrigin::CleanChecked)
+        );
+        let eff = press(&mut app, &["y"]);
+        assert!(matches!(&eff[..], [Effect::CleanSweep { .. }]), "{eff:?}");
+
+        // 0 opens Tools hub, Enter drills into Startup, Esc returns to Tools hub
+        press(&mut app, &["0"]);
+        assert_eq!(app.view, View::Tools);
+        assert_eq!(app.active_tool, None);
+        press(&mut app, &["down", "enter"]);
+        assert_eq!(app.active_tool, Some(crate::toolkit::ToolKind::Startup));
+        press(&mut app, &["esc"]);
+        assert_eq!(app.active_tool, None);
+        assert_eq!(app.view, View::Tools);
     }
 }

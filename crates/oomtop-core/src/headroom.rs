@@ -320,8 +320,32 @@ pub fn swap_growing_in_history(history: &History, window_ms: u64) -> bool {
 // Reclaim
 // -----------------------------------------------------------------------------------------------------
 
+/// True for interactive IDE language servers and file watchers (`builtin.toml` classifies them under
+/// `BuildDaemon`, but killing an active LSP breaks the user's open editor; they are reclaimable only once
+/// genuinely idle past `idle_after_s` or orphaned).
+fn is_editor_daemon(g: &Group) -> bool {
+    const LSP_IDS: &[&str] = &[
+        "watchman",
+        "tsserver",
+        "rust-analyzer",
+        "gopls",
+        "clangd",
+        "sourcekit-lsp",
+        "pyright",
+        "jdtls",
+        "kotlin-lsp",
+        "language-server",
+    ];
+    let id = g.id.to_ascii_lowercase();
+    let label = g.label.to_ascii_lowercase();
+    LSP_IDS.iter().any(|k| {
+        id.contains(k) || label == *k || label.ends_with(" language server") || label.ends_with(" ls")
+    })
+}
+
 /// Whether a group may be suggested for reclaim (build daemons, orphans, idle model servers; never protected,
-/// never oomtop itself). A build daemon that is visibly busy (mid-build) is skipped unless flagged idle.
+/// never oomtop itself). A build daemon that is visibly busy (mid-build) or recently active is skipped unless
+/// flagged idle; language servers and file watchers require full `idle` (or `orphan`).
 pub fn is_reclaim_candidate(g: &Group) -> bool {
     // System groups are never suggested, even when a member looks orphaned (re-parented to launchd/init is
     // normal for system daemons).
@@ -333,6 +357,12 @@ pub fn is_reclaim_candidate(g: &Group) -> bool {
     }
     match g.kind {
         GroupKind::BuildDaemon => {
+            if is_editor_daemon(g) {
+                return g.idle;
+            }
+            if !g.idle && g.age_s.value.is_some_and(|age| age < 60) {
+                return false;
+            }
             let busy = g
                 .totals
                 .cpu_pct
@@ -499,7 +529,8 @@ pub fn group_swap_gain(group: &Group, snapshot: &Snapshot) -> Measured<u64> {
 }
 
 /// GPU memory freed if the group stops: group GPU totals, else Σ member GPU, else the GPU-resident models
-/// of the group's model servers. `None` when unknown.
+/// of the group's model servers (on unified-memory Apple Silicon / APUs, Metal-default servers with
+/// `Device::Unknown` also release unified GPU working set). `None` when unknown.
 pub fn group_gpu_gain(group: &Group, snapshot: &Snapshot) -> Option<u64> {
     if let Some(v) = avail(&group.totals.gpu) {
         return Some(v);
@@ -513,12 +544,29 @@ pub fn group_gpu_gain(group: &Group, snapshot: &Snapshot) -> Option<u64> {
     if let Some(v) = sum_bytes(members, "Σ member gpu").value {
         return Some(v);
     }
-    let models: u64 = snapshot
+    let unified = host_is_unified(snapshot);
+    let matching_servers: Vec<&crate::model::ModelServer> = snapshot
         .model_servers
         .iter()
         .filter(|ms| ms.group_id.as_deref() == Some(group.id.as_str()))
-        .flat_map(|ms| ms.models.iter())
-        .filter(|m| matches!(m.device, Device::Gpu | Device::Mixed))
+        .collect();
+    let models: u64 = matching_servers
+        .iter()
+        .flat_map(|ms| {
+            let gpu_default_engine = unified
+                && matches!(
+                    ms.kind,
+                    crate::model::ModelServerKind::Ollama
+                        | crate::model::ModelServerKind::LlamaCpp
+                        | crate::model::ModelServerKind::SdCpp
+                        | crate::model::ModelServerKind::Mlx
+                        | crate::model::ModelServerKind::LmStudio
+                );
+            ms.models.iter().filter(move |m| {
+                matches!(m.device, Device::Gpu | Device::Mixed)
+                    || (gpu_default_engine && m.device == Device::Unknown)
+            })
+        })
         .map(|m| {
             m.weights_bytes
                 .usable()
@@ -526,7 +574,30 @@ pub fn group_gpu_gain(group: &Group, snapshot: &Snapshot) -> Option<u64> {
                 .saturating_add(m.kv_bytes.usable().unwrap_or(0))
         })
         .fold(0u64, u64::saturating_add);
-    (models > 0).then_some(models)
+    if models > 0 {
+        return Some(models);
+    }
+    // Unified-memory fallback: when a known Metal model server (`llama-server`, `sd-server`, `mlx_lm.server`)
+    // holds a multi-GiB footprint on macOS without exposing per-model weight byte sizes over HTTP, its
+    // resident footprint sits in the unified Metal working set unless explicitly CPU-only.
+    if unified
+        && snapshot.host.os == crate::model::OsKind::Macos
+        && matching_servers.iter().any(|ms| {
+            matches!(
+                ms.kind,
+                crate::model::ModelServerKind::LlamaCpp
+                    | crate::model::ModelServerKind::SdCpp
+                    | crate::model::ModelServerKind::Mlx
+            ) && !ms.models.iter().all(|m| m.device == Device::Cpu)
+        })
+    {
+        return group
+            .reclaim_gain
+            .usable()
+            .or_else(|| group_reclaim_gain(group, snapshot).usable())
+            .filter(|&b| b > 0);
+    }
+    None
 }
 
 /// Physical ÷ logical bytes in the compressor, when both known.

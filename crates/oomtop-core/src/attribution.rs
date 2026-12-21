@@ -367,8 +367,18 @@ fn compile_spec(rule: &str, s: &MatchSpec) -> Result<CompiledSpec, RuleError> {
 }
 
 fn basename(path: &str) -> &str {
-    let p = path.trim_end_matches('/');
-    p.rsplit('/').next().unwrap_or(p)
+    let p = path.trim_end_matches(['/', '\\']);
+    p.rsplit(['/', '\\']).next().unwrap_or(p)
+}
+
+/// Strips a Windows `.exe` suffix (case-insensitive), returning the bare executable stem.
+fn strip_win_exe(s: &str) -> Option<&str> {
+    (s.len() > 4 && s[s.len() - 4..].eq_ignore_ascii_case(".exe")).then(|| &s[..s.len() - 4])
+}
+
+/// Normalizes Windows `\` separators to `/` for glob matching when backslashes are present.
+fn slash_norm(s: &str) -> Option<String> {
+    s.contains('\\').then(|| s.replace('\\', "/"))
 }
 
 /// Per-process strings computed once for matching against every rule.
@@ -397,26 +407,51 @@ impl CompiledSpec {
         }
         let p = v.p;
         if !self.exe.is_empty() {
-            if !p.exe.is_empty() && (self.exe.is_match(&p.exe) || self.exe.is_match(v.exe_base)) {
+            if !p.exe.is_empty()
+                && (self.exe.is_match(&p.exe)
+                    || slash_norm(&p.exe).is_some_and(|n| self.exe.is_match(n))
+                    || self.exe.is_match(v.exe_base)
+                    || strip_win_exe(v.exe_base).is_some_and(|st| {
+                        self.exe.is_match(st) || self.exe.is_match(st.to_ascii_lowercase())
+                    }))
+            {
                 return true;
             }
             if let Some(a0) = v.argv0 {
-                if self.exe.is_match(a0) || self.exe.is_match(basename(a0)) {
+                let b0 = basename(a0);
+                if self.exe.is_match(a0)
+                    || slash_norm(a0).is_some_and(|n| self.exe.is_match(n))
+                    || self.exe.is_match(b0)
+                    || strip_win_exe(b0)
+                        .is_some_and(|st| self.exe.is_match(st) || self.exe.is_match(st.to_ascii_lowercase()))
+                {
                     return true;
                 }
             }
         }
-        if !p.name.is_empty() && self.name.is_match(&p.name) {
+        if !p.name.is_empty()
+            && (self.name.is_match(&p.name)
+                || strip_win_exe(&p.name)
+                    .is_some_and(|st| self.name.is_match(st) || self.name.is_match(st.to_ascii_lowercase())))
+        {
             return true;
         }
-        if !self.script.is_empty() && p.cmdline.iter().skip(1).any(|a| self.script.is_match(a)) {
+        if !self.script.is_empty()
+            && p.cmdline
+                .iter()
+                .skip(1)
+                .any(|a| self.script.is_match(a) || slash_norm(a).is_some_and(|n| self.script.is_match(n)))
+        {
             return true;
         }
-        if !self.cmdline.is_empty() && self.cmdline.iter().any(|r| r.is_match(&v.joined)) {
+        if !self.cmdline.is_empty()
+            && (self.cmdline.iter().any(|r| r.is_match(&v.joined))
+                || slash_norm(&v.joined).is_some_and(|n| self.cmdline.iter().any(|r| r.is_match(&n))))
+        {
             return true;
         }
         if let Some(cwd) = &p.cwd {
-            if self.cwd.is_match(cwd) {
+            if self.cwd.is_match(cwd) || slash_norm(cwd).is_some_and(|n| self.cwd.is_match(&n)) {
                 return true;
             }
         }
@@ -506,25 +541,64 @@ impl CompiledRules {
         let p = v.p;
         if !p.exe.is_empty() {
             self.exe.hits(&p.exe, &mut buf, &mut cand);
+            if let Some(n) = slash_norm(&p.exe) {
+                self.exe.hits(&n, &mut buf, &mut cand);
+            }
             self.exe.hits(v.exe_base, &mut buf, &mut cand);
+            if let Some(st) = strip_win_exe(v.exe_base) {
+                self.exe.hits(st, &mut buf, &mut cand);
+                let low = st.to_ascii_lowercase();
+                if low != st {
+                    self.exe.hits(&low, &mut buf, &mut cand);
+                }
+            }
         }
         if let Some(a0) = v.argv0 {
             self.exe.hits(a0, &mut buf, &mut cand);
-            self.exe.hits(basename(a0), &mut buf, &mut cand);
+            if let Some(n) = slash_norm(a0) {
+                self.exe.hits(&n, &mut buf, &mut cand);
+            }
+            let b0 = basename(a0);
+            self.exe.hits(b0, &mut buf, &mut cand);
+            if let Some(st) = strip_win_exe(b0) {
+                self.exe.hits(st, &mut buf, &mut cand);
+                let low = st.to_ascii_lowercase();
+                if low != st {
+                    self.exe.hits(&low, &mut buf, &mut cand);
+                }
+            }
         }
         self.name.hits(&p.name, &mut buf, &mut cand);
+        if let Some(st) = strip_win_exe(&p.name) {
+            self.name.hits(st, &mut buf, &mut cand);
+            let low = st.to_ascii_lowercase();
+            if low != st {
+                self.name.hits(&low, &mut buf, &mut cand);
+            }
+        }
         if !self.script.is_empty() {
             for a in p.cmdline.iter().skip(1) {
                 self.script.hits(a, &mut buf, &mut cand);
+                if let Some(n) = slash_norm(a) {
+                    self.script.hits(&n, &mut buf, &mut cand);
+                }
             }
         }
         if !self.cmdline.owner.is_empty() {
             for i in self.cmdline.set.matches(&v.joined).iter() {
                 cand[self.cmdline.owner[i]] = true;
             }
+            if let Some(n) = slash_norm(&v.joined) {
+                for i in self.cmdline.set.matches(&n).iter() {
+                    cand[self.cmdline.owner[i]] = true;
+                }
+            }
         }
         if let Some(c) = &p.cwd {
             self.cwd.hits(c, &mut buf, &mut cand);
+            if let Some(n) = slash_norm(c) {
+                self.cwd.hits(&n, &mut buf, &mut cand);
+            }
         }
         if let Some(b) = &p.bundle_id {
             self.bundle.hits(b, &mut buf, &mut cand);

@@ -82,6 +82,9 @@ pub(crate) fn enrich(ms: &mut ModelServer, ep: &str, dl: Deadline) -> Result<(),
             name: m.id,
         })
         .collect();
+    if ms.models.is_empty() {
+        ms.busy = Measured::exact(false, "lm studio /api/v0/models (no models loaded)");
+    }
     ms.queue = Measured::unavailable("lm studio", "not reported");
     ms.status = SourceStatus::Available;
     Ok(())
@@ -94,23 +97,33 @@ pub fn valid_model_id(id: &str) -> bool {
 
 /// Locates the `lms` CLI: `$PATH`, then LM Studio's own bin dirs.
 pub fn find_lms() -> Option<PathBuf> {
-    find_lms_in(std::env::var_os("PATH"), std::env::var_os("HOME"))
+    find_lms_in(
+        std::env::var_os("PATH"),
+        std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")),
+    )
 }
 
 /// [`find_lms`] over explicit `PATH` / `HOME` values. Relative `PATH` entries (`.`, empty) are skipped so a
 /// stray `./lms` in the working directory is never executed.
 pub fn find_lms_in(path: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        &["lms.exe", "lms.cmd", "lms"]
+    } else {
+        &["lms"]
+    };
     let mut cands: Vec<PathBuf> = path
         .map(|p| {
             std::env::split_paths(&p)
                 .filter(|d| d.is_absolute())
-                .map(|d| d.join("lms"))
+                .flat_map(|d| names.iter().map(move |n| d.join(n)))
                 .collect()
         })
         .unwrap_or_default();
     if let Some(h) = home.map(PathBuf::from).filter(|h| h.is_absolute()) {
-        cands.push(h.join(".lmstudio/bin/lms"));
-        cands.push(h.join(".cache/lm-studio/bin/lms"));
+        for n in names {
+            cands.push(h.join(".lmstudio").join("bin").join(n));
+            cands.push(h.join(".cache").join("lm-studio").join("bin").join(n));
+        }
     }
     cands.into_iter().find(|c| c.is_file())
 }

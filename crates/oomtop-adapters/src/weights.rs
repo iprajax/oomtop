@@ -28,19 +28,31 @@ const WEIGHT_EXTS: &[&str] = &[
     "pth",
     "onnx",
     "mlpackage",
-    "npz",
     "llamafile",
 ];
 
 /// True if `path` looks like a model weight file (by name only; see [`MIN_WEIGHT_FILE_BYTES`]).
-/// `.bin` counts only with a model-ish name or location (`pytorch_model*.bin`, `ggml-*.bin`, `…/models/…`),
-/// Ollama blobs (`…/models/blobs/sha256-…`) count without extension. System paths never count.
+/// `.bin` and `.npz` count only with a model-ish name or location (`pytorch_model*.bin`, `ggml-*.bin`,
+/// `model*.npz`, `…/models/…`, `…/huggingface/…`), so generic NumPy arrays such as `cache.npz` are not
+/// misclassified as loaded LLM/diffusion models. Ollama blobs (`…/models/blobs/sha256-…`) count without
+/// extension. System paths never count.
 pub fn is_weight_path(path: &str) -> bool {
-    if path.starts_with("/System/") || path.starts_with("/usr/lib/") || path.starts_with("/usr/share/icu") {
+    let norm;
+    let p = if path.contains('\\') {
+        norm = path.replace('\\', "/");
+        norm.as_str()
+    } else {
+        path
+    };
+    if p.starts_with("/System/")
+        || p.starts_with("/usr/lib/")
+        || p.starts_with("/usr/share/icu")
+        || p.to_ascii_lowercase().contains("/windows/system32/")
+    {
         return false;
     }
-    let file = path.rsplit('/').next().unwrap_or(path);
-    if path.contains("/models/blobs/sha256-") || path.contains("/models/blobs/sha256:") {
+    let file = p.rsplit('/').next().unwrap_or(p);
+    if p.contains("/models/blobs/sha256-") || p.contains("/models/blobs/sha256:") {
         return true;
     }
     let Some((stem, ext)) = file.rsplit_once('.') else {
@@ -50,14 +62,19 @@ pub fn is_weight_path(path: &str) -> bool {
     if WEIGHT_EXTS.contains(&ext.as_str()) {
         return true;
     }
-    if ext == "bin" {
+    if ext == "bin" || ext == "npz" {
         let s = stem.to_ascii_lowercase();
+        if s == "cache" || s.starts_with("cache_") || s.ends_with("_cache") {
+            return false;
+        }
         return s.starts_with("pytorch_model")
             || s.starts_with("ggml-")
             || s.starts_with("model")
+            || s.starts_with("weights")
             || s.contains("gguf")
-            || path.contains("/models/")
-            || path.contains("/huggingface/");
+            || p.contains("/models/")
+            || p.contains("/huggingface/")
+            || p.contains("/mlx");
     }
     false
 }

@@ -23,6 +23,7 @@ classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Rust",
     "Topic :: System :: Monitoring",
@@ -41,6 +42,5 @@ variable = "OOMTOP_PY_VERSION"
 [tool.hatch.build.targets.wheel]
 packages = ["src/oomtop"]
 
-# Installed as <env>/bin/oomtop (the wheel's .data/scripts), executable bit preserved.
-[tool.hatch.build.targets.wheel.shared-scripts]
-"build/bin/oomtop" = "oomtop"
+# Installed as <env>/bin/oomtop on Unix or <env>/Scripts/oomtop.exe on Windows via hatch_build.py.
+[tool.hatch.build.targets.wheel.hooks.custom]

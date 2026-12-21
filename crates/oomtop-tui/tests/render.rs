@@ -750,7 +750,7 @@ fn tabs_carry_badges_and_a_help_hint() {
     use unicode_width::UnicodeWidthStr;
     let mut app = tp_app(200, 40);
     let t = text(&render(&app, 200, 40, ColorDepth::None, &UNICODE));
-    let tabs = t.lines().find(|l| l.contains("[1 Home]")).expect(&t);
+    let tabs = t.lines().find(|l| l.contains("*1 Home")).expect(&t);
     assert!(tabs.contains("8 Network ▲1"), "{tabs}");
     assert!(tabs.contains("? help"), "{tabs}");
     let reclaim = tabs.find("5 Reclaim ").expect(tabs);
@@ -760,13 +760,13 @@ fn tabs_carry_badges_and_a_help_hint() {
     );
     for w in [60u16, 80, 120] {
         let t = text(&render(&app, w, 30, ColorDepth::None, &UNICODE));
-        let tabs = t.lines().find(|l| l.contains("[1 Home]")).expect(&t);
+        let tabs = t.lines().find(|l| l.contains("*1 H")).expect(&t);
         assert!(tabs.width() <= w as usize && tabs.contains('▲'), "{w}: {tabs}");
     }
     // click the badge itself: it belongs to the Network tab (hit regions are the last render's)
     let t = text(&render(&app, 200, 40, ColorDepth::None, &UNICODE));
-    let tabs = t.lines().find(|l| l.contains("[1 Home]")).unwrap();
-    let row = t.lines().position(|l| l.contains("[1 Home]")).unwrap() as u16;
+    let tabs = t.lines().find(|l| l.contains("*1 H")).unwrap();
+    let row = t.lines().position(|l| l.contains("*1 H")).unwrap() as u16;
     let col = tabs[..tabs.find("▲1").unwrap()].width() as u16;
     app.on_mouse(oomtop_tui::app::MouseInput {
         kind: oomtop_tui::app::MouseKind::Down,
@@ -1064,7 +1064,7 @@ fn mode_badge_survives_badge_dropping() {
         let t = text(&render(app, w, h, ColorDepth::None, &UNICODE));
         // the tab row, and the state badges' own line under it on a narrow screen
         let lines: Vec<&str> = t.lines().collect();
-        let i = lines.iter().position(|l| l.contains("Home]")).unwrap_or(0);
+        let i = lines.iter().position(|l| l.contains("*1 H")).unwrap_or(0);
         format!("{} {}", lines[i], lines.get(i + 1).unwrap_or(&""))
     };
     let app = app_for(fixtures::motivating(), 160, 36);
@@ -1757,4 +1757,258 @@ fn details_pane_scrolls_under_the_wheel() {
         ColorDepth::Ansi16,
         &UNICODE,
     );
+}
+
+/// Map tiles show the group's processes as nested boxes (same-named helpers share one); the Network view
+/// draws the node-link graph beside or under the matrix; with ASCII glyphs both stay ASCII-only.
+#[test]
+fn map_nests_processes_and_network_draws_a_graph() {
+    let braille = |t: &str| t.chars().any(|c| ('\u{2801}'..='\u{28FF}').contains(&c));
+    let mut app = app_for(fixtures::motivating(), 200, 50);
+    press(&mut app, &["7"]);
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &UNICODE));
+    assert!(t.contains("Google Chrome Helper (Renderer) ×13"), "{t}");
+    assert!(t.contains("inner boxes = processes") && braille(&t), "{t}");
+    let t = text(&render(&app, 200, 50, ColorDepth::None, &ASCII));
+    assert!(
+        t.is_ascii() && !t.contains("×13"),
+        "no nested boxes in ASCII:\n{t}"
+    );
+
+    for w in [120, 200] {
+        let mut app = tp_app(w, 50);
+        press(&mut app, &["8"]);
+        let t = text(&render(&app, w, 50, ColorDepth::None, &UNICODE));
+        assert!(t.contains("─ Graph") && braille(&t), "{w}:\n{t}");
+        assert!(
+            t.contains("▲ network") && t.contains("▸ ▲ sd-server"),
+            "exposed + selected marks: {w}\n{t}"
+        );
+        assert!(t.contains("Who talks to whom"), "the matrix stays: {w}\n{t}");
+        let t = text(&render(&app, w, 50, ColorDepth::None, &ASCII));
+        assert!(t.is_ascii(), "{w}:\n{t}");
+    }
+    // Compact: no room for a graph, nothing breaks
+    let mut app = tp_app(80, 30);
+    press(&mut app, &["8"]);
+    let t = text(&render(&app, 80, 30, ColorDepth::None, &UNICODE));
+    assert!(!t.contains("─ Graph"), "{t}");
+}
+
+/// Up from the first row puts the keyboard on the tab row: the open tab shows its arrows (`◂1 Home▸`, as wide
+/// as `*1 Home `), left/right switch views. In the Map, up off the top edge of the treemap does the same.
+#[test]
+fn tab_row_takes_the_keyboard_from_the_top() {
+    let mut app = app_for(fixtures::motivating(), 120, 40);
+    press(&mut app, &["up"]);
+    let t = text(&render(&app, 120, 40, ColorDepth::None, &UNICODE));
+    assert!(t.contains("◂1 Home▸ 2 Procs"), "{t}");
+    assert!(t.contains("← → switch views"), "{t}");
+    let t = text(&render(&app, 120, 40, ColorDepth::None, &ASCII));
+    assert!(t.contains("<1 Home> 2 Procs"), "{t}");
+    press(&mut app, &["right"]);
+    let t = text(&render(&app, 120, 40, ColorDepth::None, &UNICODE));
+    assert!(t.contains("◂2 Procs▸"), "{t}");
+    press(&mut app, &["down"]);
+    let t = text(&render(&app, 120, 40, ColorDepth::None, &UNICODE));
+    assert!(t.contains("*2 Procs "), "{t}");
+
+    let mut app = app_for(fixtures::motivating(), 200, 50);
+    press(&mut app, &["7"]);
+    let _ = render(&app, 200, 50, ColorDepth::None, &UNICODE);
+    press(&mut app, &["up"]);
+    assert!(app.tabs_focus, "the selected tile touches the top edge");
+    press(&mut app, &["right"]);
+    assert_eq!(app.view, oomtop_tui::app::View::Network);
+}
+
+#[test]
+fn clean_and_tools_views_render_at_all_widths_and_pass_invariants() {
+    for w in [60u16, 80, 120, 200] {
+        let h = size_for(w);
+        let mut app = app_for(fixtures::motivating(), w, h);
+        press(&mut app, &["9"]);
+        let buf = render(&app, w, h, ColorDepth::Ansi16, &UNICODE);
+        check_invariants(&buf, ColorDepth::Ansi16);
+        let txt = text(&buf);
+        assert!(txt.contains("Smart Clean"), "{w}: {txt}");
+
+        press(&mut app, &["0"]);
+        let buf_tools = render(&app, w, h, ColorDepth::Ansi16, &UNICODE);
+        check_invariants(&buf_tools, ColorDepth::Ansi16);
+        let txt_tools = text(&buf_tools);
+        assert!(txt_tools.contains("Startup"), "{w}: {txt_tools}");
+
+        // Drill into each tool in 0 Tools and verify invariants
+        for tool in oomtop_tui::toolkit::ToolKind::ALL {
+            if matches!(
+                tool,
+                oomtop_tui::toolkit::ToolKind::SmartClean | oomtop_tui::toolkit::ToolKind::Ports
+            ) {
+                continue;
+            }
+            let _ = app.open_tool(tool);
+            let b = render(&app, w, h, ColorDepth::Ansi16, &UNICODE);
+            check_invariants(&b, ColorDepth::Ansi16);
+            let b_ascii = render(&app, w, h, ColorDepth::None, &ASCII);
+            check_invariants(&b_ascii, ColorDepth::None);
+        }
+    }
+}
+
+#[test]
+fn clicking_column_headers_sorts_by_data_type_and_toggles_asc_desc_icons() {
+    use oomtop_tui::app::{MouseInput, MouseKind};
+    use oomtop_tui::layout::HitTarget;
+
+    let click_col = |app: &mut App, w: u16, h: u16, col_id: &str| {
+        let _ = render(app, w, h, ColorDepth::Ansi16, &UNICODE);
+        let rect = app
+            .regions
+            .borrow()
+            .hits
+            .iter()
+            .find_map(|(r, t)| match t {
+                HitTarget::SortColumn(id) if id == col_id => Some(*r),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("missing SortColumn({col_id:?}) hit target"));
+        let _ = app.on_mouse(MouseInput {
+            kind: MouseKind::Down,
+            col: rect.x + rect.width / 2,
+            row: rect.y,
+            at_ms: 1_000,
+        });
+    };
+
+    // 1. Home (Wide): initial BECAUSE ▼ (`v` in ASCII), click MEM -> numeric u64 desc/asc, click NAME -> string asc/desc.
+    let (w, h) = (200, 50);
+    let mut app = app_for(fixtures::motivating(), w, h);
+    let t0 = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t0.contains("BECAUSE ▼"), "initial Home sort icon:\n{t0}");
+    let t0_ascii = text(&render(&app, w, h, ColorDepth::None, &ASCII));
+    assert!(
+        t0_ascii.contains("BECAUSE v"),
+        "initial Home ASCII sort icon:\n{t0_ascii}"
+    );
+
+    click_col(&mut app, w, h, "footprint");
+    let t_mem_desc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t_mem_desc.contains("MEM ▼"), "MEM desc icon:\n{t_mem_desc}");
+    let mems_desc: Vec<u64> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Group(id) => app.group(id)?.totals.footprint.value,
+            _ => None,
+        })
+        .collect();
+    assert!(
+        mems_desc.windows(2).all(|pair| pair[0] >= pair[1]),
+        "numeric u64 descending order expected, got {mems_desc:?}"
+    );
+
+    click_col(&mut app, w, h, "footprint");
+    let t_mem_asc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t_mem_asc.contains("MEM ▲"), "MEM asc icon:\n{t_mem_asc}");
+    let t_mem_asc_ascii = text(&render(&app, w, h, ColorDepth::None, &ASCII));
+    assert!(
+        t_mem_asc_ascii.contains("MEM ^"),
+        "MEM ASCII asc icon:\n{t_mem_asc_ascii}"
+    );
+    let mems_asc: Vec<u64> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Group(id) => app.group(id)?.totals.footprint.value,
+            _ => None,
+        })
+        .collect();
+    assert!(
+        mems_asc.windows(2).all(|pair| pair[0] <= pair[1]),
+        "numeric u64 ascending order expected, got {mems_asc:?}"
+    );
+
+    click_col(&mut app, w, h, "name");
+    let t_name_asc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t_name_asc.contains("NAME ▲"), "NAME asc icon:\n{t_name_asc}");
+    let names_asc: Vec<String> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Group(id) => Some(app.label(app.group(id)?).to_ascii_lowercase()),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        names_asc.windows(2).all(|pair| pair[0] <= pair[1]),
+        "case-insensitive alphabetical ascending expected, got {names_asc:?}"
+    );
+    click_col(&mut app, w, h, "name");
+    let t_name_desc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(t_name_desc.contains("NAME ▼"), "NAME desc icon:\n{t_name_desc}");
+
+    // 2. Processes: initial MEM ▼, click PID -> numeric u32 asc then desc, click CPU -> f64 desc.
+    press(&mut app, &["2"]);
+    let tp0 = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(tp0.contains("MEM ▼"), "Processes default MEM ▼:\n{tp0}");
+    click_col(&mut app, w, h, "pid");
+    let tp_pid_asc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(tp_pid_asc.contains("PID ▲"), "Processes PID ▲:\n{tp_pid_asc}");
+    let pids_asc: Vec<u32> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Proc(id) => Some(id.pid),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        pids_asc.windows(2).all(|pair| pair[0] <= pair[1]),
+        "numeric PID ascending expected, got {pids_asc:?}"
+    );
+    click_col(&mut app, w, h, "pid");
+    let tp_pid_desc = text(&render(&app, w, h, ColorDepth::None, &UNICODE));
+    assert!(tp_pid_desc.contains("PID ▼"), "Processes PID ▼:\n{tp_pid_desc}");
+    let pids_desc: Vec<u32> = app
+        .rows
+        .iter()
+        .filter_map(|r| match &r.key {
+            RowKey::Proc(id) => Some(id.pid),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        pids_desc.windows(2).all(|pair| pair[0] >= pair[1]),
+        "numeric PID descending expected, got {pids_desc:?}"
+    );
+
+    // 3. Models, Sandboxes, Network (Ports), and Clean headers all click-sort and toggle icons.
+    press(&mut app, &["3"]);
+    click_col(&mut app, w, h, "mem");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("MEM ▼"));
+    click_col(&mut app, w, h, "mem");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("MEM ▲"));
+
+    press(&mut app, &["4"]);
+    click_col(&mut app, w, h, "host");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("HOST ▼"));
+    click_col(&mut app, w, h, "host");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("HOST ▲"));
+
+    let mut tp = tp_app(w, h);
+    press(&mut tp, &["8"]);
+    click_col(&mut tp, w, h, "port");
+    assert!(text(&render(&tp, w, h, ColorDepth::None, &UNICODE)).contains("PORT ▲"));
+    click_col(&mut tp, w, h, "port");
+    assert!(text(&render(&tp, w, h, ColorDepth::None, &UNICODE)).contains("PORT ▼"));
+
+    press(&mut app, &["9"]);
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("RECOVER ▼"));
+    click_col(&mut app, w, h, "recover");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("RECOVER ▲"));
+    click_col(&mut app, w, h, "recover");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("RECOVER ▼"));
+    click_col(&mut app, w, h, "target");
+    assert!(text(&render(&app, w, h, ColorDepth::None, &UNICODE)).contains("TARGET ▲"));
 }

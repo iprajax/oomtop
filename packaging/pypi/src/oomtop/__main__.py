@@ -8,6 +8,10 @@ from oomtop import find_oomtop_bin
 
 def main() -> None:
     binary = find_oomtop_bin()
+    if sys.platform == "win32":
+        import subprocess
+
+        raise SystemExit(subprocess.call([binary, *sys.argv[1:]]))
     os.execv(binary, [binary, *sys.argv[1:]])
 
 

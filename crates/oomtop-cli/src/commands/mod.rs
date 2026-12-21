@@ -1,9 +1,11 @@
 //! Subcommand implementations. Every command gets a [`Ctx`]: the layered config (UX §12.1.3) built from the
 //! global flags, the config paths it resolved to, and helpers to build the engine and format numbers.
 
+mod clean;
 mod config;
 mod doctor;
 mod export;
+pub(crate) mod guard;
 mod isolation;
 mod keys;
 mod measure;
@@ -11,7 +13,9 @@ mod models;
 mod ports;
 mod profile;
 mod reclaim;
+mod reserve;
 mod stale;
+mod startup;
 mod table;
 mod theme;
 mod tui;
@@ -261,10 +265,19 @@ pub fn dispatch(cli: Cli) -> Result<i32> {
     match cli.command {
         None => tui::run(&ctx),
         Some(Cmd::Headroom(a)) => measure::headroom(&ctx, a),
-        Some(Cmd::Why { json }) => measure::why(&ctx, json),
-        Some(Cmd::Models { json, no_hash }) => models::run(&ctx, json, no_hash),
+        Some(Cmd::Why { json, last_oom }) => measure::why(&ctx, json, last_oom),
+        Some(Cmd::Models {
+            json,
+            no_hash,
+            slim,
+            cold_days,
+        }) => models::run(&ctx, json, no_hash, slim, cold_days),
         Some(Cmd::Ports { json, exposed, links }) => ports::run(&ctx, json, exposed, links),
         Some(Cmd::Reclaim(a)) => reclaim::run(&ctx, a),
+        Some(Cmd::Clean(a)) => clean::run(&ctx, a),
+        Some(Cmd::Startup(a)) => startup::run(&ctx, a),
+        Some(Cmd::Reserve(a)) => reserve::run(&ctx, a),
+        Some(Cmd::Guard(a)) => guard::run(&ctx, a),
         Some(Cmd::Sandboxes { json }) => isolation::sandboxes(&ctx, json),
         Some(Cmd::Ns { json }) => isolation::ns(&ctx, json),
         Some(Cmd::Stale { json, limit }) => stale::run(&ctx, json, limit),
