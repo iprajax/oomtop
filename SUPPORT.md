@@ -26,6 +26,7 @@ Compare with what your OS reports, and include both in your report:
 
 - macOS: `top -l 1 -o mem -stats pid,mem,cmprs,command`, `vm_stat`, `sysctl vm.swapusage`, `memory_pressure`
 - Linux: `free -b`, `cat /proc/meminfo`, `cat /proc/<pid>/smaps_rollup`
+- Windows: Task Manager → Details (`Active private working set`), `Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 15`, `Get-CimInstance Win32_OperatingSystem | Select-Object TotalVisibleMemorySize,FreePhysicalMemory,TotalVirtualMemorySize,FreeVirtualMemory`
 
 or, from a clone of the repository, `uv run tools/groundtruth/groundtruth.py --top 15`, which does the
 comparison for you. Differences above 5 % are bugs.

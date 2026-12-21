@@ -32,10 +32,12 @@
 
 Ranked groups (agent sessions, apps, model servers, sandboxes, build daemons), true-memory bar, swap trend and
 forecast, pressure, thermal/throttle badge. Views `1`–`9`, `0` (`1 Home`, `2 Processes`, `3 Models`, `4 Sandboxes`,
-`5 Reclaim`, `6 Timeline`, `7 Map`, `8 Network`, `9 Clean` interactive checkbox RAM/disk/VM cleaner, and `0 Tools`
-in-TUI hub for Startup Manager, Model Slimmer, VM & Browser/Electron helper breakdown, Post-Mortem Flight Recorder,
-Memory Reservations, Pressure Guard, Stale, Ports and Doctor), `.` hide/show system processes, `/` filter, `:` or
-`Ctrl-K` command palette, `x` stop/unload, `z` suspend, `?` help, `,` settings.
+`5 Reclaim`, `6 Timeline`, `7 Map`, `8 Network`, `9 Clean` interactive checkbox RAM/disk/VM cleaner with `c` clean-all
+and `a` Safe/All/None cycling, and `0 Tools` in-TUI hub for Startup Manager, Model Slimmer, VM & Browser/Electron
+helper breakdown, Post-Mortem Flight Recorder, Memory Reservations, Pressure Guard, Stale, Ports and Doctor),
+clickable table column headers with `▲` / `▼` (`^` / `v` in `--ascii`) data-type sorting (`:sort <col> [asc|desc]`),
+`.` hide/show system processes, `/` filter, `:` or `Ctrl-K` command palette, `x` stop/unload, `z` suspend, `?` help,
+`,` settings.
 See [UX.md](../UX.md) §7 for keys; `oomtop keys list` for the effective bindings.
 
 ### `oomtop headroom [--need SIZE | --model PATH] [--gpu SIZE] [--json]`

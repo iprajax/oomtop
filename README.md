@@ -124,8 +124,9 @@ $ claude mcp add oomtop -- oomtop mcp
 ```
 
 Read-only tools: `get_headroom`, `can_fit`, `top_consumers`, `list_groups`, `list_model_servers`, `list_sandboxes`,
-`explain_slowdown`, `suggest_reclaim`. With `--allow-actions` there is also `reclaim`, and oomtop itself asks
-*you* through MCP elicitation before stopping anything. It samples only when called, so four agents running four
+`explain_slowdown`, `suggest_reclaim`. With `--allow-actions` there are also `reclaim` (confirmed via MCP
+elicitation before stopping anything) and `reserve_memory` (short-lived cross-agent RAM/VRAM leases deducted
+from `get_headroom` and `can_fit`). It samples only when called, so four agents running four
 MCP servers cost nothing while idle. Setup for Codex, Cursor and Claude Desktop: [docs/mcp.md](docs/mcp.md).
 
 <table>
@@ -190,12 +191,16 @@ Every other channel (cargo-binstall, npm, PyPI, Scoop, WinGet, AUR, Nix, Docker/
 ## Use
 
 ```console
-$ oomtop                          # the TUI
-$ oomtop headroom --need 13G      # exit 0 yes · 3 after reclaim · 4 no
-$ oomtop why                      # ranked causes of slowness / pressure, with evidence
+$ oomtop                          # live TUI (views 1–9 & 0 Tools, clickable ▲/▼ sort, Smart Clean)
+$ oomtop headroom --need 13G      # exit 0 yes · 3 after reclaim · 4 no (honors reserve leases)
+$ oomtop why [--last-oom]         # ranked slowdown causes, or 15m post-mortem OOM flight recorder
 $ oomtop clean --dry-run          # CCleaner-style Analyze & Clean: orphans, abandoned servers, idle RAM + caches
 $ oomtop reclaim --dry-run        # what's idle and what stopping it would free
-$ oomtop models                   # model files on disk: size, last use, duplicates, who has them loaded
+$ oomtop startup                  # login & background bloat audit + safe user-item toggle
+$ oomtop models [--slim]          # model files, duplicates, cold ≥30d weights & quantization/context fit advice
+$ oomtop reserve --need 8G        # cross-agent RAM/VRAM lease so parallel loads don't collide
+$ oomtop guard                    # desktop OOM ETA alerts + optional gentle idle model unload
+$ oomtop ports | oomtop stale     # exposed listeners, network links & abandoned processes
 $ oomtop json | oomtop ndjson     # redacted, versioned snapshots for scripts
 $ oomtop serve                    # HTTP JSON + Prometheus /metrics on 127.0.0.1:9469
 $ oomtop mcp                      # MCP server for agents
@@ -209,8 +214,8 @@ $ oomtop doctor                   # what was measured, what wasn't, and why
 | **F-keys** (htop) | `F1` Help · `F2` Setup · `F3` Search · `F4` Filter · `F5` Tree · `F6` SortBy · `F7` Why · `F8` Reclaim · `F9` Stop · `F10` Quit |
 | Move | `↑↓` / `jk` · `enter` expand · `g`/`G` top/bottom · `PgUp`/`PgDn` or `Ctrl-U`/`Ctrl-D` page · `J`/`K` or the wheel over it scrolls the details pane |
 | Declutter | `.` hides system and protected processes (saved); `b` groups by owner → project → kind → sandbox; `/` filters (`kind:app,agent`, `-kind:system`, `mem>1G`) |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next · `↑` from the first row moves onto the tabs, then `←`/`→` switch views and `↓` returns |
-| Look around | `b` group by owner → project → kind → sandbox → cohort · `v` timeline: list → lifelines → strata · `s` streamgraph baseline |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `9` Clean (`c` clean all, `a` Safe/All/None, `A` scope) · `0` Tools (in-TUI hub for every command) · `tab` next · `↑` from the first row moves onto the tabs (`←`/`→` switch views, `↓` returns) |
+| Sort & look around | **Click any table column header** (`▲` / `▼`, or `:sort <col> [asc\|desc]`) to sort by its true numeric/string data type · `b` group by owner → project → kind → sandbox → cohort · `v` timeline: list → lifelines → strata · `s` streamgraph baseline |
 | Find | `/` filter (`mem>2G kind:daemon idle>30m`, `age>1d duty<1% rent>10 stale`, `gpu hogs`, `claude`) · `:` command · `Ctrl-K` palette |
 | Act (always confirms) | `x` stop · `z` suspend (CPU relief only; frees no memory) |
 | Make it yours | `p` pin · `m` mute · `n` rename · `i` why ranked here · `w` watch · `c` compare · `,` settings |
@@ -245,12 +250,13 @@ flowchart LR
 
 | | htop / btop | Activity Monitor | agtop | macmon / mactop | **oomtop** |
 |---|:-:|:-:|:-:|:-:|:-:|
-| macOS footprint / Linux PSS (not RSS) | – | ✓ | – | – | **✓** |
-| Apple GPU / power, no sudo | – | partial | – | ✓ | **✓** |
+| macOS footprint / Linux PSS / Windows private WS (not RSS) | – | macOS only | – | – | **✓** |
+| Apple GPU / power, NVIDIA NVML, DRM & DXGI VRAM (no sudo) | partial | partial | NVIDIA only | macOS only | **✓** |
 | Processes grouped by agent session / app / sandbox / model server | – | – | agents only | – | **✓** |
-| "Can I load X GB?" + script exit codes | – | – | – | – | **✓** |
-| OOM forecast with the likely victim | – | – | – | – | **✓** |
-| Safe reclaim of idle daemons / orphans | kill only | quit only | – | – | **✓** |
+| "Can I load X GB?" + cross-agent reservations + exit codes | – | – | – | – | **✓** |
+| OOM forecast + 15m post-mortem flight recorder (`--last-oom`) | – | – | – | – | **✓** |
+| Safe reclaim + CCleaner-style Smart Clean (RAM, orphans, caches, VMs) | kill only | quit only | – | – | **✓** |
+| Startup bloat manager & Smart Model Slimmer built into TUI | – | – | – | – | **✓** |
 | MCP server for agents | – | – | – | – | **✓** |
 | Token / cost tracking | – | – | **✓** | – | not a goal |
 

@@ -360,3 +360,32 @@ All additive; no frozen signature or `model.rs` type changed. Listed so the next
   route_with}`; reclaim status `failed`.
 - **cli** — `Engine::{lineage_len, rule_warnings}`, `LINEAGE_EVICT_MS`; `termprobe::{Probe.truecolor,
   truecolor_from_decrqss, skip_probe_for}`; subcommand `oomtop models`.
+
+## Additive APIs (2026-12: Windows, Smart Clean, Tools Hub, Reservations, Flight Recorder & Typed Sort)
+
+All additive (`Cargo.lock` and frozen `model.rs` signatures preserved):
+
+- **core** — `clean::{CleanScope, RamCategory, CleanRamItem, CleanRamAnalysis, analyze_ram_clean}`;
+  `browser::{BrowserProcessBreakdown, process_subrole, browser_breakdowns}`;
+  `can_fit::{ActiveReservation, apply_reservations}`; `provider::SnapshotProvider::{active_reservations,
+  reserve_memory, release_reservation}` (default no-op methods); DeepSeek/Kimi MLA, hybrid SSM `layer_types`,
+  sharded `.safetensors.index.json`, and diffusion `model_index.json` support in `model_estimate`.
+- **collect** — `windows` (`WinHostSource`, `WinProcSource`, `WinNetSource` via `NtQuerySystemInformation`,
+  `GetPerformanceInfo`, PEB command-line/cwd/env markers, DXGI 1.4 + `nvml.dll`, IP Helper TCP/UDP) and pure
+  cross-OS `decode::windows`; HANDLE-verified Windows actions in `signal`.
+- **state** — `reservation` and `flight_frame` SQLite tables (auto-upgraded via `schema_is_current()`);
+  `StateDb::{reserve_memory, release_reservation, active_reservations, record_flight_snapshot, analyze_flight}`,
+  `ReservationRecord`, `FlightReport`, `FlightCulprit`.
+- **adapters** — `junk::{JunkCategory, JunkOptions, JunkReport, JunkCleanOutcome, scan_junk, clean_junk}`
+  (`symlink_metadata`-only, freshness-guarded); `startup::{StartupItem, scan_startup, toggle_startup}`;
+  `slimmer::{SlimReport, SlimEntry, ModelFitVerdict, analyze_models_slim, delete_slim_model}`;
+  `vm_shrink::{VmShrinkItem, analyze_vm_shrink, execute_vm_shrink}`; Windows Docker/Podman named pipes and WSL2
+  `.wslconfig` enrichment.
+- **tui** — `View::{Clean, Tools}` (`9 Clean`, `0 Tools`), `toolkit::{HostToolkit, ToolkitData, ToolKind,
+  ToolkitCmd}`, `HitTarget::SortColumn(String)`, `HeaderLine`, `Ctx::sort_icon`, `App::{click_sort_column,
+  active_sort_for_col}` (`NULLS LAST` typed comparators across `Home`, `Processes`, `Models`, `Sandboxes`,
+  `Network`, and `Clean`).
+- **mcp** — `reserve_memory` tool (registered under `--allow-actions`) and active reservation deduction in
+  `Server::headroom`.
+- **cli** — subcommands `clean`, `startup`, `reserve`, `guard`; flags `models --slim [--cold-days N]` and
+  `why --last-oom`; `CliToolkit` wiring for in-TUI `9 Clean` and `0 Tools`.

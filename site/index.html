@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>oomtop: see the OOM coming</title>
-<meta name="description" content="oomtop tells you before your machine runs out of memory, for local development and AI on macOS and Linux. True memory, every process attributed to the agent, app, sandbox or model server that owns it, headroom checks, safe reclaim and an MCP server for agents.">
+<meta name="description" content="oomtop tells you before your machine runs out of memory, for local development and AI on macOS, Linux and Windows. True memory, every process attributed to the agent, app, sandbox or model server that owns it, Smart Clean, built-in Tools hub, headroom checks, safe reclaim and an MCP server for agents.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
@@ -22,7 +22,7 @@
 <meta property="og:image:alt" content="Know before you run out of memory. An isometric tank of a recorded 24 GB machine's memory: apps, compressed and wired memory, the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable, 4.5 GiB of headroom under a safety margin.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="oomtop: see the OOM coming">
-<meta name="twitter:description" content="Know before you run out of memory: what's using it, what you can stop, and whether the next model fits. macOS and Linux.">
+<meta name="twitter:description" content="Know before you run out of memory: what's using it, what you can stop or clean, and whether the next model fits. macOS, Linux and Windows.">
 <meta name="twitter:image" content="https://iprajax.github.io/oomtop/og.png">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -51,6 +51,7 @@
         <li><a href="#machine">Tour</a></li>
         <li><a href="#features">Features</a></li>
         <li><a href="#headroom">Headroom</a></li>
+        <li><a href="#clean">Smart Clean</a></li>
         <li><a href="#agents">Agents</a></li>
         <li><a href="#how">How it works</a></li>
         <li><a href="#faq">FAQ</a></li>
@@ -68,6 +69,7 @@
           <li><a href="#machine">Tour</a></li>
           <li><a href="#features">Features</a></li>
           <li><a href="#headroom">Headroom</a></li>
+          <li><a href="#clean">Smart Clean</a></li>
           <li><a href="#agents">Agents</a></li>
           <li><a href="#how">How it works</a></li>
           <li><a href="#faq">FAQ</a></li>
@@ -88,8 +90,8 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-copy">
     <h1 id="hero-title">Know before you run out of <span class="accent">memory</span>.</h1>
-    <p class="hero-sub">See what's using it, what you can safely stop, and whether the next model will fit.</p>
-    <p class="hero-sub2">Agents, models, dev servers and sandboxes, each with an owner. A terminal monitor for local development on macOS and Linux.</p>
+    <p class="hero-sub">See what's using it, what you can safely stop or clean, and whether the next model will fit.</p>
+    <p class="hero-sub2">Agents, models, dev servers and sandboxes, each with an owner — plus built-in Smart Clean and a 0-subcommand Tools hub. For local development on macOS, Linux and Windows.</p>
     <div class="hero-actions">
       <div class="cmd-pill">
         <span class="prompt" aria-hidden="true">$</span>
@@ -134,7 +136,7 @@
       <li class="step on">
         <p class="eyebrow">1 · True memory</p>
         <h3>Every gigabyte, by what holds it.</h3>
-        <p>Wired, apps, compressed, cache. On macOS that is physical footprint, Metal included. On Linux it is PSS and SwapPss. Never RSS alone.</p>
+        <p>Wired, apps, compressed, cache. On macOS that is physical footprint, Metal included. On Linux it is PSS and SwapPss. On Windows it is private working set, Commit Charge and DXGI/NVML VRAM. Never RSS alone.</p>
         <ul class="m-key" aria-label="Legend">
           <li><i class="k-apps"></i>apps</li><li><i class="k-comp"></i>compressed</li><li><i class="k-wired"></i>wired</li><li><i class="k-cache"></i>cache + free</li>
         </ul>
@@ -238,13 +240,13 @@
         </a>
       </li>
       <li class="tile t-rec reveal">
-        <a href="#reclaim">
+        <a href="#clean">
           <div class="tv tv-rec" aria-hidden="true">
             <div class="big-num">≈5.8<small>GiB</small></div>
-            <div class="mono rec-l">2 idle daemons</div>
+            <div class="mono rec-l">9 Clean · 0 Tools · ▲/▼ sort</div>
           </div>
-          <h3>Reclaim in one key.</h3>
-          <p>Largest gain first. Always asks first.</p>
+          <h3>Reclaim &amp; Smart Clean.</h3>
+          <p>Orphans, idle RAM, AI/dev disk caches, startup bloat &amp; VMs — all inside the TUI.</p>
         </a>
       </li>
       <li class="tile t-mcp reveal">
@@ -292,7 +294,7 @@
     <p class="eyebrow">True memory</p>
     <h2 id="memory-title">Every gigabyte,<br>accounted for.</h2>
     <p class="lede">macOS physical footprint, including Metal. Linux PSS and SwapPss, plus NVIDIA and DRM GPU memory.
-      Every number carries its source.</p>
+      Windows private working set, Commit Charge and DXGI/NVML VRAM. Every number carries its source.</p>
   </div>
   <div class="wrap reveal">
     <div class="membar-demo" id="membar" role="group" aria-label="Memory bar of a recorded 24 GB MacBook Air">
@@ -321,9 +323,9 @@
       </div>
     </figure>
     <ul class="chips" aria-label="Recognised owners">
-      <li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Aider</li><li>Gemini</li><li>Goose</li>
+      <li>Claude Code</li><li>Codex</li><li>Cursor</li><li>Antigravity</li><li>Aider</li><li>Gemini</li><li>Goose</li>
       <li>Ollama</li><li>llama.cpp</li><li>sd.cpp</li><li>vLLM</li><li>LM Studio</li><li>MLX</li>
-      <li>Docker</li><li>OrbStack</li><li>Podman</li><li>Firecracker</li><li>Virtualization.framework</li>
+      <li>Docker</li><li>OrbStack</li><li>Colima</li><li>Rancher Desktop</li><li>Podman</li><li>WSL2</li><li>Firecracker</li><li>Virtualization.framework</li>
     </ul>
   </div>
 </section>
@@ -333,7 +335,7 @@
   <div class="wrap case-head reveal">
     <p class="eyebrow">Headroom</p>
     <h2 id="headroom-title">Know before you load.</h2>
-    <p class="lede">Ask for bytes or point it at a GGUF file. oomtop answers yes, yes after reclaim, or no, and checks the Metal GPU budget on Apple Silicon.</p>
+    <p class="lede">Ask for bytes or point it at a GGUF, safetensors or MLX model. oomtop answers yes, yes after reclaim, or no — honors cross-agent <code>oomtop reserve</code> leases, and checks the Metal GPU or VRAM budget.</p>
   </div>
 
   <div class="wrap reveal">
@@ -408,13 +410,46 @@
       <p>Model servers unload through their own API first. SIGTERM next. SIGKILL only on a second yes.</p>
     </div>
     <div>
-      <h3><code>oomtop why</code></h3>
-      <p>Swap storms, memory pressure, thermal throttling and Low Power Mode, ranked with evidence.</p>
+      <h3><code>oomtop why --last-oom</code></h3>
+      <p>Swap storms, memory pressure, thermal throttling and Low Power Mode — plus a 15-minute black-box flight recorder reconstructing what spiked or vanished before an OOM.</p>
     </div>
     <div>
-      <h3>An OOM forecast.</h3>
-      <p>When swap trends toward the killer's threshold, the headline names the time and the likely victim.</p>
+      <h3>Forecast &amp; Pressure Guard.</h3>
+      <p>When swap trends toward the killer's threshold, the headline names the ETA and likely victim, and <code>oomtop guard</code> fires native desktop alerts.</p>
     </div>
+  </div>
+</section>
+
+<!-- ───────────── Smart Clean & 0 Tools Hub ───────────── -->
+<section class="case" id="clean" aria-labelledby="clean-title">
+  <div class="wrap case-head reveal">
+    <p class="eyebrow">Smart Clean &amp; Tools Hub</p>
+    <h2 id="clean-title">Just run <code>oomtop</code>.<br>Everything is inside.</h2>
+    <p class="lede">CCleaner-style RAM, orphan, disk-cache and idle-VM cleanup in <code>9 Clean</code>, every maintenance command in <code>0 Tools</code> without subcommands, and clickable <code>▲</code> / <code>▼</code> data-type column sorting across every table.</p>
+  </div>
+  <div class="wrap reveal">
+    <figure class="win win-lg">
+      <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop — *9 Clean &amp; 0 Tools</span></div>
+      <div class="term-mock mono" role="img" aria-label="oomtop 9 Clean tab showing interactive checkboxes for idle VMs, orphaned processes, and npm/Cargo/HF caches sorted by RECOVER descending, with c clean all and a all shortcuts.">
+<pre><span class="tm-acc">oomtop</span>  1 Home  2 Procs  3 Models  4 Boxes  5 Reclaim  6 Time  7 Map  8 Net  <span class="tm-inv">*9 Clean </span>  0 Tools  <span class="tm-dim">? help</span>
+<span class="tm-dim">─ Smart Clean (safe) ───────────────────────── space toggle · a all · c clean all · A scope · enter clean ─</span>
+   <span class="tm-acc">Checked: 5 items · ≈2.0 GiB RAM + 809.7 MiB Disk · Headroom: 223 MiB → 2.2 GiB</span>
+   SEL  AREA        TARGET                         <span class="tm-acc">RECOVER ▼</span>  WHY SAFE / DETAILS
+ <span class="tm-acc">▸ [✓]</span>  RAM:model   llama.cpp server                  <span class="tm-num">≈1.9G</span>   idle 45m · gentle unload or SIGTERM
+   <span class="tm-acc">[✓]</span>  DISK:pkg    npm tarball cache               <span class="tm-num">≈696.8M</span>   regenerable npm HTTP cache (~/.npm/_cacache)
+   <span class="tm-acc">[✓]</span>  VM:idle     Rancher Desktop VM                <span class="tm-num">≈108M</span>   0 running containers · `rdctl shutdown`
+   <span class="tm-acc">[✓]</span>  DISK:pkg    Cargo .crate tarball cache       <span class="tm-num">≈32.3M</span>   compressed .crate archives (~/.cargo/bin kept)
+   <span class="tm-acc">[✓]</span>  RAM:orphan  chrome-headless-shell             <span class="tm-num">≈5.4M</span>   orphaned: left by ended Claude Code session</pre>
+      </div>
+    </figure>
+  </div>
+  <div class="wrap tools clean-grid reveal" aria-label="Built-in 0 Tools capabilities">
+    <div><dt class="mono">9 Clean (c · clean all)</dt><dd>Interactive <code>[✓]</code> sweep across orphans, deleted-cwd leftovers, 0-client servers, idle models/daemons, partial HF/Ollama downloads, package caches &amp; idle VMs.</dd></div>
+    <div><dt class="mono">Startup Bloat Manager</dt><dd>Audits macOS LaunchAgents/Daemons, Linux systemd/autostart and Windows Startup/Run items with live RAM footprint, duty cycle and safe user toggle.</dd></div>
+    <div><dt class="mono">Smart Model Slimmer</dt><dd>Finds exact duplicate weights and cold <code>&ge;30d</code> models across HF, Ollama &amp; LM Studio, with hardware-fit context limits and <code>Q4_K_M</code> / KV advice.</dd></div>
+    <div><dt class="mono">VMs &amp; Browser Sub-Roles</dt><dd>Splits Chromium/Electron helpers into <code>[GPU Process]</code>, <code>[Extension Host]</code>, <code>[Renderer]</code> &amp; <code>[Language Server]</code>, and shrinks Colima/OrbStack/WSL2 VMs.</dd></div>
+    <div><dt class="mono">15m OOM Flight Recorder</dt><dd>Rolling <code>&lt;250 KiB</code> ring buffer in <code>state.db</code> reconstructing memory spikes and <code>[VANISHED]</code> culprits leading up to an OOM or Jetsam kill.</dd></div>
+    <div><dt class="mono">Clickable ▲ / ▼ Sort</dt><dd>Click any table header (<code>NAME ▲</code>, <code>MEM ▼</code>, <code>CPU ▼</code>, <code>PID ▲</code>, <code>PORT ▲</code>, <code>RECOVER ▼</code>) to sort by true numeric or string data type, missing values last.</dd></div>
   </div>
 </section>
 
@@ -447,6 +482,7 @@
       <div><dt class="mono">explain_slowdown</dt><dd>Ranked causes with evidence: swap storm, pressure, thermal throttling, low power.</dd></div>
       <div><dt class="mono">suggest_reclaim</dt><dd>What is idle and what stopping it would free. No side effects.</dd></div>
       <div class="gated"><dt class="mono">reclaim</dt><dd>Only with <code>--allow-actions</code>. oomtop asks you, through the client, before it stops anything.</dd></div>
+      <div class="gated"><dt class="mono">reserve_memory</dt><dd>Only with <code>--allow-actions</code>. Short-lived cross-agent RAM/VRAM leases subtracted from <code>get_headroom</code> and <code>can_fit</code> so parallel agents don't collide.</dd></div>
     </dl>
   </div>
 </section>
@@ -496,7 +532,7 @@
   </div>
   <div class="wrap reveal">
     <ol class="pipe" aria-label="Pipeline">
-      <li><b>Sources</b><span>One read per source, 50 ms budget each. No root, no kernel module.</span><em class="mono">proc_pid_rusage · sysctl · IOReport<br>/proc · smaps_rollup · cgroup v2 · PSI · NVML</em></li>
+      <li><b>Sources</b><span>One read per source, 50 ms budget each. No root, no kernel module.</span><em class="mono">proc_pid_rusage · sysctl · IOReport · Metal<br>/proc · smaps_rollup · cgroup v2 · PSI · NVML<br>NtQuerySystemInformation · DXGI · IP Helper</em></li>
       <li><b>Raw sample</b><span>Exactly what was read. This is what fixtures record and what <code>--replay</code> plays back.</span><em class="mono">RawSample → decode()</em></li>
       <li><b>Attribution</b><span>Rules, session markers, ancestry and lineage decide the owner. Model-server and sandbox adapters talk to 127.0.0.1 only.</span><em class="mono">agent · app · model server · sandbox · daemon</em></li>
       <li><b>Core</b><span>Pure logic, no I/O: headroom, can-it-fit, OOM forecast, why-slow, ranking.</span><em class="mono">every value: source + quality</em></li>
@@ -505,13 +541,13 @@
   </div>
   <div class="wrap reveal">
     <div class="matrix" role="table" aria-label="What is measured on each platform">
-      <div class="mx-row mx-head" role="row"><span role="columnheader">What</span><span role="columnheader">macOS</span><span role="columnheader">Linux</span></div>
-      <div class="mx-row" role="row"><span role="rowheader">Per-process memory</span><span role="cell" data-os="macOS">Physical footprint, Metal included</span><span role="cell" data-os="Linux">PSS and SwapPss from <code>smaps_rollup</code></span></div>
-      <div class="mx-row" role="row"><span role="rowheader">GPU memory</span><span role="cell" data-os="macOS">Metal budget and GPU load via IOReport</span><span role="cell" data-os="Linux">NVIDIA via NVML, AMD and Intel via DRM fdinfo</span></div>
-      <div class="mx-row" role="row"><span role="rowheader">Compressed and swap</span><span role="cell" data-os="macOS">Host level (per process needs privileges, so it is marked n/a)</span><span role="cell" data-os="Linux">Per process swap, zswap and zram at host level</span></div>
-      <div class="mx-row" role="row"><span role="rowheader">Pressure</span><span role="cell" data-os="macOS">Memory pressure level</span><span role="cell" data-os="Linux">PSI, cgroup v2 limits</span></div>
-      <div class="mx-row" role="row"><span role="rowheader">OOM forecast</span><span role="cell" data-os="macOS">jetsam, swap ceiling</span><span role="cell" data-os="Linux">Kernel OOM, systemd-oomd, earlyoom</span></div>
-      <div class="mx-row" role="row"><span role="rowheader">Throttling</span><span role="cell" data-os="macOS">Thermal pressure, Low Power Mode, battery, cluster frequency</span><span role="cell" data-os="Linux">CPU frequency per cluster, GPU clocks</span></div>
+      <div class="mx-row mx-head" role="row"><span role="columnheader">What</span><span role="columnheader">macOS</span><span role="columnheader">Linux</span><span role="columnheader">Windows</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Per-process memory</span><span role="cell" data-os="macOS">Physical footprint, Metal included</span><span role="cell" data-os="Linux">PSS and SwapPss from <code>smaps_rollup</code></span><span role="cell" data-os="Windows"><code>WorkingSetPrivateSize</code> via <code>NtQuerySystemInformation</code></span></div>
+      <div class="mx-row" role="row"><span role="rowheader">GPU memory</span><span role="cell" data-os="macOS">Metal budget and GPU load via IOReport</span><span role="cell" data-os="Linux">NVIDIA via NVML, AMD and Intel via DRM fdinfo</span><span role="cell" data-os="Windows">DXGI 1.4 VRAM budget + NVIDIA via <code>nvml.dll</code></span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Compressed and swap</span><span role="cell" data-os="macOS">Host level (per process needs privileges, marked n/a)</span><span role="cell" data-os="Linux">Per process swap, zswap and zram at host level</span><span role="cell" data-os="Windows">System Commit Charge &amp; pagefile ceiling via <code>GetPerformanceInfo</code></span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Pressure</span><span role="cell" data-os="macOS">Memory pressure level</span><span role="cell" data-os="Linux">PSI, cgroup v2 limits</span><span role="cell" data-os="Windows">Commit ratio &amp; physical memory load</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">OOM forecast</span><span role="cell" data-os="macOS">jetsam, swap ceiling</span><span role="cell" data-os="Linux">Kernel OOM, systemd-oomd, earlyoom</span><span role="cell" data-os="Windows">Commit-limit exhaustion forecast</span></div>
+      <div class="mx-row" role="row"><span role="rowheader">Ports &amp; sandboxes</span><span role="cell" data-os="macOS">libproc sockets, VZ VMs, Seatbelt, Docker/OrbStack/Colima</span><span role="cell" data-os="Linux"><code>/proc/net</code>, namespaces, cgroups, Docker/Podman/k8s</span><span role="cell" data-os="Windows">IP Helper TCP/UDP tables, WSL2 <code>.wslconfig</code>, Docker named pipes</span></div>
     </div>
     <p class="mx-note">Anything that can't be read is shown as n/a with the reason. <code>oomtop doctor</code> lists every source.</p>
   </div>
@@ -523,7 +559,7 @@
     <li><b>&lt;1%</b><span>of one core in the TUI</span></li>
     <li><b>30 MB</b><span>resident memory</span></li>
     <li><b>No root</b><span>and no daemon</span></li>
-    <li><b>macOS + Linux</b><span>one binary</span></li>
+    <li><b>macOS · Linux · Win</b><span>x86_64 &amp; ARM64, one binary</span></li>
   </ul>
 </section>
 
@@ -559,7 +595,8 @@
       <details><summary>How accurate is it?</summary><p>On the M5 MacBook Air it is developed on, per-process footprint matches <code>top</code> within 0.2 %. Reclaim gains and model sizes are estimates and are labeled as estimates.</p></details>
       <details><summary>How heavy is it?</summary><p>Measured on that machine with about 960 processes running: the TUI uses 0.93 % of one core and under 40 MB of memory at a 2 second refresh, and wakes about three times a second. There is no daemon: the MCP server samples only when an agent calls it.</p></details>
       <details><summary>Does it track tokens or cost?</summary><p>No, on purpose. oomtop is the resource layer: memory, attribution, headroom and throttling.</p></details>
-      <details><summary>Windows?</summary><p>Not in this version. macOS and Linux only.</p></details>
+      <details><summary>Can it clean orphaned processes and disk caches like CCleaner?</summary><p>Yes. Open tab <code>9 Clean</code> inside <code>oomtop</code> (or run <code>oomtop clean</code>) for an Analyze → Confirm → Clean sweep across orphaned processes, deleted-cwd leftovers, suspended jobs, 0-client servers, idle model weights, incomplete HF/Ollama/LM Studio downloads, regenerable npm/Cargo/uv/pip/pnpm/Homebrew/NuGet caches, old crash logs and idle VMs. Symlinks are never traversed or deleted, active builds are untouched, and nothing runs without your confirmation.</p></details>
+      <details><summary>Windows?</summary><p>Yes — Windows 10 and 11 on both x86_64 and ARM64. It reads per-process private working set via <code>NtQuerySystemInformation</code>, system Commit Charge, DXGI 1.4 + NVML GPU memory, TCP/UDP port ownership, Docker/Podman named pipes, WSL2 (<code>vmmemWSL</code> + <code>.wslconfig</code>), and Startup folder/registry bloat, with HANDLE-verified process actions.</p></details>
     </div>
   </div>
 </section>
@@ -576,6 +613,7 @@
       <div class="tabs" role="tablist" aria-label="Install channel">
         <button role="tab" id="t-brew" aria-controls="p-brew" aria-selected="true">Homebrew</button>
         <button role="tab" id="t-curl" aria-controls="p-curl" aria-selected="false" tabindex="-1">Install script</button>
+        <button role="tab" id="t-win" aria-controls="p-win" aria-selected="false" tabindex="-1">Windows</button>
         <button role="tab" id="t-cargo" aria-controls="p-cargo" aria-selected="false" tabindex="-1">cargo</button>
         <button role="tab" id="t-js" aria-controls="p-js" aria-selected="false" tabindex="-1">npx / uvx</button>
         <button role="tab" id="t-src" aria-controls="p-src" aria-selected="false" tabindex="-1">From source</button>
@@ -593,7 +631,14 @@
           <code>curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh</code>
           <button class="copy" type="button" data-copy="curl -fsSL https://github.com/iprajax/oomtop/releases/latest/download/install.sh | sh" aria-label="Copy the install script command">Copy</button>
         </div>
-        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.2.4">GitHub Releases</a> has macOS universal, Linux glibc and static musl builds, plus .deb and .rpm.</p>
+        <p class="panel-note">Verifies SHA-256, installs to <code>~/.local/bin</code>, never asks for sudo. Prefer an archive? <a href="https://github.com/iprajax/oomtop/releases/tag/v0.2.4">GitHub Releases</a> has macOS universal, Linux glibc/musl, Windows x64/ARM64 .zip, .deb and .rpm.</p>
+      </div>
+      <div class="tab-panel" role="tabpanel" id="p-win" aria-labelledby="t-win" hidden>
+        <div class="snippet">
+          <code>powershell -c "irm https://github.com/iprajax/oomtop/releases/latest/download/install.ps1 | iex"</code>
+          <button class="copy" type="button" data-copy="powershell -c &quot;irm https://github.com/iprajax/oomtop/releases/latest/download/install.ps1 | iex&quot;" aria-label="Copy the Windows PowerShell install command">Copy</button>
+        </div>
+        <p class="panel-note">Windows 10/11 (x86_64 and ARM64): verifies SHA-256 against <code>SHA256SUMS</code> and installs without admin rights. Also installable via <code>npx oomtop</code>, <code>uvx oomtop</code>, <code>cargo install oomtop-cli --locked</code>, Scoop and WinGet manifests in <code>packaging/</code>.</p>
       </div>
       <div class="tab-panel" role="tabpanel" id="p-cargo" aria-labelledby="t-cargo" hidden>
         <div class="snippet">
@@ -627,17 +672,21 @@ cargo build --release -p oomtop-cli
     </div>
 
     <dl class="usage mono">
-      <div><dt>oomtop</dt><dd>the live view</dd></div>
-      <div><dt>oomtop headroom --need 13G</dt><dd>will it fit?</dd></div>
-      <div><dt>oomtop reclaim --dry-run</dt><dd>what's idle, and what it frees</dd></div>
-      <div><dt>oomtop why</dt><dd>why it's slow</dd></div>
-      <div><dt>oomtop models</dt><dd>model files on disk, and who has them loaded</dd></div>
-      <div><dt>oomtop json | ndjson</dt><dd>redacted, versioned snapshots for scripts</dd></div>
-      <div><dt>oomtop serve</dt><dd>HTTP JSON and Prometheus on 127.0.0.1</dd></div>
+      <div><dt>oomtop</dt><dd>live TUI (views 1–9 &amp; 0 Tools, clickable ▲/▼ sort, Smart Clean)</dd></div>
+      <div><dt>oomtop headroom --need 13G</dt><dd>will it fit? (honors active reservations)</dd></div>
+      <div><dt>oomtop clean --dry-run</dt><dd>CCleaner-style RAM, orphan &amp; AI/dev cache sweep</dd></div>
+      <div><dt>oomtop reclaim --dry-run</dt><dd>what's idle, and what stopping it frees</dd></div>
+      <div><dt>oomtop why [--last-oom]</dt><dd>why it's slow, or 15m OOM flight-recorder post-mortem</dd></div>
+      <div><dt>oomtop startup</dt><dd>login &amp; background bloat audit + safe user toggle</dd></div>
+      <div><dt>oomtop models [--slim]</dt><dd>model files, duplicates, cold &ge;30d weights &amp; fit advice</dd></div>
+      <div><dt>oomtop reserve --need 8G</dt><dd>cross-agent RAM/VRAM lease so parallel loads don't collide</dd></div>
+      <div><dt>oomtop guard</dt><dd>desktop OOM ETA alerts + gentle idle model unload</dd></div>
+      <div><dt>oomtop ports | stale</dt><dd>exposed listeners, network links &amp; abandoned processes</dd></div>
+      <div><dt>oomtop json | ndjson | serve</dt><dd>redacted snapshots, HTTP JSON &amp; Prometheus on 127.0.0.1</dd></div>
       <div><dt>oomtop mcp</dt><dd>MCP server for agents</dd></div>
       <div><dt>oomtop doctor</dt><dd>what it can and can't see</dd></div>
     </dl>
-    <p class="platforms">macOS 11+ (Apple Silicon first; Intel best effort) · Linux x86_64 and aarch64 (glibc 2.28+ or static musl) · NVIDIA, AMD and Intel GPUs on Linux</p>
+    <p class="platforms">macOS 11+ (Apple Silicon &amp; Intel) · Linux x86_64 and aarch64 (glibc 2.28+ or static musl; NVIDIA, AMD &amp; Intel GPUs) · Windows 10/11 x86_64 and ARM64 (DXGI 1.4 + NVML, WSL2, Docker/Podman)</p>
   </div>
 </section>
 

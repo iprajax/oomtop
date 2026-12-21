@@ -42,8 +42,8 @@ $ brew install cargo-deny typos-cli actionlint vhs  # the extra CI checks, and R
 
 ### The checks (what CI runs)
 
-Run these before you open a PR. CI runs the same on `ubuntu-latest`, `ubuntu-24.04-arm` and `macos-latest`,
-plus an MSRV build.
+Run these before you open a PR. CI runs the same on `ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest` and
+`windows-latest`, plus an MSRV build.
 
 ```console
 $ cargo fmt --all -- --check
@@ -60,13 +60,13 @@ Clippy warnings are errors. Don't silence one with `#[allow]` unless the PR says
 
 | Crate | What it is |
 |---|---|
-| `oomtop-core` | Pure logic, **no I/O**: data model, units, attribution, headroom, forecast, `why`, ranking |
-| `oomtop-collect` | OS collectors (macOS `proc_pid_rusage`/sysctl/IOReport, Linux `/proc`/cgroup/PSI/NVML/DRM) |
+| `oomtop-core` | Pure logic, **no I/O**: data model, units, attribution, headroom, reservations, forecast, `why`, Smart Clean RAM analysis, Browser/Electron helper sub-roles, ranking |
+| `oomtop-collect` | OS collectors (macOS `proc_pid_rusage`/sysctl/IOReport/Metal, Linux `/proc`/cgroup/PSI/NVML/DRM, Windows `NtQuerySystemInformation`/Commit Charge/DXGI/NVML/IP Helper) |
 | `oomtop-detect` | Agent, app, sandbox and model-server detection rules |
-| `oomtop-adapters` | Model-server and sandbox adapters (127.0.0.1 only) |
+| `oomtop-adapters` | Model-server and sandbox adapters (127.0.0.1 / named pipes only) + Smart Clean disk junk, Startup bloat, Model Slimmer & VM shrinker |
 | `oomtop-config` | Layered TOML config, themes, keymaps, JSON Schema |
-| `oomtop-state` | Local SQLite profile store (personalization, lineage) |
-| `oomtop-tui` | The terminal UI (ratatui + crossterm) |
+| `oomtop-state` | Local SQLite store (personalization, lineage, cross-agent memory reservations, 15m OOM flight recorder) |
+| `oomtop-tui` | The terminal UI (ratatui + crossterm, views `1`–`9` & `0 Tools`, clickable `▲`/`▼` typed column sorting) |
 | `oomtop-mcp` | MCP server over stdio |
 | `oomtop-serve` | HTTP JSON + Prometheus `/metrics` |
 | `oomtop-cli` | The `oomtop` binary |

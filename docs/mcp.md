@@ -82,8 +82,9 @@ margin)." — plan against the headroom, not the free figure. Byte fields (`need
 $ claude mcp add oomtop -- oomtop mcp --allow-actions
 ```
 
-(or `mcp.allow_actions = true` in `config.toml`). This registers `reclaim` (annotated `destructiveHint`). Even
-then, oomtop asks **you**, not the agent: it sends an MCP *elicitation* with the exact list of groups, their pids
+(or `mcp.allow_actions = true` in `config.toml`). This registers `reclaim` (annotated `destructiveHint`) and
+`reserve_memory` (cross-agent RAM/VRAM lease acquisition/release in `state.db`, deducted from `get_headroom` and
+`can_fit`). For `reclaim`, oomtop asks **you**, not the agent: it sends an MCP *elicitation* with the exact list of groups, their pids
 and estimated gains, and stops them (SIGTERM; never SIGKILL) only if you accept. If the
 client doesn't support elicitation, nothing is executed and the tool returns the `oomtop reclaim --groups …`
 command for you to run yourself. Only what `oomtop reclaim` would offer can be targeted — idle build daemons,

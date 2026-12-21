@@ -20,6 +20,15 @@ gauges, limits by urgency, VM slack, stale containers and namespace sets. **Rows
 are no longer animated" — the owner asked for object constancy on re-sort; the budget concern is met because the
 frames are bounded (≈ 9 frames, then the loop is back to sample-driven redraws) and the glide is off under
 reduced motion (`marks` / `none`), over SSH and on `TERM=dumb`.
+**v0.2.5 (2026-12-21) — Smart Clean, Tools Hub & Clickable Typed Column Sorting:** two new views, `9` Clean
+(interactive `[✓]`/`[ ]` CCleaner-style sweep across orphaned/idle RAM groups, regenerable AI/dev disk caches
+and idle VMs, with `c` clean all, `a` Safe → All → None cycling, and `A` safe/aggressive scope) and `0` Tools
+(unified in-TUI hub so every CLI subcommand — Startup Manager, Smart Model Slimmer, VM & Browser/Electron
+helper sub-role breakdown, 15m Post-Mortem Flight Recorder, Cross-Agent Memory Reservations, Pressure Guard,
+Staleness, Ports and Doctor — runs inside `oomtop` without subcommands); every sortable table header across
+`Home`, `Processes`, `Models`, `Sandboxes`, `Network` (`Ports`) and `Clean` is mouse-clickable
+(`HitTarget::SortColumn`) with `▲` / `▼` (`^` / `v` in `--ascii`) direction icons and `NULLS LAST` data-type
+comparators.
 
 > The screen should answer *"is my machine OK, and what do I care about right now?"* before you read a single number —
 > and it should get better at that the longer you use it, on this machine, for this person.
@@ -88,7 +97,7 @@ two to four in standard ones (more when there are many cores), one aggregate `CP
 before per-core data exists; terminals under 16 rows get a single `CPU[…] Mem[…] Swp[…]` row. `appearance.header`
 without `"meters"` brings back the v0.2 header (segmented `MEM ▕…▏` bar, CPU/GPU mini-bars).
 
-**Tab row** (htop's "Main" row): views `*1 Home 2 Processes … 7 Map 8 Network` on the left (tabs in the key color, the open one starred and inverted), machine name and
+**Tab row** (htop's "Main" row): views `*1 Home 2 Processes … 7 Map 8 Network 9 Clean 0 Tools` on the left (tabs in the key color, the open one starred and inverted), machine name and
 state badges on the right; a
 `by owner` badge while a grouping (`b`) is active. **The only bar** (0.2.3): each tab carries a badge when its
 view holds something worth opening — `3 Models 1`, `4 Sandboxes 9`, `5 Reclaim 3.0G` (≥ 100 MB that can be
@@ -151,6 +160,32 @@ groups younger than the history window show their sampled CPU activity). *Strata
 stacked over the history window plus "everything else", ceiling = RAM, the safety-margin band, the OOM forecast
 dots when a forecast exists, and a brush (`←`/`→` move, `<`/`>` width) that lists what grew in it. Stacked from
 zero by default; `s` switches to a streamgraph baseline (shapes, not levels: no ceiling or forecast then).
+
+**9 Clean.** Interactive `[✓]` / `[ ]` (`[x]` in `--ascii`) checkbox cleaner uniting live RAM candidates
+(orphaned processes, deleted-cwd/exe leftovers, suspended `Ctrl-Z` jobs, abandoned 0-client servers, idle model
+servers via gentle API unload first, idle build daemons, plus aggressive stale agent sessions and extra duplicate
+instances), regenerable developer/AI disk caches (incomplete HF/Ollama/LM Studio downloads, npm/Cargo/uv/pip/pnpm/
+Homebrew/NuGet download caches, > 7 d user crash reports, stale temp leftovers), and shrinkable/idle VMs. Shows
+live checked RAM + Disk totals and projected headroom before → after. Keys: `Space` (or mouse click on `[ ]`)
+toggles an item, `a` cycles `Safe → All (including VMs) → None`, `c` checks all items and immediately opens the
+inline `y / n` confirmation, `A` toggles safe vs aggressive scope, `r` rescans, `Enter`/`x` confirms checked
+items.
+
+**0 Tools.** Unified in-TUI command hub so users never need to remember or exit to CLI subcommands: opens
+Smart Clean, Startup & Login Bloat Manager (live RAM footprint, duty cycle, broken-binary detection, safe user
+enable/disable), Smart Model Slimmer & Fit Advisor (duplicate & cold `>= 30d` models, 4K..64K context fit,
+quantization advice, confirmed unloaded delete), VM RAM Shrinker & Browser/Electron helper sub-role breakdown
+(`[GPU Process]`, `[Extension Host]`, `[Renderer]`, `[WebContent Tab]`, `[Language Server]`), 15m Post-Mortem
+OOM Flight Recorder, Cross-Agent Memory Reservations, Pressure Guard Watchdog (live alert & gentle auto-unload
+toggles), Staleness & Leftovers, Ports, and Doctor. `Esc` returns from an opened sub-tool to the hub index.
+
+**Clickable column headers & typed sort indicators.** Every sortable table column header across `1 Home`
+(`Ranked` + custom layouts), `2 Processes`, `3 Models`, `4 Sandboxes`, `8 Network` (`Ports`), and `9 Clean`
+registers a `HitTarget::SortColumn` hit box and renders the active sort column bold in `ui.accent` with `▲` / `▼`
+(`^` / `v` in `--ascii`). Clicking a column sorts by its underlying data type (`u64` bytes, `f64` CPU % /
+staleness, `u64` age, `u32` counts / PIDs, `u16` ports vs case-insensitive strings, with unmeasured/empty cells
+always `NULLS LAST`), starting in each type's natural direction (`▼` for magnitudes, `▲` for strings, PIDs,
+ports and duty cycle) and toggling `▲` ↔ `▼` on repeat clicks (also available via `:sort <col> [asc|desc]`).
 
 Standard (80–139 cols): no Details pane (opens as an overlay); the accelerator/thermal row only while throttling.
 Compact (< 80 cols): aggregate meters + headline + "Your things" + top 5 ranked, one metric column chosen by the
@@ -337,7 +372,7 @@ choice in §12.2. It is SQLite, owned by `oomtop-state`, and is shared with the 
 | Move | `↑↓` / `jk` move · `enter` / `→` / `l` expand · `←` / `h` collapse · `g`/`G` top/bottom · `PgUp`/`PgDn`, `Ctrl-U`/`Ctrl-D` page (every preset; vim adds `Ctrl-B`/`Ctrl-F`) |
 | Details | The details pane scrolls on its own, like a split pane: the mouse wheel over it moves the details and never the list, `K`/`J` from the keyboard; its rule says `↑ N more · ↓ N more` when it does not fit, and another row's details start at the top. The details overlay (`enter` in narrower layouts) is a pager: `jk`, `space`, `Ctrl-D`/`Ctrl-U`, `g`/`G`, the wheel anywhere; `esc` closes. Help pages the same way; any other key closes it |
 | Hide system | `.` hides system groups and protected processes (kernel_task, WindowServer, launchd, …) from Home, Map and Processes and saves it (`general.show_system`); the list rule says "12 system hidden (4.2G, . shows)"; a filter or a pin still shows them; `.` again brings them back |
-| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `tab` next · `↑` from the first row (or off the Map's top edge) moves onto the tabs (`◂7 Map▸`): `←`/`→` switch views there, `↓`/`enter`/`esc` return |
+| Views | `1` Home · `2` Processes · `3` Models · `4` Sandboxes · `5` Reclaim · `6` Timeline · `7` Map · `8` Network · `9` Clean · `0` Tools · `tab` next · `↑` from the first row (or off the Map's top edge) moves onto the tabs (`◂7 Map▸`): `←`/`→` switch views there, `↓`/`enter`/`esc` return |
 | Time and place | `b` group by owner → project → kind → sandbox → cohort → off · `v` timeline mode (list → lifelines → strata) · `s` strata streamgraph on/off · Map: arrows between rectangles, `enter` zoom, `esc` out · Network: `enter` matrix ↔ ports · Strata: `←`/`→` brush, `<`/`>` brush width |
 | Find | `/` filter · `:` command · `Ctrl-K` palette |
 | Act (always confirm) | `x` stop · `z` suspend/resume (CPU relief only) |
@@ -358,8 +393,10 @@ line; it was removed for the one-bar tab row (§2).
 
 htop users can pick `keys = "htop"`: the same bar, and `k` also means stop.
 
-**Mouse**: click to select/expand, double-click details, scroll lists, click header meters to jump to the related
-view, drag the timeline scrubber. Terminal hyperlinks (OSC 8) open a process's cwd, log or model file. The mouse
+**Mouse**: click any table column header to sort by its data type and toggle `▲` / `▼`, click rows to
+select/expand (or click `[ ]`/`[✓]` in `9 Clean` to toggle checkboxes), double-click details, scroll lists (or
+wheel over the details pane to scroll details independently), click header meters to jump to the related view,
+drag the timeline scrubber. Terminal hyperlinks (OSC 8) open a process's cwd, log or model file. The mouse
 is inert while an input line or a settings edit is open, and a click on an overlay only closes it. One modal is
 open at a time.
 

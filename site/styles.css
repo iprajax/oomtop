@@ -523,8 +523,16 @@ input[type="range"]::-moz-range-thumb { width: 24px; height: 24px; border-radius
 .pipe b { font-size: 1.12rem; letter-spacing: -.02em; }
 .pipe span { color: var(--muted); font-size: .88rem; line-height: 1.45; }
 .pipe em { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-style: normal; font-size: .7rem; line-height: 1.6; color: var(--faint); overflow-wrap: anywhere; }
-.matrix { max-width: 1040px; margin: 40px auto 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
-.mx-row { display: grid; grid-template-columns: 1fr 1.5fr 1.5fr; gap: 0 20px; padding: 14px 22px; border-top: 1px solid var(--line); font-size: .92rem; color: var(--muted); align-items: baseline; }
+.term-mock { padding: clamp(16px, 2.5vw, 26px); background: var(--term-bg); color: var(--term-text); overflow-x: auto; }
+.term-mock pre { margin: 0; font: 400 clamp(.72rem, 1.05vw, .86rem)/1.6 var(--mono); white-space: pre; }
+.term-mock .tm-acc { color: #ffb547; font-weight: 700; }
+.term-mock .tm-inv { background: #ede9e3; color: #191919; font-weight: 700; border-radius: 3px; padding: 0 2px; }
+.term-mock .tm-dim { color: var(--term-muted); }
+.term-mock .tm-num { color: #ede9e3; font-weight: 600; }
+.clean-grid { margin-top: 36px; }
+
+.matrix { max-width: 1120px; margin: 40px auto 0; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.mx-row { display: grid; grid-template-columns: .95fr 1.35fr 1.35fr 1.35fr; gap: 0 18px; padding: 14px 22px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); align-items: baseline; }
 .mx-row:first-child { border-top: 0; }
 .mx-row > :first-child { color: var(--text); font-weight: 600; }
 .mx-head { background: var(--bg-2); font: 600 .72rem/1 var(--mono); text-transform: uppercase; letter-spacing: .08em; }

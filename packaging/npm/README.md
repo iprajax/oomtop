@@ -1,8 +1,8 @@
 # oomtop (npm)
 
-**Know before you run out of memory.** A terminal resource monitor for local AI work: true memory accounting (GPU/Metal,
+**Know before you run out of memory.** A terminal resource monitor for local AI work: true memory accounting (GPU/Metal/VRAM,
 compressed, swapped), attribution of every process to the agent session, app, sandbox or model server that owns
-it, headroom checks and an MCP server for agents. Linux and macOS.
+it, Smart Clean, headroom checks and an MCP server for agents. Linux, macOS and Windows (`x64` and `arm64`).
 
 ```console
 $ npx oomtop                 # TUI

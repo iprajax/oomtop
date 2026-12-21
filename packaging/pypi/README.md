@@ -1,8 +1,8 @@
 # oomtop (PyPI)
 
-**Know before you run out of memory.** A terminal resource monitor for local AI work: true memory accounting (GPU/Metal,
+**Know before you run out of memory.** A terminal resource monitor for local AI work: true memory accounting (GPU/Metal/VRAM,
 compressed, swapped), attribution of every process to the agent session, app, sandbox or model server that owns
-it, headroom checks and an MCP server for agents. Linux and macOS.
+it, Smart Clean, headroom checks and an MCP server for agents. Linux, macOS and Windows.
 
 ```console
 $ uvx oomtop                     # run without installing
@@ -12,7 +12,7 @@ $ oomtop headroom --need 13G
 
 Each wheel carries the native binary from the matching [GitHub release](https://github.com/iprajax/oomtop/releases),
 verified against the release's `SHA256SUMS` when the wheel was built. Wheels: `manylinux_2_28` (x86_64, aarch64;
-NVIDIA via NVML), `musllinux_1_2` (static, no NVML), `macosx_11_0_universal2`. Nothing is downloaded at install or
+NVIDIA via NVML), `musllinux_1_2` (static, no NVML), `macosx_11_0_universal2`, `win_amd64` and `win_arm64`. Nothing is downloaded at install or
 run time. There is no sdist; on other platforms use `cargo install oomtop-cli --locked`.
 
 Docs and source: <https://github.com/iprajax/oomtop>. MIT licensed.

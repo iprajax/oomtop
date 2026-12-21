@@ -11,8 +11,12 @@ Last reviewed: 2026-12-21.
 ## Where we are: 0.2.4+ (pre-1.0)
 
 Milestones **M0 to M8 are implemented across macOS, Linux and Windows**: true memory (`phys_footprint`, Linux
-`smaps_rollup` PSS/SwapPss, Windows `WorkingSetPrivateSize` + Commit Charge + DXGI/NVML), attribution, headroom
-and OOM forecast, `why`, MCP and `serve`, model-server and sandbox adapters (including local Kubernetes over
+`smaps_rollup` PSS/SwapPss, Windows `WorkingSetPrivateSize` + Commit Charge + DXGI/NVML), attribution (including
+Browser/Electron helper sub-roles), headroom, cross-agent memory reservations (`oomtop reserve` + MCP
+`reserve_memory`), OOM forecast + 15m post-mortem OOM flight recorder (`why --last-oom`), pressure watchdog
+(`oomtop guard`), CCleaner-style Smart Clean (`oomtop clean` + TUI `9 Clean`), in-TUI `0 Tools` hub, Startup
+Bloat Manager (`oomtop startup`), Smart Model Slimmer (`oomtop models --slim`), VM RAM Shrinker, clickable
+`▲`/`▼` typed column sorting, MCP and `serve`, model-server and sandbox adapters (including local Kubernetes over
 HTTPS and Windows Docker/Podman named pipes + WSL2), staleness, ports and network graphs, personalization,
 themes and the settings screen. What is **not** yet true:
 
@@ -47,7 +51,7 @@ acceptance test in SPEC §17 has been verified on real hardware, and macOS build
 
 | # | Question | Current thinking |
 |---|---|---|
-| 1 | **Cross-agent reservations.** `can_fit` is advisory; a `reserve({bytes, ttl})` lease shared through `oomtop-state` would stop two agents loading at once | Experiment after the first release |
+| 1 | **Cross-agent reservations.** `can_fit` is advisory; a `reserve({bytes, ttl})` lease shared through `oomtop-state` would stop two agents loading at once | **Shipped (2026-12):** `oomtop reserve`, MCP `reserve_memory` (`--allow-actions`), and TUI `0 Tools -> Reservations` (`5s`..`1h` TTL leases applied in `headroom` and `can_fit`) |
 | 2 | **VM memory on macOS.** Footprint under-counts Virtualization.framework guests | Spike: configured size vs host compressor deltas vs task ports (with sudo); shown as a lower bound until then |
 | 3 | **Per-process Metal split.** Can IOAccelerator user clients attribute GPU memory per pid without root? | Deferred; per-process Metal stays inside `phys_footprint`, which is correct for totals |
 | 4 | **agtop NDJSON import** (tokens/cost alongside memory) | Not before 1.0; token/cost tracking itself stays a non-goal |

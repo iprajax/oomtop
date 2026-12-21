@@ -84,12 +84,13 @@ $ git push origin vX.Y.Z
 ```
 
 `release.yml` then: checks the tag matches the workspace version → builds Linux glibc (2.28 baseline) and musl
-for x86_64 and aarch64, and the macOS universal binary (codesigned and notarized when the secrets are set) →
-smoke-tests each binary → builds `.deb`/`.rpm` → writes `SHA256SUMS` → attests build provenance (SLSA, Sigstore)
-→ renders the Homebrew formula → publishes the GitHub Release with notes from CHANGELOG.md → updates the tap
-when `HOMEBREW_TAP_TOKEN` is configured → dispatches `publish.yml`, which sends the version to crates.io, npm,
-PyPI, the AUR and the MCP Registry (each only when its credential is configured, see below). `docker.yml` runs
-on the same tag and pushes the multi-arch image to GHCR.
+for x86_64 and aarch64, the macOS universal binary (codesigned and notarized when the secrets are set), and
+Windows x86_64 and aarch64 `.zip` archives → smoke-tests each binary → builds `.deb`/`.rpm` → attaches
+`install.sh` and `install.ps1` → writes `SHA256SUMS` → attests build provenance (SLSA, Sigstore) → renders the
+Homebrew formula → publishes the GitHub Release with notes from CHANGELOG.md → updates the tap when
+`HOMEBREW_TAP_TOKEN` is configured → dispatches `publish.yml`, which sends the version to crates.io, npm, PyPI,
+the AUR and the MCP Registry (each only when its credential is configured, see below). `docker.yml` runs on the
+same tag and pushes the multi-arch Debian 12 distroless glibc image to GHCR.
 
 - [ ] The workflow is green. If a job fails, fix it on `main` and re-run; for a broken tag, delete the release
       and tag and cut `X.Y.(Z+1)` rather than moving a published tag.

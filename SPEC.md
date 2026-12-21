@@ -2,7 +2,7 @@
 
 > **Know before you run out of memory.** See what's using it, what you can safely stop, and whether the next model will fit.
 
-Status: draft v0.2 · 2026-09-29 · Linux + macOS
+Status: draft v0.2.5 · 2026-12-21 · Linux + macOS + Windows
 
 ### What changed in v0.2 (and why)
 - **OOM forecast is now a first-class feature** (§8.3) — the tagline promised it; v0.1 had no section for it.
@@ -55,19 +55,16 @@ pointed at them, and nothing warned that the machine was heading for swap exhaus
 6. **Sandbox/VM/container awareness**: host cost attributed to who started them.
 7. **Idle-cost & orphan reclaim**: find processes that cost memory and do nothing; reclaim safely.
 8. **Agent-native**: an MCP server so agents can check headroom before starting heavy work.
-9. **Linux + macOS** from day one, no root required by default (root adds detail, never required).
+9. **Linux, macOS and Windows** (`x86_64` and `ARM64`), no root or administrator rights required by default (elevation adds detail, never required).
 
-**Platforms:** macOS 11+ (the release binaries' deployment target; developed and measured on macOS 26), Apple Silicon primary (Intel Macs: best effort, no IOReport GPU/power). Linux: kernel
-≥ 5.10 baseline (smaps_rollup, PSI, cgroup v2); accelerator features detect keys at runtime instead of gating on
-kernel versions.
+**Platforms:** macOS 11+ (Apple Silicon primary through M5 `Mac17,*`; Intel Macs supported with `IOAccelerator` GPU readings). Linux: kernel ≥ 5.10 baseline (`smaps_rollup`, PSI, cgroup v2, heterogeneous ARM64 E/P capacity); accelerator features detect keys at runtime instead of gating on kernel versions. Windows 10/11 (`x86_64` and `aarch64`): per-process `WorkingSetPrivateSize` via `NtQuerySystemInformation`, system Commit Charge via `GetPerformanceInfo`, PEB command-line/cwd/env markers, DXGI 1.4 `IDXGIAdapter3::QueryVideoMemoryInfo` + `nvml.dll`, IP Helper TCP/UDP port ownership, Docker/Podman named pipes, `vmmemWSL` + `.wslconfig`, and HANDLE-verified process actions.
 
 **Non-goals (v1)**
 - Token/cost tracking of cloud LLM APIs — **agtop** does this well.
 - Fleet/cluster monitoring (Kubernetes, multi-host). Single machine only.
-- Windows (the Source trait stays portable).
 - Kernel modules / eBPF as a requirement.
-- A background daemon or launch agent (every frontend samples for itself; §6.2).
-- Auto-killing or auto-suspending anything without explicit user confirmation.
+- A background daemon or launch agent (every frontend samples for itself; `oomtop guard` is an explicit foreground/user-invoked watchdog; §6.2).
+- Auto-killing or auto-suspending anything without explicit user confirmation (gentle API-only idle model unload in `oomtop guard --auto-unload-models` never sends process kill signals).
 
 ## 3. Users & scenarios
 
@@ -201,11 +198,13 @@ oomtop/
       macos/            libproc (proc_pid_rusage, proc_pidinfo), sysctl (KERN_PROCARGS2, memorystatus, iogpu),
                         vm_statistics64, IOReport (dlsym), IOKit power sources, thermal-pressure notify key,
                         responsible pid, JetsamEvent reports
+      windows/          NtQuerySystemInformation (WorkingSetPrivateSize), GetPerformanceInfo (Commit Charge),
+                        PEB cmdline/cwd/env markers, MSIX identity, DXGI 1.4 + nvml.dll, IP Helper TCP/UDP
     oomtop-detect/      detection rule set (built-in + user TOML) compiled for oomtop-core's matcher
     oomtop-adapters/    local model-server & sandbox APIs (Ollama, llama.cpp, sd.cpp, vLLM, LM Studio, Docker/Podman,
-                        Firecracker) — localhost only, 200 ms timeouts
+                        Firecracker, WSL2, named pipes) + Smart Clean disk junk, Startup bloat, Model Slimmer & VM shrink
     oomtop-config/      layered config, rules/themes/keymaps loading, file watching, JSON Schema, toml_edit writes
-    oomtop-state/       SQLite (WAL): lineage journal, profile/personalization store, impression log
+    oomtop-state/       SQLite (WAL): lineage journal, profile/personalization, cross-agent reservations, 15m OOM flight recorder
     oomtop-tui/         ratatui frontend
     oomtop-mcp/         MCP server (stdio)
     oomtop-serve/       HTTP JSON + Prometheus /metrics
@@ -611,13 +610,17 @@ session_key = "env:CLAUDE_CODE_SESSION_ID"          # one group per session (val
 
 - **Linux:** primary artifact is glibc-linked against an old baseline (glibc 2.28, built with `cargo-zigbuild`) so
   NVML can be `dlopen`ed; a fully static **musl** variant is also published without NVML (musl static binaries
-  can't load glibc shared libraries). x86_64 + aarch64.
-- **macOS:** arm64 + x86_64 universal, signed + notarized. IOReport symbols are resolved at runtime (`dlsym`); if they
+  can't load glibc shared libraries). x86_64 + aarch64. Docker image (`ghcr.io/iprajax/oomtop`) uses
+  `gcr.io/distroless/cc-debian12:nonroot` (glibc) so runtime NVML works with `--gpus all`.
+- **macOS:** arm64 + x86_64 universal, signed + notarized. IOReport and Metal budget symbols are resolved at runtime (`dlsym`); if they
   disappear in a future macOS, GPU/power degrade to `unavailable` and everything else still works. The macOS binary
   uses jemalloc (statically linked, BSD-2-Clause — its notice ships with release archives) so RSS stays within §14
-  (§21); Linux uses the system allocator.
-- Channels: GitHub Releases + install script (checksum verified), Homebrew (tap → homebrew-core), `cargo install
-  oomtop-cli` (the crate is `oomtop-cli`; the binary is `oomtop`), `.deb`/`.rpm`; packaging for cargo-binstall, npm, PyPI, AUR, a Nix flake and Docker/GHCR is in the repo (`packaging/`, `flake.nix`, `Dockerfile`, `publish.yml`). The GitHub repo is `iprajax/oomtop`; publishing to crates.io, npm, PyPI and the AUR needs the owner's accounts (status per channel: `docs/INSTALL.md`).
+  (§21); Linux and Windows use the system allocator.
+- **Windows:** `x86_64-pc-windows-msvc` and `aarch64-pc-windows-msvc` `.zip` archives, PowerShell `install.ps1`
+  (SHA-256 verified, no admin required), Scoop (`packaging/scoop/oomtop.json`), WinGet
+  (`packaging/winget/iprajax.oomtop.yaml`), npm (`win32`) and PyPI (`win_amd64` / `win_arm64`) wheels.
+- Channels: GitHub Releases + install scripts (`install.sh`, `install.ps1`, checksum verified), Homebrew (tap → homebrew-core), `cargo install
+  oomtop-cli` (the crate is `oomtop-cli`; the binary is `oomtop`), `.deb`/`.rpm`, Scoop/WinGet; packaging for cargo-binstall, npm, PyPI, AUR, a Nix flake and Docker/GHCR is in the repo (`packaging/`, `flake.nix`, `Dockerfile`, `publish.yml`). The GitHub repo is `iprajax/oomtop`; publishing to crates.io, npm, PyPI and the AUR needs the owner's accounts (status per channel: `docs/INSTALL.md`).
 
 ## 17. Testing
 
@@ -658,8 +661,10 @@ session_key = "env:CLAUDE_CODE_SESSION_ID"          # one group per session (val
 
 ## 19. Open questions
 
-1. **Cross-agent reservations** — `can_fit` is advisory; a `reserve({bytes, ttl})` lease shared via `oomtop-state`
-   would stop two agents loading at once. Recommended: experiment after M3.
+1. **Cross-agent reservations** — *Implemented (2026-12):* `oomtop reserve`, MCP `reserve_memory` (`--allow-actions`),
+   and TUI `0 Tools -> Reservations` store short-lived TTL leases (`5s`..`1h`) in `oomtop-state` (`reservation` table)
+   and subtract active host/GPU reservations from `oomtop headroom` and MCP `get_headroom` / `can_fit` while keeping
+   raw OS measurements untouched.
 2. **VM memory on macOS** — footprint under-counts Virtualization.framework guests (§5). Spike in M6: configured
    size vs host compressor deltas vs sudo task ports. *Partly answered (2026-12):* for container-engine VMs the
    guest's own view is now used: the engine's `MemTotal` is the VM's limit, the sum of its containers is usage,
