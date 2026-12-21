@@ -252,7 +252,8 @@ function start(d3, d) {
   /* steps, driven by scroll */
   const stepEls = Array.prototype.slice.call(sec.querySelectorAll(".step"));
   const dots = Array.prototype.slice.call(sec.querySelectorAll(".m-dots button"));
-  function setStep(i, force) {
+  const STEP_NAMES = ["true_memory", "attribution", "reclaim", "headroom"];
+  function setStep(i, force, via) {
     i = Math.max(0, Math.min(3, i));
     if (i === step && !force) return;
     step = i;
@@ -260,6 +261,13 @@ function start(d3, d) {
     dots.forEach((b, j) => b.setAttribute("aria-current", j === i ? "step" : "false"));
     stage.dataset.step = String(i);
     layout();
+    if (!force && window.oomtop && typeof window.oomtop.track === "function") {
+      window.oomtop.track("machine_step_view", {
+        step_index: i,
+        step_name: STEP_NAMES[i] || ("step_" + i),
+        via: via || "scroll"
+      });
+    }
   }
   let ticking = false;
   function onScroll() {
@@ -271,10 +279,13 @@ function start(d3, d) {
       const r = el.getBoundingClientRect(), dist = Math.abs((r.top + r.bottom) / 2 - ref);
       if (dist < bd) { bd = dist; best = j; }
     });
-    setStep(best);
+    setStep(best, false, "scroll");
   }
   if (!params.has("step")) window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
-  dots.forEach((b, j) => b.addEventListener("click", () => stepEls[j].scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "center" })));
+  dots.forEach((b, j) => b.addEventListener("click", () => {
+    setStep(j, false, "dot_click");
+    stepEls[j].scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "center" });
+  }));
 
   /* the slider in step 4, kept in sync with the calculator further down */
   const s3 = document.getElementById("need3d"), s0 = document.getElementById("need");
@@ -308,7 +319,7 @@ function start(d3, d) {
   const tip = document.createElement("div");
   tip.className = "m-tip"; tip.hidden = true;
   stage.appendChild(tip);
-  let tipTimer = 0;
+  let tipTimer = 0, lastInspectKey = "";
   svg.on("pointermove pointerdown", (e) => {
     const g = e.target.closest && e.target.closest(".m-box");
     const b = g && d3.select(g).datum();
@@ -318,6 +329,16 @@ function start(d3, d) {
     const r = stage.getBoundingClientRect(), x = Math.min(r.width - 12, Math.max(12, e.clientX - r.left)), y = e.clientY - r.top;
     tip.style.transform = `translate(${x}px,${y}px) translate(-50%, calc(-100% - 14px))`;
     tip.hidden = false;
+    const ikey = step + ":" + b.info.title;
+    if (ikey !== lastInspectKey && window.oomtop && typeof window.oomtop.track === "function") {
+      lastInspectKey = ikey;
+      window.oomtop.track("machine_block_inspect", {
+        block_title: b.info.title,
+        block_value: b.info.value,
+        step_index: step,
+        pointer_type: e.pointerType || "mouse"
+      });
+    }
     clearTimeout(tipTimer);
     if (e.pointerType !== "mouse") tipTimer = setTimeout(() => { tip.hidden = true; }, 2600);
   });
@@ -332,5 +353,8 @@ function start(d3, d) {
   setStep(params.has("step") ? parseInt(params.get("step"), 10) || 0 : 0, true);
   instant = false;
   sec.classList.add("ready");
+  if (window.oomtop && typeof window.oomtop.track === "function") {
+    window.oomtop.track("machine_3d_ready", { initial_step: step });
+  }
   if (!params.has("step")) onScroll();
 }

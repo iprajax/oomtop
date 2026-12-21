@@ -8,6 +8,10 @@
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0d0c0b" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#f7f5f1" media="(prefers-color-scheme: light)">
+<meta name="author" content="Pradeep Tiwari">
+<meta name="robots" content="index,follow,max-snippet:-1,max-image-preview:large">
+<meta name="google-adsense-account" content="ca-pub-9338664150963158">
+<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9338664150963158" crossorigin="anonymous"></script>
 <link rel="canonical" href="https://iprajax.github.io/oomtop/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 
@@ -36,9 +40,66 @@
   try { var t = localStorage.getItem("oomtop-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
   document.documentElement.classList.add("js");
 </script>
+<script type="application/ld+json">
+[
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "oomtop",
+    "headline": "oomtop: see the OOM coming",
+    "url": "https://prajax.com/oomtop/",
+    "downloadUrl": "https://github.com/iprajax/oomtop/releases/latest",
+    "softwareVersion": "0.2.4",
+    "author": { "@type": "Person", "name": "Pradeep Tiwari", "url": "https://prajax.com/" },
+    "publisher": { "@type": "Organization", "name": "prajax.com", "url": "https://prajax.com/" },
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Linux, Windows",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "description": "oomtop tells you before your machine runs out of memory, for local development and AI on macOS, Linux and Windows. True memory footprint, attribution by agent/app/sandbox/model server, Smart Clean (9 Clean), 0-subcommand Tools hub, clickable data-type column sorting, headroom checks, safe reclaim, and a built-in MCP server."
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "Does oomtop need root or sudo?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. No sudo, no kernel module, no eBPF, and no background daemon. Where the OS restricts a metric to privileged tools, oomtop reports the host-level figure and labels unavailable per-process fields as n/a with the reason."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Can oomtop clean orphaned processes and disk caches like CCleaner?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. Open tab 9 Clean inside oomtop (or run oomtop clean) for an Analyze, Confirm, Clean sweep across orphaned processes, deleted-cwd leftovers, 0-client servers, idle model weights, incomplete HF/Ollama/LM Studio downloads, regenerable npm/Cargo/uv/pip/Homebrew caches, old crash logs, and idle VMs."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does oomtop work on macOS Apple Silicon, Linux, and Windows?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Yes. oomtop runs natively on macOS 11+ (Apple Silicon & Intel, physical footprint + Metal GPU budget), Linux x86_64 & ARM64 (PSS + SwapPss + NVML/DRM GPU), and Windows 10/11 x86_64 & ARM64 (WorkingSetPrivateSize + Commit Charge + DXGI/NVML VRAM + WSL2)."
+        }
+      }
+    ]
+  }
+]
+</script>
+<!-- publish:ga:start -->
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-SKL9F72CRZ"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-SKL9F72CRZ');</script>
+<!-- publish:ga:end -->
 </head>
 <body>
+<script>if(location.hash==="#terminal"||location.hash==="#app")document.body.classList.add("mode-terminal");</script>
 <a class="skip" href="#main">Skip to content</a>
+<div id="terminal-app" aria-label="oomtop interactive browser terminal"></div>
 
 <header class="nav" id="top">
   <div class="wrap nav-inner">
@@ -59,13 +120,15 @@
       </ul>
     </nav>
     <div class="nav-end">
-      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.2.4">v0.2.4</a>
-      <a class="nav-gh" href="https://github.com/iprajax/oomtop" aria-label="oomtop on GitHub">
+      <a class="nav-term-btn" href="#terminal" data-cta="open_terminal_nav">Live Terminal <span aria-hidden="true">→</span></a>
+      <a class="nav-ver" href="https://github.com/iprajax/oomtop/releases/tag/v0.2.4" data-cta="nav_release_tag">v0.2.4</a>
+      <a class="nav-gh" href="https://github.com/iprajax/oomtop" data-cta="nav_github" aria-label="oomtop on GitHub">
         <svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
       </a>
       <details class="nav-menu" id="nav-menu">
         <summary class="icon-btn" aria-label="Menu"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></summary>
         <ul>
+          <li><a href="#terminal" data-cta="open_terminal_mobile_menu">Live Terminal →</a></li>
           <li><a href="#machine">Tour</a></li>
           <li><a href="#features">Features</a></li>
           <li><a href="#headroom">Headroom</a></li>
@@ -96,9 +159,10 @@
       <div class="cmd-pill">
         <span class="prompt" aria-hidden="true">$</span>
         <code>brew install iprajax/oomtop/oomtop</code>
-        <button class="copy" type="button" data-copy="brew install iprajax/oomtop/oomtop" aria-label="Copy the Homebrew install command">Copy</button>
+        <button class="copy" type="button" data-copy="brew install iprajax/oomtop/oomtop" data-copy-section="hero" aria-label="Copy the Homebrew install command">Copy</button>
       </div>
-      <a class="btn btn-ghost" href="https://github.com/iprajax/oomtop">GitHub <span aria-hidden="true">→</span></a>
+      <a class="btn btn-term" href="#terminal" data-cta="open_terminal_hero">Try Live Terminal <span aria-hidden="true">→</span></a>
+      <a class="btn btn-ghost" href="https://github.com/iprajax/oomtop" data-cta="github_hero">GitHub <span aria-hidden="true">→</span></a>
     </div>
     <p class="hero-alt">Also <a href="#install"><code>cargo install oomtop-cli</code></a> · <a href="#install"><code>npx oomtop</code></a> · <a href="#install"><code>uvx oomtop</code></a></p>
   </div>
@@ -444,7 +508,17 @@
     <div><dt class="mono">15m OOM Flight Recorder</dt><dd>Rolling <code>&lt;250 KiB</code> ring buffer in <code>state.db</code> reconstructing memory spikes and <code>[VANISHED]</code> culprits leading up to an OOM or Jetsam kill.</dd></div>
     <div><dt class="mono">Clickable ▲ / ▼ Sort</dt><dd>Click any table header (<code>NAME ▲</code>, <code>MEM ▼</code>, <code>CPU ▼</code>, <code>PID ▲</code>, <code>PORT ▲</code>, <code>RECOVER ▼</code>) to sort by true numeric or string data type, missing values last.</dd></div>
   </div>
+  <div class="wrap center reveal" style="margin-top:26px">
+    <a class="btn btn-term" href="#terminal" data-term-view="clean" data-cta="open_terminal_clean">Try 9 Clean &amp; 0 Tools in Browser <span aria-hidden="true">→</span></a>
+  </div>
 </section>
+
+<div class="ad-wrap" data-ad-slot-wrap data-ad-position="after_clean" aria-label="Sponsored" hidden>
+  <div class="ad-box">
+    <div class="ad-lbl">Sponsored · prajax.com</div>
+    <ins class="adsbygoogle" style="display:block;min-height:90px" data-ad-client="ca-pub-9338664150963158" data-ad-format="auto" data-full-width-responsive="true"></ins>
+  </div>
+</div>
 
 <!-- ───────────── MCP ───────────── -->
 <section class="case" id="agents" aria-labelledby="agents-title">
@@ -683,6 +757,13 @@ cargo build --release -p oomtop-cli
   </div>
 </section>
 
+<div class="ad-wrap" data-ad-slot-wrap data-ad-position="after_install" aria-label="Sponsored" hidden>
+  <div class="ad-box">
+    <div class="ad-lbl">Sponsored · prajax.com</div>
+    <ins class="adsbygoogle" style="display:block;min-height:90px" data-ad-client="ca-pub-9338664150963158" data-ad-format="auto" data-full-width-responsive="true"></ins>
+  </div>
+</div>
+
 <!-- ───────────── Safety ───────────── -->
 <section class="case safety" id="safety" aria-labelledby="safety-title">
   <div class="wrap">
@@ -695,16 +776,17 @@ cargo build --release -p oomtop-cli
   </div>
 </section>
 
-<section class="closing" aria-labelledby="closing-title">
+<section class="closing" id="closing" aria-labelledby="closing-title">
   <div class="wrap center reveal">
     <h2 id="closing-title">See the <span class="accent">OOM</span> coming.</h2>
     <div class="hero-actions">
       <div class="cmd-pill">
         <span class="prompt" aria-hidden="true">$</span>
         <code>brew install iprajax/oomtop/oomtop</code>
-        <button class="copy" type="button" data-copy="brew install iprajax/oomtop/oomtop" aria-label="Copy the Homebrew install command">Copy</button>
+        <button class="copy" type="button" data-copy="brew install iprajax/oomtop/oomtop" data-copy-section="closing" aria-label="Copy the Homebrew install command">Copy</button>
       </div>
-      <a class="btn btn-ghost" href="https://github.com/iprajax/oomtop">GitHub <span aria-hidden="true">→</span></a>
+      <a class="btn btn-term" href="#terminal" data-cta="open_terminal_closing">Try Live Terminal <span aria-hidden="true">→</span></a>
+      <a class="btn btn-ghost" href="https://github.com/iprajax/oomtop" data-cta="github_closing">GitHub <span aria-hidden="true">→</span></a>
     </div>
   </div>
 </section>
@@ -751,6 +833,7 @@ cargo build --release -p oomtop-cli
 </footer>
 
 <script src="app.js" defer></script>
+<script src="terminal.js" defer></script>
 <script type="module" src="scene.js"></script>
 </body>
 </html>

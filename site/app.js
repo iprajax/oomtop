@@ -1,8 +1,14 @@
-/* oomtop site: page interactions (no framework, no build step). */
+/* oomtop site: page interactions, #terminal SPA router, AdSense health & exhaustive GA4 telemetry (no framework, no build step). */
 (function () {
   "use strict";
 
   var GiB = 1073741824, MiB = 1048576;
+  var bootT0 = (window.performance && performance.now) ? performance.now() : Date.now();
+  var searchParams = new URLSearchParams(window.location.search || "");
+  var debugGa = searchParams.get("debug_ga") === "1";
+  var debugAds = searchParams.get("debug_ads") === "1";
+  var explicitAdSlot = searchParams.get("ad_slot") || window.OOMTOP_AD_SLOT || "";
+
   // Same units as oomtop's default format.memory_units (IEC, one decimal).
   function fmt(b) {
     if (b == null || isNaN(b)) return "n/a";
@@ -10,37 +16,177 @@
     return (b / MiB).toFixed(1) + " MiB";
   }
 
+  /* ── theme helper ── */
+  var root = document.documentElement;
+  var toggle = document.getElementById("theme-toggle");
+  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var lightMedia = window.matchMedia("(prefers-color-scheme: light)");
+
+  function currentTheme() {
+    if (root.dataset.theme) return root.dataset.theme;
+    return lightMedia.matches ? "light" : "dark";
+  }
+
+  function deviceLayout() {
+    var w = window.innerWidth || 1280;
+    if (w <= 600) return "mobile";
+    if (w <= 960) return "tablet";
+    return "desktop";
+  }
+
+  /* ── PII-scrubbed, rich GA4 telemetry engine ── */
+  var currentMode = (location.hash === "#terminal" || location.hash === "#app") ? "terminal" : "landing";
+  var currentSection = "hero";
+  var interactionsCount = 0;
+  window.__OOMTOP_GA_EVENTS__ = window.__OOMTOP_GA_EVENTS__ || [];
+
+  function scrubValue(val) {
+    if (val == null) return "";
+    if (typeof val === "number") return isFinite(val) ? Math.round(val * 1000) / 1000 : 0;
+    if (typeof val === "boolean") return val;
+    var s = String(val)
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[email]")
+      .replace(/\b\d{7,}\b/g, "[num]")
+      .replace(/\s+/g, " ")
+      .trim();
+    return s.length > 96 ? s.slice(0, 93) + "..." : s;
+  }
+
+  function track(eventName, params) {
+    if (!eventName) return;
+    var payload = {
+      app: "oomtop",
+      app_version: "0.2.4",
+      view_mode: currentMode,
+      spa_route: currentMode === "terminal" ? "#terminal" : "landing",
+      device_layout: deviceLayout(),
+      theme: currentTheme(),
+      reduced_motion: !!reduce.matches,
+      host_domain: location.hostname || "local"
+    };
+    if (params && typeof params === "object") {
+      Object.keys(params).forEach(function (k) {
+        if (params[k] !== undefined) payload[k] = scrubValue(params[k]);
+      });
+    }
+    var entry = { event: eventName, params: payload, ts: Date.now() };
+    window.__OOMTOP_GA_EVENTS__.push(entry);
+    if (window.__OOMTOP_GA_EVENTS__.length > 250) window.__OOMTOP_GA_EVENTS__.shift();
+    if (debugGa && window.console && console.debug) {
+      console.debug("[oomtop:ga]", eventName, payload);
+    }
+    try {
+      if (typeof window.gtag === "function") {
+        window.gtag("event", eventName, payload);
+      }
+    } catch (e) {}
+  }
+
+  function nearestSectionId(el) {
+    if (!el || !el.closest) return currentSection || "unknown";
+    if (document.body.classList.contains("mode-terminal")) return "terminal";
+    var sec = el.closest("section[id], header[id], footer");
+    if (!sec) return currentSection || "page";
+    return sec.id || (sec.tagName === "FOOTER" ? "footer" : "page");
+  }
+
+  /* ── #terminal SPA mode router (matches prajax.com/quantonedge/#terminal) ── */
+  function syncModeBody(mode) {
+    document.body.classList.toggle("mode-terminal", mode === "terminal");
+  }
+  syncModeBody(currentMode);
+
+  function setMode(nextMode, via, termOpts) {
+    var target = nextMode === "terminal" ? "terminal" : "landing";
+    var prev = currentMode;
+    currentMode = target;
+    syncModeBody(target);
+
+    var wantHash = target === "terminal" ? "#terminal" : "";
+    var curUrl = location.pathname + location.search + wantHash;
+    if ((target === "terminal" && location.hash !== "#terminal") ||
+        (target === "landing" && (location.hash === "#terminal" || location.hash === "#app"))) {
+      try { history.pushState(null, "", curUrl); } catch (e) {}
+    }
+
+    if (target === "terminal") {
+      window.scrollTo(0, 0);
+      if (window.oomtopTerminal && typeof window.oomtopTerminal.openWith === "function") {
+        window.oomtopTerminal.openWith(termOpts || {});
+      }
+    }
+
+    if (prev !== target || via === "init_terminal") {
+      track("terminal_mode_toggle", {
+        from_mode: prev,
+        to_mode: target,
+        via: via || "direct",
+        initial_view: (termOpts && termOpts.view) || (target === "terminal" ? "home" : "")
+      });
+      track("page_view", {
+        page_title: target === "terminal" ? "oomtop · Live Interactive Terminal" : document.title,
+        page_location: location.origin + curUrl,
+        page_path: location.pathname + wantHash,
+        spa_view: target
+      });
+    }
+  }
+
+  window.addEventListener("hashchange", function () {
+    var isTerm = location.hash === "#terminal" || location.hash === "#app";
+    if (isTerm && currentMode !== "terminal") setMode("terminal", "hashchange");
+    else if (!isTerm && currentMode === "terminal") setMode("landing", "hashchange");
+  });
+
+  window.addEventListener("popstate", function () {
+    var isTerm = location.hash === "#terminal" || location.hash === "#app";
+    if (isTerm && currentMode !== "terminal") setMode("terminal", "popstate");
+    else if (!isTerm && currentMode === "terminal") setMode("landing", "popstate");
+  });
+
+  /* ── snapshot fetch & timing ── */
+  var snapT0 = (window.performance && performance.now) ? performance.now() : Date.now();
   var snapshot = fetch("data/snapshot.json").then(function (r) {
     if (!r.ok) throw new Error("snapshot " + r.status);
     return r.json();
+  }).then(function (d) {
+    var dt = Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - snapT0);
+    track("snapshot_loaded", {
+      fetch_ms: dt,
+      groups_count: (d.groups && d.groups.length) || 0,
+      headroom_mib: d.headroom ? Math.round(d.headroom.bytes / MiB) : 0,
+      reclaimable_mib: (d.headroom && d.headroom.reclaim)
+        ? Math.round(d.headroom.reclaim.reduce(function (s, x) { return s + x.gain; }, 0) / MiB) : 0,
+      total_ram_gib: d.memory ? Math.round((d.memory.total / GiB) * 10) / 10 : 0
+    });
+    return d;
   });
 
   /* ── theme toggle (manual override; default follows prefers-color-scheme) ── */
-  var root = document.documentElement;
-  var toggle = document.getElementById("theme-toggle");
-  function currentTheme() {
-    if (root.dataset.theme) return root.dataset.theme;
-    return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
-  }
   function labelToggle() {
+    if (!toggle) return;
     toggle.setAttribute("aria-label", currentTheme() === "dark" ? "Switch to light theme" : "Switch to dark theme");
   }
   if (toggle) {
     labelToggle();
     toggle.addEventListener("click", function () {
-      var next = currentTheme() === "dark" ? "light" : "dark";
+      interactionsCount++;
+      var prev = currentTheme();
+      var next = prev === "dark" ? "light" : "dark";
       root.dataset.theme = next;
       try { localStorage.setItem("oomtop-theme", next); } catch (e) {}
       labelToggle();
+      track("theme_switch", { from_theme: prev, to_theme: next, trigger: "toggle_btn" });
     });
-    window.matchMedia("(prefers-color-scheme: light)").addEventListener("change", function () {
+    lightMedia.addEventListener("change", function () {
       labelToggle();
+      if (!root.dataset.theme) {
+        track("theme_switch", { from_theme: lightMedia.matches ? "dark" : "light", to_theme: currentTheme(), trigger: "os_media" });
+      }
     });
   }
 
-
   /* ── hero window: tilted back, flattens as you scroll ── */
-  var reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
   var heroWin = document.getElementById("hero-win");
   if (heroWin && !reduce.matches) {
     var ticking = false;
@@ -53,16 +199,87 @@
     tilt();
   }
 
-  /* ── smooth in-page anchors (not CSS scroll-behavior, so programmatic scrolls stay instant) ── */
+  /* ── navigation, CTAs, outbound links, and smooth in-page anchors ── */
   document.addEventListener("click", function (e) {
-    var a = e.target.closest && e.target.closest('a[href^="#"]');
-    if (!a || a.getAttribute("href").length < 2) return;
-    var t = document.getElementById(a.getAttribute("href").slice(1));
-    if (!t) return;
-    e.preventDefault();
-    t.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
-    history.pushState(null, "", a.getAttribute("href"));
-    if (t.id !== "top") { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); }
+    if (!e.target || !e.target.closest) return;
+    var a = e.target.closest("a[href]");
+    if (!a) return;
+    interactionsCount++;
+
+    var href = a.getAttribute("href") || "";
+    var cta = a.getAttribute("data-cta");
+    var secId = nearestSectionId(a);
+    var label = (a.textContent || a.getAttribute("aria-label") || "").trim();
+
+    if (cta) {
+      track("landing_cta_click", {
+        cta_id: cta,
+        cta_label: label,
+        target_href: href,
+        section_id: secId
+      });
+    }
+
+    var tile = a.closest(".bento .tile");
+    if (tile) {
+      var h3 = tile.querySelector("h3");
+      var idx = Array.prototype.indexOf.call(tile.parentNode.children, tile);
+      track("bento_tile_click", {
+        tile_target: href,
+        tile_title: h3 ? h3.textContent : label,
+        tile_index: idx
+      });
+    }
+
+    var inHeaderNav = !!a.closest("header.nav .nav-links");
+    var inMobileMenu = !!a.closest("#nav-menu ul");
+    var inFooter = !!a.closest("footer.footer");
+    var inHeroAlt = !!a.closest(".hero-alt");
+    if (inHeaderNav || inMobileMenu || inFooter || inHeroAlt) {
+      track("nav_click", {
+        nav_target: href,
+        nav_location: inMobileMenu ? "mobile_menu" : inHeaderNav ? "header" : inFooter ? "footer" : "hero_alt",
+        label: label
+      });
+    }
+
+    // Intercept #terminal / #app SPA route links
+    if (href === "#terminal" || href === "#app") {
+      e.preventDefault();
+      var termView = a.getAttribute("data-term-view") || "";
+      var termCmd = a.getAttribute("data-term-cmd") || "";
+      setMode("terminal", cta || "link_click", {
+        view: termView || undefined,
+        cmd: termCmd || undefined
+      });
+      return;
+    }
+
+    // Outbound HTTP(S) click tracking
+    if (/^https?:\/\//i.test(href)) {
+      var dom = "";
+      try { dom = new URL(href).hostname; } catch (err) {}
+      track("outbound_click", {
+        url: href,
+        link_domain: dom,
+        link_text: label,
+        section_id: secId,
+        is_github_release: href.indexOf("/releases") !== -1,
+        is_github_doc: href.indexOf("/blob/main/") !== -1
+      });
+      return;
+    }
+
+    // Smooth in-page anchors
+    if (href.charAt(0) === "#" && href.length >= 2) {
+      var t = document.getElementById(href.slice(1));
+      if (!t) return;
+      e.preventDefault();
+      if (currentMode === "terminal") setMode("landing", "anchor_jump");
+      t.scrollIntoView({ behavior: reduce.matches ? "auto" : "smooth", block: "start" });
+      history.pushState(null, "", href);
+      if (t.id !== "top") { t.setAttribute("tabindex", "-1"); t.focus({ preventScroll: true }); }
+    }
   });
 
   /* ── scroll reveal ── */
@@ -71,7 +288,7 @@
     var io = new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
     }, { rootMargin: "0px 0px -8% 0px", threshold: 0.05 });
-    revs.forEach(function (el, i) {
+    revs.forEach(function (el) {
       if (el.closest(".bento")) el.style.transitionDelay = (Array.prototype.indexOf.call(el.parentNode.children, el) * 45) + "ms";
       io.observe(el);
     });
@@ -79,10 +296,10 @@
     revs.forEach(function (el) { el.classList.add("in"); });
   }
 
-  /* ── tabs (WAI-ARIA tabs pattern) ── */
+  /* ── tabs (WAI-ARIA tabs pattern) + install_tab_switch telemetry ── */
   document.querySelectorAll("[data-tabs]").forEach(function (box) {
     var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
-    function select(tab, focus) {
+    function select(tab, focus, via) {
       tabs.forEach(function (t) {
         var on = t === tab;
         t.setAttribute("aria-selected", on ? "true" : "false");
@@ -91,21 +308,29 @@
         if (p) p.hidden = !on;
       });
       if (focus) tab.focus();
+      if (via) {
+        interactionsCount++;
+        track("install_tab_switch", {
+          channel_id: (tab.id || "").replace(/^t-/, ""),
+          channel_label: (tab.textContent || "").trim(),
+          via: via
+        });
+      }
     }
     tabs.forEach(function (t, i) {
-      t.addEventListener("click", function () { select(t, false); });
+      t.addEventListener("click", function () { select(t, false, "click"); });
       t.addEventListener("keydown", function (e) {
         var j = null;
         if (e.key === "ArrowRight") j = (i + 1) % tabs.length;
         else if (e.key === "ArrowLeft") j = (i - 1 + tabs.length) % tabs.length;
         else if (e.key === "Home") j = 0;
         else if (e.key === "End") j = tabs.length - 1;
-        if (j !== null) { e.preventDefault(); select(tabs[j], true); }
+        if (j !== null) { e.preventDefault(); select(tabs[j], true, "keyboard"); }
       });
     });
   });
 
-  /* ── copy buttons ── */
+  /* ── copy buttons & manual text copy telemetry ── */
   function copyText(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
     return new Promise(function (res, rej) {
@@ -119,10 +344,39 @@
   document.addEventListener("click", function (e) {
     var b = e.target.closest && e.target.closest("[data-copy]");
     if (!b) return;
-    copyText(b.getAttribute("data-copy")).then(function () {
+    interactionsCount++;
+    var cmdText = b.getAttribute("data-copy") || "";
+    var panel = b.closest('[role="tabpanel"]');
+    var sec = b.getAttribute("data-copy-section") || (panel ? panel.id.replace(/^p-/, "install_") : nearestSectionId(b));
+    copyText(cmdText).then(function () {
       b.textContent = "Copied"; b.classList.add("done");
       setTimeout(function () { b.textContent = "Copy"; b.classList.remove("done"); }, 1600);
-    }, function () { b.textContent = "Select"; });
+      track("install_copy", {
+        command_snippet: cmdText,
+        channel_or_section: sec,
+        copy_success: true
+      });
+    }, function () {
+      b.textContent = "Select";
+      track("install_copy", {
+        command_snippet: cmdText,
+        channel_or_section: sec,
+        copy_success: false
+      });
+    });
+  });
+
+  document.addEventListener("copy", function (e) {
+    var sel = window.getSelection ? String(window.getSelection() || "").trim() : "";
+    if (!sel) return;
+    var anchorNode = window.getSelection && window.getSelection().anchorNode;
+    var el = anchorNode && (anchorNode.nodeType === 1 ? anchorNode : anchorNode.parentElement);
+    var inCode = !!(el && el.closest && el.closest("code, pre, .sim-win"));
+    track("text_copy", {
+      selected_kind: inCode ? "code" : "prose",
+      section_id: nearestSectionId(el),
+      char_length: sel.length
+    });
   });
 
   /* ── data-driven bits ── */
@@ -134,10 +388,10 @@
     calc(d);
   }).catch(function (err) {
     console.warn("oomtop: snapshot unavailable", err);
+    track("snapshot_error", { message: err && err.message ? err.message : "fetch_failed" });
   });
 
-  /* Mem[…] bar, with the TUI's glyphs: apps | · compressed * · wired = · cache .
-     No GPU/Metal segment (#): the recorded snapshot has no GPU data (the page says so next to the bar). */
+  /* Mem[…] bar, with the TUI's glyphs: apps | · compressed * · wired = · cache . */
   function memBar(d) {
     var bar = document.getElementById("membar-bar");
     if (!bar) return;
@@ -152,7 +406,6 @@
     var free = Math.max(0, total - used);
     parts.push({ k: "free", g: " ", cls: "g-free", label: "free / other", v: free });
     function draw() {
-      // fit the glyph count to the available width
       var probe = document.createElement("span"); probe.textContent = "||||||||||"; probe.style.visibility = "hidden";
       bar.textContent = ""; bar.appendChild(probe);
       var cw = probe.getBoundingClientRect().width / 10 || 8;
@@ -227,7 +480,8 @@
       if (cands[i]) { s.style.width = (cands[i].gain / max * 100) + "%"; s.title = cands[i].label + " ≈" + fmt(cands[i].gain); }
       else s.style.display = "none";
     });
-    function update() {
+    var calcTimer = 0;
+    function update(isUser) {
       var g = parseFloat(input.value);
       var need = Math.round(g * GiB);
       var r = headroomAnswer(d, need);
@@ -248,17 +502,73 @@
       input.style.setProperty("--p", ((g - input.min) / (input.max - input.min) * 100) + "%");
       needMark.style.left = "calc(" + Math.min(100, need / max * 100) + "% - 1px)";
       input.setAttribute("aria-valuetext", g.toFixed(1) + " GiB: " + verdict.textContent + ", exit " + r.exit);
+      if (isUser && isUser.isTrusted) {
+        interactionsCount++;
+        clearTimeout(calcTimer);
+        calcTimer = setTimeout(function () {
+          track("headroom_calc_interact", {
+            source_widget: "headroom_section",
+            need_gib: g,
+            verdict: r.answer,
+            exit_code: r.exit
+          });
+        }, 320);
+      }
     }
     input.addEventListener("input", update);
-    update();
+    update(null);
+
+    // Also track step 4 slider & preset buttons in #machine
+    var s3 = document.getElementById("need3d");
+    var s3Timer = 0;
+    if (s3) {
+      s3.addEventListener("input", function (ev) {
+        if (!ev || !ev.isTrusted) return;
+        interactionsCount++;
+        clearTimeout(s3Timer);
+        s3Timer = setTimeout(function () {
+          var g3 = parseFloat(s3.value);
+          var r3 = headroomAnswer(d, Math.round(g3 * GiB));
+          track("headroom_calc_interact", {
+            source_widget: "machine_step4_slider",
+            need_gib: g3,
+            verdict: r3.answer,
+            exit_code: r3.exit
+          });
+        }, 320);
+      });
+    }
+    document.querySelectorAll("[data-need]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        interactionsCount++;
+        var gp = parseFloat(btn.getAttribute("data-need")) || 8;
+        var rp = headroomAnswer(d, Math.round(gp * GiB));
+        track("headroom_calc_interact", {
+          source_widget: "machine_preset_btn",
+          need_gib: gp,
+          verdict: rp.answer,
+          exit_code: rp.exit
+        });
+      });
+    });
   }
 
-  /* shared with scene.js (the machine drawing uses the same rule and the same sentences) */
-  window.oomtop = { fmt: fmt, snapshot: snapshot, answer: headroomAnswer, sentence: sentence };
+  /* shared with scene.js and terminal.js */
+  window.oomtop = {
+    fmt: fmt,
+    snapshot: snapshot,
+    answer: headroomAnswer,
+    sentence: sentence,
+    track: track,
+    setMode: setMode
+  };
 
   /* ── small-screen menu closes after a choice or an outside click ── */
   var menu = document.getElementById("nav-menu");
   if (menu) {
+    menu.addEventListener("toggle", function () {
+      track("mobile_menu_toggle", { open: !!menu.open });
+    });
     document.addEventListener("click", function (e) {
       if (!menu.open) return;
       if (!menu.contains(e.target) || (e.target.closest && e.target.closest("a"))) menu.open = false;
@@ -266,15 +576,25 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape") menu.open = false; });
   }
 
-  /* ── FAQ: one open at a time ── */
-  var faqs = document.querySelectorAll(".faq details");
-  faqs.forEach(function (dt) {
+  /* ── FAQ: one open at a time + faq_toggle telemetry ── */
+  var faqs = Array.prototype.slice.call(document.querySelectorAll(".faq details"));
+  var faqReady = false;
+  setTimeout(function () { faqReady = true; }, 120);
+  faqs.forEach(function (dt, idx) {
     dt.addEventListener("toggle", function () {
       if (dt.open) faqs.forEach(function (o) { if (o !== dt) o.open = false; });
+      if (!faqReady) return;
+      interactionsCount++;
+      var sum = dt.querySelector("summary");
+      track("faq_toggle", {
+        question: sum ? sum.textContent : ("faq_" + idx),
+        open: !!dt.open,
+        faq_index: idx
+      });
     });
   });
 
-  /* ── keyboard map ── */
+  /* ── keyboard map + keymap_lookup telemetry ── */
   var FKEYS = [
     ["F1", "Help", "Help: the key reference (also ?), read from the active keymap, so a remapped key shows its new action.", "Help"],
     ["F2", "Setup", "Setup: the settings screen (also ,). Edits are written to config.toml with your comments preserved.", "Set"],
@@ -297,6 +617,8 @@
   var fbar = document.getElementById("fbar"), groupsEl = document.getElementById("key-groups"),
       detail = document.getElementById("key-detail"), keymap = document.getElementById("keymap");
   var allButtons = [];
+  var keymapBooted = false;
+  var keyVia = "click";
   function show(btn, key, label, text, group) {
     allButtons.forEach(function (b) { b.setAttribute("aria-pressed", b === btn ? "true" : "false"); });
     detail.innerHTML = "";
@@ -305,6 +627,15 @@
     var sm = document.createElement("small"); sm.textContent = group; k.appendChild(sm);
     var p = document.createElement("p"); p.textContent = text;
     detail.appendChild(k); detail.appendChild(p);
+    if (keymapBooted) {
+      interactionsCount++;
+      track("keymap_lookup", {
+        key_name: key,
+        key_action: label,
+        key_group: group,
+        via: keyVia
+      });
+    }
   }
   if (fbar) {
     var byKey = {};
@@ -312,7 +643,7 @@
       var b = document.createElement("button");
       b.type = "button"; b.className = "fkey"; b.setAttribute("aria-pressed", "false");
       b.innerHTML = '<span class="fk">' + f[0] + '</span><span class="fl"><span class="fl-long">' + f[1] + '</span><span class="fs">' + f[3] + "</span></span>";
-      b.addEventListener("click", function () { show(b, f[0], f[1], f[2], "function key"); });
+      b.addEventListener("click", function () { show(b, f[0], f[1], f[2], "function key"); keyVia = "click"; });
       fbar.appendChild(b); allButtons.push(b);
       byKey[f[0].toLowerCase()] = b;
     });
@@ -325,7 +656,7 @@
         b.type = "button"; b.className = "kcap"; b.setAttribute("aria-pressed", "false");
         b.innerHTML = "<b></b><span></span>";
         b.firstChild.textContent = k[0]; b.lastChild.textContent = k[1];
-        b.addEventListener("click", function () { show(b, k[0], k[1], k[2], g[0]); });
+        b.addEventListener("click", function () { show(b, k[0], k[1], k[2], g[0]); keyVia = "click"; });
         keys.appendChild(b); allButtons.push(b);
         k[0].split(" / ").forEach(function (part) {
           if (part === "↑↓") { byKey.arrowup = b; byKey.arrowdown = b; }
@@ -342,24 +673,53 @@
     hint.textContent = "Focus this panel and press a key to look it up. Presets: default, vim, emacs, htop (k also means stop).";
     keymap.appendChild(hint);
     allButtons[0].click();
+    keymapBooted = true;
     keymap.addEventListener("keydown", function (e) {
       var k = e.key.toLowerCase();
       if (e.ctrlKey && k === "k") k = "ctrl+k";
       else if (e.shiftKey && k === "g") k = "shift+g";
-      if (k === "enter" && document.activeElement !== keymap) return; // let buttons activate normally
+      if (k === "enter" && document.activeElement !== keymap) return;
       var b = byKey[k];
       if (!b) return;
       if (/^f\d+$/.test(k) || k === "ctrl+k" || k === "/" || k.indexOf("arrow") === 0) e.preventDefault();
+      keyVia = "physical_keyboard";
       b.click();
     });
   }
 
-  /* demo recordings: MP4s (a fraction of the GIF bytes), fetched when near the screen,
-     playing only while visible so an idle page costs nothing */
+  /* ── demo recordings + video_engagement telemetry ── */
   var vids = Array.prototype.slice.call(document.querySelectorAll("video.demo[data-src]"));
-  var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var videoStats = new WeakMap();
+  function videoIdFor(v) {
+    var src = v.getAttribute("data-src") || v.getAttribute("src") || "";
+    return src.replace(/^media\//, "").replace(/\.[a-z0-9]+$/i, "") || "demo";
+  }
   function load(v) { if (!v.src) { v.src = v.dataset.src; v.load(); } }
-  function play(v) { if (still.matches) return; load(v); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  function play(v) { if (reduce.matches) return; load(v); var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+
+  vids.forEach(function (v) {
+    var vid = videoIdFor(v);
+    var st = { started: false, playAt: 0, totalMs: 0, reportedWatch: false };
+    videoStats.set(v, st);
+    v.addEventListener("play", function () {
+      st.playAt = Date.now();
+      if (!st.started) {
+        st.started = true;
+        track("video_engagement", { video_id: vid, action: "first_play", section_id: nearestSectionId(v) });
+      }
+    });
+    v.addEventListener("pause", function () {
+      if (st.playAt) {
+        st.totalMs += Date.now() - st.playAt;
+        st.playAt = 0;
+        if (!st.reportedWatch && st.totalMs >= 4000) {
+          st.reportedWatch = true;
+          track("video_engagement", { video_id: vid, action: "watched_4s", visible_watch_ms: st.totalMs, section_id: nearestSectionId(v) });
+        }
+      }
+    });
+  });
+
   if ("IntersectionObserver" in window) {
     var vio = new IntersectionObserver(function (es) {
       es.forEach(function (e) { if (e.isIntersecting) play(e.target); else if (!e.target.paused) e.target.pause(); });
@@ -369,4 +729,157 @@
       if (document.hidden) vids.forEach(function (v) { if (!v.paused) v.pause(); });
     });
   } else vids.forEach(play);
+
+  /* ── scroll depth, section_view, section_dwell, active time_on_app & visibility telemetry ── */
+  var scrollMilestones = [10, 25, 50, 75, 90, 100];
+  var seenScroll = {};
+  var maxScrollPx = 0;
+  var scrollTimer = 0;
+  window.addEventListener("scroll", function () {
+    if (currentMode === "terminal") return;
+    if (scrollTimer) return;
+    scrollTimer = setTimeout(function () {
+      scrollTimer = 0;
+      var docEl = document.documentElement;
+      var maxScroll = Math.max(1, (docEl.scrollHeight || 1) - (window.innerHeight || 1));
+      var y = Math.max(0, window.scrollY || window.pageYOffset || 0);
+      if (y > maxScrollPx) maxScrollPx = Math.round(y);
+      var pct = Math.min(100, Math.round((y / maxScroll) * 100));
+      scrollMilestones.forEach(function (m) {
+        if (!seenScroll[m] && pct >= m) {
+          seenScroll[m] = true;
+          track("landing_scroll", { percent_scrolled: m, max_scroll_px: maxScrollPx });
+        }
+      });
+    }, 180);
+  }, { passive: true });
+
+  if ("IntersectionObserver" in window) {
+    var secSeen = {};
+    var secEnterAt = {};
+    var secDwellSent = {};
+    var secNodes = Array.prototype.slice.call(document.querySelectorAll("main section[id], main section.specs, main section.hero"));
+    var sio = new IntersectionObserver(function (entries) {
+      if (currentMode === "terminal") return;
+      entries.forEach(function (entry) {
+        var el = entry.target;
+        var sid = el.id || (el.classList.contains("hero") ? "hero" : el.classList.contains("specs") ? "specs" : "section");
+        var idx = secNodes.indexOf(el);
+        if (entry.isIntersecting) {
+          currentSection = sid;
+          secEnterAt[sid] = Date.now();
+          if (!secSeen[sid]) {
+            secSeen[sid] = true;
+            track("section_view", { section_id: sid, section_index: idx });
+          }
+        } else if (secEnterAt[sid]) {
+          var dwell = Date.now() - secEnterAt[sid];
+          secEnterAt[sid] = 0;
+          if (dwell >= 2000 && !secDwellSent[sid]) {
+            secDwellSent[sid] = true;
+            track("section_dwell", { section_id: sid, dwell_ms: dwell });
+          }
+        }
+      });
+    }, { threshold: 0.3 });
+    secNodes.forEach(function (n) { sio.observe(n); });
+  }
+
+  // Active visible engagement clock (15s, 30s, 60s, 120s, 300s, 600s)
+  var activeSec = 0;
+  var timeMilestones = { 15: 1, 30: 1, 60: 1, 120: 1, 300: 1, 600: 1 };
+  setInterval(function () {
+    if (document.hidden) return;
+    activeSec++;
+    if (timeMilestones[activeSec]) {
+      track("time_on_app", {
+        active_seconds: activeSec,
+        current_mode: currentMode,
+        current_section: currentMode === "terminal" ? "terminal" : currentSection,
+        interactions_count: interactionsCount
+      });
+    }
+  }, 1000);
+
+  document.addEventListener("visibilitychange", function () {
+    track("visibility_change", {
+      visibility_state: document.hidden ? "hidden" : "visible",
+      active_seconds_so_far: activeSec
+    });
+  });
+
+  /* ── Google AdSense activation & ads_status health telemetry ── */
+  var onPrajax = /(^|\.)prajax\.com$/i.test(location.hostname || "");
+  var manualWraps = Array.prototype.slice.call(document.querySelectorAll("[data-ad-slot-wrap]"));
+  if ((onPrajax && explicitAdSlot) || debugAds) {
+    manualWraps.forEach(function (wrap) {
+      var ins = wrap.querySelector("ins.adsbygoogle");
+      if (ins && explicitAdSlot) ins.setAttribute("data-ad-slot", explicitAdSlot);
+      wrap.hidden = false;
+      if (debugAds && ins && !onPrajax) {
+        ins.style.border = "1px dashed rgba(255,181,71,.35)";
+      }
+      try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch (e) {}
+    });
+  }
+
+  function reportAdsStatus(probeLabel) {
+    var allIns = Array.prototype.slice.call(document.querySelectorAll("ins.adsbygoogle"));
+    var autoPlaced = document.querySelectorAll(".google-auto-placed, ins.adsbygoogle[data-adsbygoogle-status]").length;
+    var filled = allIns.filter(function (el) { return el.getAttribute("data-ad-status") === "filled"; }).length;
+    var unfilled = allIns.filter(function (el) { return el.getAttribute("data-ad-status") === "unfilled"; }).length;
+    // Collapse any unfilled manual ad wraps cleanly so empty whitespace never lingers
+    manualWraps.forEach(function (w) {
+      var ins = w.querySelector("ins.adsbygoogle");
+      if (ins && ins.getAttribute("data-ad-status") === "unfilled" && !debugAds) w.hidden = true;
+    });
+    var abLoaded = !!(window.adsbygoogle && window.adsbygoogle.loaded);
+    track("ads_status", {
+      probe: probeLabel,
+      adsense_client: "ca-pub-9338664150963158",
+      on_prajax: onPrajax,
+      adsbygoogle_loaded: abLoaded,
+      auto_placed_count: autoPlaced,
+      manual_slots_active: manualWraps.filter(function (w) { return !w.hidden; }).length,
+      filled_count: filled,
+      unfilled_count: unfilled,
+      likely_adblock: onPrajax ? !abLoaded : false
+    });
+  }
+  setTimeout(function () { reportAdsStatus("4s"); }, 4000);
+
+  /* ── JS runtime error telemetry ── */
+  window.addEventListener("error", function (e) {
+    if (!e) return;
+    track("js_error", {
+      error_kind: "error",
+      message: e.message || "unknown_error",
+      source_file: (e.filename || "").split("/").pop(),
+      line: e.lineno || 0
+    });
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    var reason = e && e.reason;
+    track("js_error", {
+      error_kind: "unhandledrejection",
+      message: reason && reason.message ? reason.message : String(reason || "promise_rejection")
+    });
+  });
+
+  /* ── Initial boot & direct #terminal route telemetry ── */
+  var refDom = "direct";
+  if (document.referrer) {
+    try { refDom = new URL(document.referrer).hostname || "direct"; } catch (e) { refDom = "other"; }
+  }
+  track("app_boot_ready", {
+    boot_ms: Math.round(((window.performance && performance.now) ? performance.now() : Date.now()) - bootT0),
+    initial_mode: currentMode,
+    referrer_domain: refDom,
+    viewport_w: window.innerWidth || 0,
+    viewport_h: window.innerHeight || 0,
+    dpr: window.devicePixelRatio || 1
+  });
+  if (currentMode === "terminal") {
+    setMode("terminal", "init_terminal");
+  }
 })();
