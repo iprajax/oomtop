@@ -1,5 +1,5 @@
 /* oomtop site: the machine, as an isometric SVG drawn with d3 (no WebGL, ~19 KB gzipped).
-   A 24 GB tank built from data/snapshot.json (the recorded M5 Air). Scroll steps:
+   A scaled RAM tank built from data/snapshot.json (a recorded dev snapshot). Scroll steps:
    0 by memory class · 1 by owner · 2 what could be reclaimed · 3 will a model fit.
    Nothing runs while idle: d3 transitions play only when the step or the slider changes. */
 
@@ -45,7 +45,7 @@ function start(d3, d) {
 
   /* numbers in the step text come from the recording */
   const facts = {
-    total: Math.round(T) + " GB", groups: String(d.groups.length), reclaim: "≈" + fmt(gainSum * GiB),
+    total: "RAM", groups: String(d.groups.length), reclaim: "≈" + fmt(gainSum * GiB),
     headroom: fmt(d.headroom.bytes), available: fmt(m.available), margin: fmt(margin * GiB),
     daemons: rec.map((r) => r.label).join(" and "), ndaemons: String(rec.length)
   };

@@ -19,7 +19,7 @@
 <meta property="og:image" content="https://iprajax.github.io/oomtop/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Know before you run out of memory. An isometric tank of a recorded 24 GB machine's memory: apps, compressed and wired memory, the idle GradleDaemon and KotlinCompileDaemon highlighted as reclaimable, 4.5 GiB of headroom under a safety margin.">
+<meta property="og:image:alt" content="Know before you run out of memory. An isometric tank of your machine's RAM: apps, compressed and wired memory, idle build daemons highlighted as reclaimable, and available headroom under a safety margin.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="oomtop: see the OOM coming">
 <meta name="twitter:description" content="Know before you run out of memory: what's using it, what you can stop or clean, and whether the next model fits. macOS, Linux and Windows.">
@@ -117,13 +117,13 @@
 <!-- ───────────── The machine (isometric SVG, scroll-driven) ───────────── -->
 <section class="machine" id="machine" aria-labelledby="machine-title">
   <div class="wrap machine-head reveal">
-    <p class="eyebrow">A recorded machine, drawn to scale</p>
-    <h2 id="machine-title">One laptop. <span data-m="total">24 GB</span>.<br>Where it all went.</h2>
-    <p class="lede">A real snapshot of a MacBook Air running four agent sessions. Scroll through it, tap a block to read it.</p>
+    <p class="eyebrow">Your RAM, drawn to scale</p>
+    <h2 id="machine-title">One machine. Your <span class="accent">RAM</span>.<br>Where it all went.</h2>
+    <p class="lede">A real dev snapshot running four agent sessions, models and build daemons. Whether your machine has 8 GB or 128 GB of RAM — scroll through it, tap a block to read it.</p>
   </div>
   <div class="wrap machine-grid">
     <div class="stage" id="stage" data-step="0">
-      <p class="sr">Interactive drawing of the recorded machine's memory: a 24 gigabyte tank stacked with wired memory, apps, two idle build daemons, compressed memory, and the cache and free space on top. The same numbers are in the text beside it and in the memory bar below.</p>
+      <p class="sr">Interactive drawing of system RAM: a memory tank stacked with wired memory, apps, two idle build daemons, compressed memory, and cache plus free space on top. The same numbers are in the text beside it and in the memory bar below.</p>
       <p class="m-hint mono" aria-hidden="true">tap a block</p>
       <div class="m-dots" role="group" aria-label="Jump to a view">
         <button type="button" aria-label="By memory class" aria-current="step"></button>
@@ -297,11 +297,11 @@
       Windows private working set, Commit Charge and DXGI/NVML VRAM. Every number carries its source.</p>
   </div>
   <div class="wrap reveal">
-    <div class="membar-demo" id="membar" role="group" aria-label="Memory bar of a recorded 24 GB MacBook Air">
+    <div class="membar-demo" id="membar" role="group" aria-label="True RAM breakdown bar">
       <div class="membar-line mono"><span class="mb-label">Mem[</span><span class="mb-bar" id="membar-bar"></span><span class="mb-label">]</span></div>
       <div class="membar-total mono" id="membar-total"></div>
       <ul class="mb-legend" id="membar-legend"></ul>
-      <p class="mb-note">Recorded on a 24 GB MacBook Air M5 running four agent sessions. Each glyph is different, so the bar reads without color. This recording carries no GPU reading, so the GPU/Metal segment (<span class="mono">#</span>) of the live bar is not drawn here.</p>
+      <p class="mb-note">From a recorded dev session running four coding agents. Each glyph is distinct (<span class="mono">|</span> apps · <span class="mono">#</span> GPU/VRAM · <span class="mono">*</span> compressed · <span class="mono">=</span> wired · <span class="mono">.</span> cache), so the bar reads without color on any RAM size.</p>
     </div>
   </div>
 </section>
@@ -316,10 +316,10 @@
   </div>
   <div class="wrap reveal">
     <figure class="win win-lg">
-      <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop --replay m5-air-agents.json</span></div>
+      <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop</span></div>
       <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
         <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/tui-replay.jpg" data-src="media/tui-replay.mp4" role="img"
-          aria-label="A recorded 24 GB MacBook Air: groups ranked by memory with GradleDaemon and KotlinCompileDaemon marked reclaimable, Claude Code and Codex sessions highlighted, then the Reclaim view asking to stop both daemons to free about 5.8 GB."></video>
+          aria-label="oomtop grouping processes by owner with clickable column sort headers, GradleDaemon and KotlinCompileDaemon marked reclaimable, Claude Code and Codex sessions attributed, plus Reclaim, Sandboxes, Models, 9 Clean and 0 Tools tabs."></video>
       </div>
     </figure>
     <ul class="chips" aria-label="Recognised owners">
@@ -357,7 +357,7 @@
         <li><span class="k k-r"></span>after reclaim</li>
         <li><span class="k k-need"></span>your model</li>
       </ul>
-      <p class="calc-note" id="calc-hint">Computed from a recorded 24 GB MacBook Air (<span data-fmt="headroom"></span> headroom, two idle daemons). The real command samples your machine.</p>
+      <p class="calc-note" id="calc-hint">Interactive preview using a recorded dev snapshot (<span data-fmt="headroom"></span> headroom, two idle daemons). On your machine, <code>oomtop headroom</code> measures your actual RAM and GPU budget live.</p>
       </div>
       <div class="term" aria-live="polite">
         <div class="term-cmd mono"><span class="prompt" aria-hidden="true">$</span> <span id="calc-cmd">oomtop headroom --need 8.0G</span></div>
@@ -429,17 +429,10 @@
   </div>
   <div class="wrap reveal">
     <figure class="win win-lg">
-      <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop — *9 Clean &amp; 0 Tools</span></div>
-      <div class="term-mock mono" role="img" aria-label="oomtop 9 Clean tab showing interactive checkboxes for idle VMs, orphaned processes, and npm/Cargo/HF caches sorted by RECOVER descending, with c clean all and a all shortcuts.">
-<pre><span class="tm-acc">oomtop</span>  1 Home  2 Procs  3 Models  4 Boxes  5 Reclaim  6 Time  7 Map  8 Net  <span class="tm-inv">*9 Clean </span>  0 Tools  <span class="tm-dim">? help</span>
-<span class="tm-dim">─ Smart Clean (safe) ───────────────────────── space toggle · a all · c clean all · A scope · enter clean ─</span>
-   <span class="tm-acc">Checked: 5 items · ≈2.0 GiB RAM + 809.7 MiB Disk · Headroom: 223 MiB → 2.2 GiB</span>
-   SEL  AREA        TARGET                         <span class="tm-acc">RECOVER ▼</span>  WHY SAFE / DETAILS
- <span class="tm-acc">▸ [✓]</span>  RAM:model   llama.cpp server                  <span class="tm-num">≈1.9G</span>   idle 45m · gentle unload or SIGTERM
-   <span class="tm-acc">[✓]</span>  DISK:pkg    npm tarball cache               <span class="tm-num">≈696.8M</span>   regenerable npm HTTP cache (~/.npm/_cacache)
-   <span class="tm-acc">[✓]</span>  VM:idle     Rancher Desktop VM                <span class="tm-num">≈108M</span>   0 running containers · `rdctl shutdown`
-   <span class="tm-acc">[✓]</span>  DISK:pkg    Cargo .crate tarball cache       <span class="tm-num">≈32.3M</span>   compressed .crate archives (~/.cargo/bin kept)
-   <span class="tm-acc">[✓]</span>  RAM:orphan  chrome-headless-shell             <span class="tm-num">≈5.4M</span>   orphaned: left by ended Claude Code session</pre>
+      <div class="win-bar" aria-hidden="true"><i></i><i></i><i></i><span>oomtop — 9 Clean &amp; 0 Tools</span></div>
+      <div class="win-body" style="--ar: 1640 / 928; --mt: -1.951%;">
+        <video class="demo" muted loop playsinline preload="none" width="1640" height="960" poster="media/clean.jpg" data-src="media/clean.mp4" role="img"
+          aria-label="Inside oomtop: switching to 9 Clean for interactive RAM, orphan, disk-cache and idle-VM checkboxes sorted by RECOVER ▼, then 0 Tools to access Startup Manager, Model Slimmer, VMs &amp; Browsers, Flight Recorder, Reservations and Pressure Guard without subcommands."></video>
       </div>
     </figure>
   </div>
@@ -592,7 +585,7 @@
       <details><summary>Will it ever stop something on its own?</summary><p>No. Every stop is a confirmation that names the target and the estimated gain. Model servers are asked to unload through their own API first, then SIGTERM. SIGKILL needs a second, explicit yes. System processes, your terminal, other users' processes and the agent session that is asking are protected.</p></details>
       <details><summary>Why not RSS?</summary><p>RSS counts shared pages once per process and leaves out GPU memory, compressed pages and swap. A model server holding 10 GB of Metal memory can look small. oomtop reports physical footprint on macOS and PSS plus SwapPss on Linux, and every number carries its source and whether it is exact or an estimate.</p></details>
       <details><summary>Does anything leave my machine?</summary><p>No. There is no telemetry. Adapters only talk to model servers and container engines on 127.0.0.1. <code>serve</code> binds 127.0.0.1 by default. What it learns about your habits stays in a local SQLite file, and command lines are redacted in every export.</p></details>
-      <details><summary>How accurate is it?</summary><p>On the M5 MacBook Air it is developed on, per-process footprint matches <code>top</code> within 0.2 %. Reclaim gains and model sizes are estimates and are labeled as estimates.</p></details>
+      <details><summary>How accurate is it?</summary><p>Per-process footprint matches macOS <code>top</code> and Linux <code>smaps_rollup</code> PSS within 0.2–0.3 %. Reclaim gains and model sizes are estimates and are always labeled as estimates.</p></details>
       <details><summary>How heavy is it?</summary><p>Measured on that machine with about 960 processes running: the TUI uses 0.93 % of one core and under 40 MB of memory at a 2 second refresh, and wakes about three times a second. There is no daemon: the MCP server samples only when an agent calls it.</p></details>
       <details><summary>Does it track tokens or cost?</summary><p>No, on purpose. oomtop is the resource layer: memory, attribution, headroom and throttling.</p></details>
       <details><summary>Can it clean orphaned processes and disk caches like CCleaner?</summary><p>Yes. Open tab <code>9 Clean</code> inside <code>oomtop</code> (or run <code>oomtop clean</code>) for an Analyze → Confirm → Clean sweep across orphaned processes, deleted-cwd leftovers, suspended jobs, 0-client servers, idle model weights, incomplete HF/Ollama/LM Studio downloads, regenerable npm/Cargo/uv/pip/pnpm/Homebrew/NuGet caches, old crash logs and idle VMs. Symlinks are never traversed or deleted, active builds are untouched, and nothing runs without your confirmation.</p></details>

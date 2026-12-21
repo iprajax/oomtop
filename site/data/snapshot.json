@@ -1,6 +1,6 @@
 {
   "source": "oomtop --replay fixtures/macos/m5-air-agents.json json (schema_version 1)",
-  "note": "Recorded on a 24 GB MacBook Air M5 with four agent sessions, Gradle/Kotlin daemons and apps running. Groups only; no pids, command lines or paths.",
+  "note": "Recorded dev snapshot with four agent sessions, Gradle/Kotlin daemons and apps running. Groups only; no pids, command lines or paths.",
   "taken_at_ms": 1790709769460,
   "host": {
     "os": "macOS 26.6",

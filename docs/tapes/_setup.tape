@@ -1,6 +1,6 @@
 # Shared setup: sourced by every tape. Run tapes from the repository root: `vhs docs/tapes/<name>.tape`.
 Set Shell "bash"
-Set FontFamily "Hack Nerd Font Mono"
+Set FontFamily "JetBrainsMono Nerd Font Mono"
 Set FontSize 15
 Set Theme "GruvboxDarkHard"
 Set Padding 18

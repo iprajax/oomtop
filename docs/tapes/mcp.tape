@@ -1,5 +1,6 @@
 # Agents ask before they load: MCP over stdio (replaying the recorded snapshot).
 Output docs/media/mcp.gif
+Output docs/media/mcp.mp4
 Set Width 1400
 Set Height 640
 Source docs/tapes/_setup.tape

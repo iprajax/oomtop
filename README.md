@@ -18,10 +18,9 @@ attributed to the agent, app, sandbox or model server that owns it, and a straig
 
 **[Website](https://iprajax.github.io/oomtop/) · [Install](docs/INSTALL.md) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)**
 
-<img src="docs/media/hero.gif" alt="oomtop TUI: htop-style per-core meters, true-memory bar, an answer-first headline, groups ranked by what matters, and view tabs that say what each view holds" width="100%">
+<img src="docs/media/hero.gif" alt="oomtop TUI: htop-style per-core meters, true-memory bar, an answer-first headline, clickable column sort headers, 10 views including 9 Clean and 0 Tools" width="100%">
 
-<sub>Live TUI: per-core meters (E/P cores), a memory bar split by what really holds RAM, a one-line verdict, grouped
-processes, and “why is this here?” on any row.</sub>
+<sub>Live TUI: per-core meters (E/P cores), a memory bar split by what really holds RAM, a one-line verdict, clickable <code>▲</code>/<code>▼</code> column sorting, grouped processes, and built-in <code>9 Clean</code> &amp; <code>0 Tools</code> tabs.</sub>
 
 </div>
 
@@ -70,7 +69,7 @@ Linux PSS/SwapPss + NVML/DRM GPU memory, Windows `WorkingSetPrivateSize` + Commi
 
 ### 3 · Things, not PIDs: every process has an owner
 
-<img src="docs/media/tui-replay.gif" alt="Replay of the recorded M5 Air: ranked groups, the Reclaim view with idle Gradle and Kotlin daemons, sandboxes and models views" width="100%">
+<img src="docs/media/tui-replay.gif" alt="oomtop process attribution across ranked groups, Reclaim, Sandboxes, Models and Processes views" width="100%">
 
 oomtop groups ~800 processes into the **agent session** (Claude Code, Codex, Cursor, Aider, Gemini, Goose…),
 **app**, **model server** (Ollama, llama.cpp, sd.cpp, vLLM, LM Studio, MLX), **sandbox** (Virtualization.framework
@@ -112,10 +111,21 @@ oomtop headroom --model ~/models/qwen2.5-14b-q4_k_m.gguf --ctx 8192 && ./start-s
   **Low Power Mode**, battery, GPU clocks. Throttling is only reported **under load**, since Apple Silicon also
   down-clocks when idle.
 - **OOM forecast**: when swap or available memory trends steadily toward a killer's threshold (kernel OOM,
-  systemd-oomd, earlyoom, macOS jetsam), the headline says *"Swap full in ~6 min at this rate"* and names the
+  systemd-oomd, earlyoom, macOS jetsam, Windows commit limit), the headline says *"Swap full in ~6 min at this rate"* and names the
   likely victim. A single spike never triggers it.
 
-### 6 · Agents ask before they load (MCP)
+### 6 · Smart Clean (`9 Clean`) & `0 Tools` Hub — just run `oomtop`
+
+<img src="docs/media/clean.gif" alt="Inside oomtop: 9 Clean interactive checkbox sweep across RAM orphans, disk caches and idle VMs, plus 0 Tools hub launching Startup Manager, Model Slimmer and OOM Flight Recorder without subcommands" width="100%">
+
+No need to memorize subcommands: open **`9 Clean`** for a CCleaner-style `[✓]` checkbox sweep across orphaned
+processes, abandoned 0-client servers, idle models/daemons, regenerable AI/dev disk caches and idle VMs (`c`
+clean all, `a` Safe → All → None), or open **`0 Tools`** to run Startup Bloat Manager, Smart Model Slimmer, VM
+& Browser/Electron sub-role breakdown, the 15-minute Post-Mortem OOM Flight Recorder, Cross-Agent Memory
+Reservations, Pressure Guard, Staleness, Ports and Doctor right inside the TUI. Every table header across `Home`,
+`Processes`, `Models`, `Sandboxes`, `Network` and `Clean` is clickable (`▲` / `▼`) and sorts by its true data type.
+
+### 7 · Agents ask before they load (MCP)
 
 <img src="docs/media/mcp.gif" alt="An MCP client calls can_fit for 13 GB and gets a structured 'no, short by 1.8 GiB even after reclaiming 5.8 GiB'; suggest_reclaim lists the two daemons" width="100%">
 
@@ -133,7 +143,7 @@ MCP servers cost nothing while idle. Setup for Codex, Cursor and Claude Desktop:
 <tr>
 <td width="50%" valign="top">
 
-### 7 · Honest about what it can't see
+### 8 · Honest about what it can't see
 
 <img src="docs/media/doctor.gif" alt="oomtop doctor lists each data source as ok, partial or unavailable with the reason, and the detected terminal capabilities" width="100%">
 
@@ -143,7 +153,7 @@ detected. Missing data is shown as *n/a* with a reason, never as a silent zero.
 </td>
 <td width="50%" valign="top">
 
-### 8 · Your terminal is the theme
+### 9 · Your terminal is the theme
 
 <img src="docs/media/themes.gif" alt="oomtop theme list, then the TUI in the ember theme and in the monochrome none theme" width="100%">
 

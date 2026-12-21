@@ -1,5 +1,6 @@
-# What is idle and costing memory? Dry-run reclaim, then why.
+# What is idle and costing memory? Dry-run reclaim, Smart Clean, then why.
 Output docs/media/reclaim.gif
+Output docs/media/reclaim.mp4
 Set Width 1400
 Set Height 560
 Source docs/tapes/_setup.tape

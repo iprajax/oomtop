@@ -170,15 +170,18 @@
     }
     draw();
     var t; window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(draw, 120); });
-    document.getElementById("membar-total").textContent = fmt(total - m.available) + " used of " + Math.round(total / GiB) + " GiB";
+    var pctUsed = Math.round((total - m.available) / total * 100);
+    document.getElementById("membar-total").textContent = pctUsed + "% of RAM in use · " + fmt(m.available) + " available right now";
     var lg = document.getElementById("membar-legend");
     parts.forEach(function (p) {
+      var pct = Math.round(p.v / total * 100);
       var li = document.createElement("li");
-      li.innerHTML = '<span class="glyph ' + p.cls + '">' + (p.g === " " ? "&nbsp;" : p.g) + '</span><span class="v">' + fmt(p.v) + '</span><span class="lbl">' + p.label + "</span>";
+      li.innerHTML = '<span class="glyph ' + p.cls + '">' + (p.g === " " ? "&nbsp;" : p.g) + '</span><span class="v">' + pct + '% <small class="muted">(' + fmt(p.v) + ')</small></span><span class="lbl">' + p.label + "</span>";
       lg.appendChild(li);
     });
     var li2 = document.createElement("li");
-    li2.innerHTML = '<span class="glyph g-wired">~</span><span class="v">' + fmt(m.swap_used) + '</span><span class="lbl">swap of ' + fmt(m.swap_total) + "</span>";
+    var swPct = m.swap_total > 0 ? Math.round(m.swap_used / m.swap_total * 100) + "% " : "";
+    li2.innerHTML = '<span class="glyph g-wired">~</span><span class="v">' + swPct + '<small class="muted">(' + fmt(m.swap_used) + ')</small></span><span class="lbl">swap in use</span>';
     lg.appendChild(li2);
   }
 

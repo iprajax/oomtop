@@ -1,5 +1,6 @@
 # Your terminal is the theme: default `terminal` inherits your palette; opt-in themes and none.
 Output docs/media/themes.gif
+Output docs/media/themes.mp4
 Set Width 1640
 Set Height 960
 Source docs/tapes/_setup.tape

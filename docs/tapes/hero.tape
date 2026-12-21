@@ -1,38 +1,39 @@
-# Live TUI on this machine: htop-style meters, answer-first headline, ranked groups, F-key bar.
+# Latest TUI: htop-style meters, 10 views (1–9 & 0 Tools), ▲/▼ sort headers, Map, Smart Clean & filter.
 Output docs/media/hero.gif
+Output docs/media/hero.mp4
 Set Width 1640
 Set Height 960
 Source docs/tapes/_setup.tape
-Hide
-# Public recording: only this user's processes (other accounts on the machine stay private).
-Type "export OOMTOP_GENERAL__OTHER_USERS=false; clear"
-Enter
-Show
+Source docs/tapes/_replay.tape
 Type "oomtop"
-Sleep 400ms
+Sleep 350ms
 Enter
-Sleep 6s
+Sleep 3.5s
 Down
-Sleep 700ms
-Down
-Sleep 700ms
+Sleep 600ms
 Enter
-Sleep 2.5s
+Sleep 2s
 Type "i"
-Sleep 3s
+Sleep 2.2s
 Escape
-Sleep 800ms
-Type "2"
-Sleep 3s
-Type "5"
-Sleep 3s
+Sleep 700ms
+Type ":sort mem"
+Sleep 500ms
+Enter
+Sleep 2s
+Type "7"
+Sleep 2.2s
+Type "9"
+Sleep 2.2s
+Type "0"
+Sleep 2.2s
 Type "1"
-Sleep 1s
+Sleep 900ms
 Type "/"
-Sleep 500ms
+Sleep 400ms
 Type "claude"
-Sleep 2.5s
+Sleep 2s
 Escape
-Sleep 1.5s
+Sleep 1.2s
 Type "q"
-Sleep 500ms
+Sleep 400ms
