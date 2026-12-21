@@ -276,6 +276,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
+          sparse-checkout: |
+            /*
+            !/fixtures/linux/tree-amd/
+          sparse-checkout-cone-mode: false
       - name: source date (reproducible archive timestamps, tools/release/package.sh)
         shell: bash
         run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"

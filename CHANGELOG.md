@@ -20,7 +20,7 @@ Each entry goes under `Unreleased` in the PR that makes the change, in one of: *
   case-insensitive strings, with missing/empty cells always sorted last) and toggles ascending/descending on
   repeat clicks.
 - TUI `9 Clean` tab & unified `0 Tools` hub (`1`–`9`, `0` tabs + `Ctrl-K` / `:command` palette): every CLI
-  subcommand and maintenance tool is now directly invokable inside `oomtop` without exiting to a shell —
+  subcommand and maintenance tool is now directly invocable inside `oomtop` without exiting to a shell —
   interactive `[✓]`/`[ ]` checkbox cleaner for RAM groups + Disk caches + idle VMs (`9 Clean`), plus `0 Tools`
   for Startup Manager, Smart Model Slimmer, VM & Browser/Electron helper breakdown, Post-Mortem Flight Recorder,
   Memory Reservations, Pressure Guard, Staleness/Leftovers, Ports, and Doctor.

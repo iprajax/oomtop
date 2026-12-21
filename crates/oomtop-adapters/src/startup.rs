@@ -70,6 +70,7 @@ pub struct StartupEntry {
 pub fn scan_startup(s: &Snapshot, env: &HostEnv) -> Vec<StartupEntry> {
     let start = Instant::now();
     let mut entries = Vec::new();
+    let is_live = env.uid.is_some() || env.local_app_data.is_some();
 
     // 1. macOS LaunchAgents & LaunchDaemons
     if let Some(user_la) = env.home_join("Library/LaunchAgents") {
@@ -81,7 +82,7 @@ pub fn scan_startup(s: &Snapshot, env: &HostEnv) -> Vec<StartupEntry> {
             &mut entries,
         );
     }
-    if env.is_macos {
+    if is_live && env.is_macos {
         scan_plist_dir(
             Path::new("/Library/LaunchAgents"),
             StartupKind::LaunchAgent,
@@ -102,7 +103,7 @@ pub fn scan_startup(s: &Snapshot, env: &HostEnv) -> Vec<StartupEntry> {
     if let Some(user_auto) = env.home_join(".config/autostart") {
         scan_desktop_dir(&user_auto, StartupScope::User, &start, &mut entries);
     }
-    if !env.is_macos && cfg!(target_os = "linux") {
+    if is_live && !env.is_macos && cfg!(target_os = "linux") {
         scan_desktop_dir(
             Path::new("/etc/xdg/autostart"),
             StartupScope::System,
@@ -115,10 +116,14 @@ pub fn scan_startup(s: &Snapshot, env: &HostEnv) -> Vec<StartupEntry> {
     }
 
     // 3. Windows Startup folder & HKCU\...\Run
-    if let Some(appdata) = std::env::var_os("APPDATA")
-        .map(PathBuf::from)
-        .or_else(|| env.home_join("AppData/Roaming"))
-    {
+    let appdata = if is_live {
+        std::env::var_os("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| env.home_join("AppData/Roaming"))
+    } else {
+        env.home_join("AppData/Roaming")
+    };
+    if let Some(appdata) = appdata {
         let win_startup = appdata
             .join("Microsoft")
             .join("Windows")
@@ -128,7 +133,7 @@ pub fn scan_startup(s: &Snapshot, env: &HostEnv) -> Vec<StartupEntry> {
         scan_windows_startup_dir(&win_startup, &start, &mut entries);
     }
     #[cfg(windows)]
-    if start.elapsed() < SCAN_BUDGET {
+    if is_live && start.elapsed() < SCAN_BUDGET {
         scan_windows_registry_run(&mut entries);
     }
 
