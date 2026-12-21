@@ -492,7 +492,9 @@
   }
 
   function renderMeters(mem) {
-    var w = 34;
+    var vw = window.innerWidth || 1024;
+    var compact = vw <= 640;
+    var w = vw <= 380 ? 13 : vw <= 480 ? 17 : compact ? 22 : 34;
     var nApp = Math.round((mem.app / mem.total) * w);
     var nComp = Math.round((mem.compressed / mem.total) * w);
     var nWire = Math.round((mem.wired / mem.total) * w);
@@ -509,24 +511,28 @@
     var swPct = mem.swapTotal > 0 ? Math.round((mem.swapUsed / mem.swapTotal) * 100) : 0;
 
     var headline = mem.reclaimable > 0
-      ? "Tight / idle bloat — " + fmtGiB(mem.headroom) + " headroom" + (mem.reserved > 0 ? " (" + fmtGiB(mem.reserved) + " reserved)" : "") + ". Idle daemons could free ≈" + fmtGiB(mem.reclaimable) + ".  [9 Clean]"
+      ? "Tight / idle bloat — " + fmtGiB(mem.headroom) + " headroom" + (mem.reserved > 0 ? " (" + fmtGiB(mem.reserved) + " reserved)" : "") + ". Idle daemons free ≈" + fmtGiB(mem.reclaimable) + ". [9 Clean]"
       : "All good — " + fmtGiB(mem.available) + " available (" + fmtGiB(mem.headroom) + " headroom" + (mem.reserved > 0 ? ", " + fmtGiB(mem.reserved) + " reserved" : "") + "). Idle bloat cleaned.";
 
-    return (
-      '<div class="sim-meters mono">' +
-        '<div class="sim-cores">' +
+    var coresHtml = compact
+      ? '<div class="sim-cores-compact"><span>CPU[<b class="c-ok">||||      </b> 27%] 4P+6E</span><span>' + liveGroups().length + " groups · Load 1.42</span></div>"
+      : '<div class="sim-cores">' +
           '<span>E0[<b class="c-ok">|||       </b> 18.2%]</span>' +
           '<span>E1[<b class="c-ok">||        </b> 12.4%]</span>' +
           '<span>P2[<b class="c-warn">||||||    </b> 54.1%]</span>' +
           '<span>P3[<b class="c-ok">|||       </b> 24.8%]</span>' +
+        "</div>";
+
+    return (
+      '<div class="sim-meters mono">' +
+        coresHtml +
+        '<div class="sim-bars-row">' +
+          '<div class="sim-bar-line">Mem[' + memSegs + '<span class="sim-mval">' + usedPct + '%</span>]</div>' +
+          (compact ? "" : '<div class="sim-meta">Tasks: ' + liveGroups().length + ' groups · Load: 1.42 1.28 1.19</div>') +
         "</div>" +
         '<div class="sim-bars-row">' +
-          '<div>Mem[' + memSegs + '<span class="sim-mval">' + usedPct + '% RAM</span>]</div>' +
-          '<div class="sim-meta">Tasks: ' + liveGroups().length + ' groups · Load: 1.42 1.28 1.19</div>' +
-        "</div>" +
-        '<div class="sim-bars-row">' +
-          '<div>Swp[<span class="c-warn">' + swBar + '</span><span class="sim-mval">' + swPct + '% swp</span>]</div>' +
-          '<div class="sim-meta">Headroom: <b class="c-acc">' + fmtGiB(mem.headroom) + '</b> · Reclaimable: <b>≈' + fmtGiB(mem.reclaimable) + "</b></div>" +
+          '<div class="sim-bar-line">Swp[<span class="c-warn">' + swBar + '</span><span class="sim-mval">' + swPct + '%</span>]</div>' +
+          '<div class="sim-meta">Headroom: <b class="c-acc">' + fmtGiB(mem.headroom) + '</b> · Reclaim: <b>≈' + fmtGiB(mem.reclaimable) + "</b></div>" +
         "</div>" +
         '<div class="sim-headline">' + esc(headline) + "</div>" +
       "</div>"
@@ -564,19 +570,19 @@
       if (state.selectedIdx >= rows.length) state.selectedIdx = Math.max(0, rows.length - 1);
       var sel = rows[state.selectedIdx];
       return (
-        '<div class="sim-rule mono"><span>─ ' + (vk === "procs" ? "Processes" : "Ranked Groups") + " (" + rows.length + ') ─── click any column header to sort ▲/▼</span><span>/ filter · : command · 9 clean</span></div>' +
+        '<div class="sim-rule mono"><span>─ ' + (vk === "procs" ? "Processes" : "Ranked Groups") + " (" + rows.length + ') · tap header ▲/▼</span><span class="hide-xs">/ filter · : command · 9 clean</span></div>' +
         '<div class="sim-table-wrap">' +
           '<table class="sim-table mono">' +
             "<thead><tr>" +
               (vk === "procs" ? "<th>" + sortHeaderHtml("procs", "pid", "PID", true) + "</th>" : "") +
               "<th>" + sortHeaderHtml(vk, "name", "NAME", false) + "</th>" +
+              '<th class="r">' + sortHeaderHtml(vk, "footprint", "MEM", true) + "</th>" +
+              "<th>" + sortHeaderHtml(vk, "tag", "TAG", false) + "</th>" +
               "<th>" + sortHeaderHtml(vk, "kind", "KIND", false) + "</th>" +
               "<th>" + sortHeaderHtml(vk, "state", "STATE", false) + "</th>" +
-              '<th class="r">' + sortHeaderHtml(vk, "footprint", "MEM", true) + "</th>" +
               '<th class="r">' + sortHeaderHtml(vk, "cpu", "CPU", true) + "</th>" +
               '<th class="r">' + sortHeaderHtml(vk, "age", "AGE", true) + "</th>" +
               "<th>" + sortHeaderHtml(vk, "stale", "STALE", false) + "</th>" +
-              "<th>" + sortHeaderHtml(vk, "tag", "TAG", false) + "</th>" +
               "<th>" + sortHeaderHtml(vk, "rank", "BECAUSE", false) + "</th>" +
             "</tr></thead>" +
             "<tbody>" +
@@ -589,13 +595,13 @@
                   '<tr class="' + (isSel ? "sel" : "") + '" data-row-idx="' + idx + '">' +
                     (vk === "procs" ? '<td class="r muted">' + g.pid + "</td>" : "") +
                     '<td class="k-' + esc(kindAlias(g.kind)) + '">' + (isSel ? "▸ " : "  ") + esc(g.label) + "</td>" +
+                    '<td class="r num">' + fmtShort(g.footprint) + "</td>" +
+                    '<td class="' + (g.reclaimable ? "c-ok" : "muted") + '">' + esc(tagTxt || stTxt) + "</td>" +
                     '<td class="muted">' + esc(kindAlias(g.kind)) + "</td>" +
                     '<td class="' + (g.orphan ? "c-warn" : "muted") + '">' + esc(stTxt) + "</td>" +
-                    '<td class="r num">' + fmtShort(g.footprint) + "</td>" +
                     '<td class="r num">' + g.cpu.toFixed(0) + "%</td>" +
                     '<td class="r muted">' + fmtAge(g.ageS) + "</td>" +
                     '<td class="muted">' + staleTxt + "</td>" +
-                    '<td class="' + (g.reclaimable ? "c-ok" : "muted") + '">' + esc(tagTxt) + "</td>" +
                     '<td class="muted">' + esc(g.because ? "because: " + g.because : "") + "</td>" +
                   "</tr>"
                 );
@@ -652,9 +658,9 @@
           '<div class="sim-table-wrap"><table class="sim-table mono">' +
             "<thead><tr>" +
               "<th>" + sortHeaderHtml("clean", "sel", "SEL", false) + "</th>" +
-              "<th>" + sortHeaderHtml("clean", "area", "AREA", false) + "</th>" +
               "<th>" + sortHeaderHtml("clean", "target", "TARGET", false) + "</th>" +
               '<th class="r">' + sortHeaderHtml("clean", "recover", "RECOVER", true) + "</th>" +
+              "<th>" + sortHeaderHtml("clean", "area", "AREA", false) + "</th>" +
               "<th>" + sortHeaderHtml("clean", "why", "WHY SAFE / DETAILS", false) + "</th>" +
             "</tr></thead>" +
             "<tbody>" +
@@ -663,9 +669,9 @@
                 return (
                   '<tr class="' + (on ? "sel" : "") + '" data-clean-toggle="' + esc(c.id) + '">' +
                     '<td class="c-acc"><b>' + (on ? "[✓]" : "[ ]") + "</b></td>" +
-                    '<td class="muted">' + esc(c.area) + "</td>" +
                     "<td><b>" + esc(c.target) + "</b></td>" +
-                    '<td class="r num">≈' + fmtShort(c.recover) + "</td>" +
+                    '<td class="r num c-ok">≈' + fmtShort(c.recover) + "</td>" +
+                    '<td class="muted">' + esc(c.area) + "</td>" +
                     '<td class="muted">' + esc(c.why) + "</td>" +
                   "</tr>"
                 );
@@ -888,7 +894,7 @@
       '<div class="sim-shell">' +
         '<div class="sim-topbar">' +
           '<button type="button" class="sim-back" data-act="exit-terminal">← Overview</button>' +
-          '<div class="sim-title mono"><b>oomtop</b> · Live Interactive Browser Terminal <span class="sim-pill">zero-install preview</span></div>' +
+          '<div class="sim-title mono"><b>oomtop</b> <span class="sim-title-sub">· Live Terminal</span> <span class="sim-pill">zero-install preview</span></div>' +
           '<div class="sim-top-right">' +
             '<code class="sim-install-mini">brew install iprajax/oomtop/oomtop</code>' +
             '<button type="button" class="copy" data-copy="brew install iprajax/oomtop/oomtop" data-copy-section="terminal">Copy</button>' +
@@ -907,7 +913,7 @@
           '<div class="sim-cmdbar mono">' +
             '<form id="sim-form" class="sim-form">' +
               '<span class="c-acc">$</span>' +
-              '<input id="sim-input" type="text" autocomplete="off" spellcheck="false" placeholder="Run an oomtop command (e.g. headroom --need 8G, why --last-oom, :sort mem asc) or filter (/claude)…" value="' + esc(state.inputText) + '">' +
+              '<input id="sim-input" type="text" autocomplete="off" spellcheck="false" placeholder="Command (headroom --need 8G) or /filter…" value="' + esc(state.inputText) + '">' +
               (state.filter ? '<button type="button" class="sim-act-btn" data-act="clear-filter">filter: ' + esc(state.filter) + " ×</button>" : "") +
               '<button type="submit" class="sim-act-btn acc">Run</button>' +
             "</form>" +
@@ -922,7 +928,23 @@
           "</div>" +
         "</div>" +
       "</div>";
+
+    var activeTab = rootEl.querySelector(".sim-tabbar .sim-tab.on");
+    if (activeTab) {
+      var bar = activeTab.parentElement;
+      if (bar && bar.scrollWidth > bar.clientWidth) {
+        var targetLeft = activeTab.offsetLeft - (bar.clientWidth / 2) + (activeTab.offsetWidth / 2);
+        bar.scrollLeft = Math.max(0, targetLeft);
+      }
+    }
   }
+
+  var resizeT = 0;
+  window.addEventListener("resize", function () {
+    if (!document.body.classList.contains("mode-terminal")) return;
+    clearTimeout(resizeT);
+    resizeT = setTimeout(render, 140);
+  });
 
   rootEl.addEventListener("click", function (e) {
     var t = e.target;
